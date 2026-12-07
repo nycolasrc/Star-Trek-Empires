@@ -273,14 +273,46 @@ function showTransfer(owner) {
 }
 $('diplomacy').addEventListener('click',showDiplomacy);
 
+function addNotice(notice,duration) {
+  const panel=$('notices');
+  panel.prepend(notice);
+  while(panel.children.length>4) panel.lastElementChild.remove();
+  setTimeout(()=>notice.remove(),duration);
+}
 function toast(text,type='info') {
   if($('operation').hidden) return;
   const notice=document.createElement('div');
   notice.className='notice'+(type==='warn'?' warn':'');notice.textContent=text;
-  const panel=$('notices');
-  panel.prepend(notice);
-  while(panel.children.length>4) panel.lastElementChild.remove();
-  setTimeout(()=>notice.remove(),5200);
+  addNotice(notice,5200);
+}
+function showPlanetSignalNotice(signal) {
+  const planet=planetAt(signal.planet);
+  const sender=faction(signal.owner);
+  const action=PLANET_SIGNALS[signal.kind];
+  if(!planet||!sender||!action) return;
+  const notice=document.createElement('button');
+  notice.type='button';
+  notice.className='notice planet-signal-notice';
+  notice.dataset.planetSignal=signal.id;
+  notice.style.setProperty('--signal-color',action.color);
+  const icon=canvas(24);
+  icon.setAttribute('aria-hidden','true');
+  icon.getContext('2d').drawImage(planetSignalSprite(signal.kind),2,2);
+  const copy=document.createElement('span'),name=document.createElement('strong'),order=document.createElement('small');
+  name.textContent=planet.name;
+  order.textContent=action.label+' · '+sender.name;
+  copy.append(name,order);
+  notice.append(icon,copy);
+  notice.title='Centralizar em '+planet.name;
+  notice.addEventListener('click',()=>{
+    closeQuick();setMode(null);
+    if(view.goal<zoomLevels.strategy) setViewMode('strategy');
+    focusPoint(planet);
+    if(known(human().id,planet)>0) keepSelectionFor(planet);
+    $('world').focus({preventScroll:true});
+    notice.remove();
+  });
+  addNotice(notice,9000);
 }
 let audioContext=null;
 let lastCombatSound=-Infinity;

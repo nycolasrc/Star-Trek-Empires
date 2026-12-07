@@ -36,3 +36,5 @@ py serve.py --lan
 Abra `http://localhost:3001` no anfitrião e copie um novo convite da sala. No Linux ou macOS, use `PORT=3001 python3 serve.py --lan`.
 
 Mantenha o servidor aberto durante a partida. Se o navegador de um jogador fechar, ele pode recarregar a sala na mesma aba ou sessão do navegador enquanto o servidor estiver ativo. Caso a conexão seja bloqueada, permita conexões ao servidor pela porta TCP escolhida na rede local. A porta padrão é 3000.
+
+Em partida LAN, selecione um planeta identificado e use **Agrupar**, **Defender** ou **Atacar** para sinalizá-lo à sua equipe. O aviso no canto superior direito centraliza o mapa no planeta ao ser clicado. Os sinais duram 60 segundos de jogo.

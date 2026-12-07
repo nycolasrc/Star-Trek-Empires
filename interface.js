@@ -59,6 +59,7 @@ function commandHelp(action) {
   const [type,key]=action.split(':');
   if(type==='build') return [action,BUILD[key].description];
   if(type==='train') return [action,UNIT[key].description+' Manutenção base de '+formatSupplyRate(UNIT[key].upkeep)+' suprimentos/min.'];
+  if(type==='planetSignal') return [action,PLANET_SIGNALS[key].description];
   if(type==='mine') return key==='auto'?['mine','Distribui os recursos disponíveis entre as operárias selecionadas e prioriza o que a civilização precisa.']:
     [action,'Atribui a extração de '+RES[Number(key)].name.toLowerCase()+' neste planeta.'];
   return COMMAND_HELP[type];
@@ -119,19 +120,25 @@ function renderControlGroups(civ,selection) {
   const markup=groups.map((members,offset)=>{
     if(!members.length) return '';
     const index=offset+1;
-    const label='Grupo '+index+' · '+members.length+(members.length===1?' unidade':' unidades');
+    const types=new Map();
+    for(const {kind,structure} of members) {
+      if(!types.has(kind)) types.set(kind,{kind,structure,count:0});
+      types.get(kind).count++;
+    }
+    const breakdown=[...types.values()].map(({kind,structure,count})=>(structure?BUILD[kind].name:UNIT[kind].role)+' × '+count).join(' · ');
+    const label=safe('Grupo '+index+' · '+members.length+(members.length===1?' unidade':' unidades')+' · '+breakdown);
+    const icons=[...types.values()].map(({kind,structure})=>'<canvas data-group-icon="'+kind+'"'+(structure?' data-structure':'')+' width="40" height="40"></canvas>').join('');
     return '<button class="control-group" data-group="'+index+'" aria-label="'+label+'" aria-keyshortcuts="'+index+'" title="'+label+'">'+
-      '<span class="group-key" aria-hidden="true">'+index+'</span><canvas data-group-icon="'+members[0].id+'" width="40" height="40" aria-hidden="true"></canvas>'+
+      '<span class="group-key" aria-hidden="true">'+index+'</span><span class="group-icons" aria-hidden="true">'+icons+'</span>'+
       '<span class="group-count" aria-hidden="true">'+members.length+'</span></button>';
   }).join('');
   const focused=bar.contains(document.activeElement)?document.activeElement.dataset.group:null;
   bar.hidden=!markup;
   if(updateMarkup(bar,markup)) {
     for(const icon of bar.querySelectorAll('[data-group-icon]')) {
-      const entity=at(Number(icon.dataset.groupIcon));
       const ctx=icon.getContext('2d');
       ctx.imageSmoothingEnabled=false;
-      ctx.drawImage(shipSprite(civ,entity.kind,entity.structure),0,0,icon.width,icon.height);
+      ctx.drawImage(shipSprite(civ,icon.dataset.groupIcon,icon.hasAttribute('data-structure')),0,0,icon.width,icon.height);
     }
     if(focused) (bar.querySelector('[data-group="'+focused+'"]')||$('world')).focus({preventScroll:true});
   }
@@ -241,7 +248,7 @@ for(const [button,panel,back] of [['showSelection','selection','showOrders'],['s
 function resetUI() {
   closeOrbitSettings();
   ui.selected.clear();ui.planet=null;ui.meteor=null;ui.star=null;ui.inspectedEntity=null;ui.paused=false;ui.routeCache.clear();ui.routes=false;
-  ui.miniDirty=true;ui.miniPlanets=false;ui.worldPlanets=true;ui.drag=null;ui.pointer=null;ui.quick=null;ui.commandsKey='';ui.selectionKey='';
+  ui.miniDirty=true;ui.miniPlanets=false;ui.worldPlanets=true;ui.drag=null;ui.shipClick=null;ui.pointer=null;ui.quick=null;ui.commandsKey='';ui.selectionKey='';
   updatePlanetLayerButtons();
   $('bottomHud').dataset.panel='orders';
   ui.waypoints=[];ui.keys.clear();ui.selectionStamp++;ui.lastGroup=null;ui.noticeIndex=0;
@@ -465,6 +472,9 @@ function planetCommands(planet,entities) {
   const base=entities.find(e=>e.structure&&e.kind==='base');
   const scouts=entities.filter(e=>UNIT[e.kind]?.scan);
   const actions=[];
+  if(isLanGame()&&known(p.id,planet)>=2&&planetSignalAllies(p.id).length) {
+    for(const [kind,signal] of Object.entries(PLANET_SIGNALS)) actions.push(cmd('planetSignal:'+kind,signal.label,'Sinal de equipe'));
+  }
   if(!hasOwnSurvey(p.id,planet)) {
     const candidates=surveyShips(planet,scouts);
     const proceeding=candidates.length&&candidates.every(unit=>surveyingPlanet(unit,planet));
@@ -797,6 +807,7 @@ function executeCommand(action,event) {
     case 'stop':for(const ship of ships) orderFleetMode(ship,'stop');setMode(null);break;
     case 'unload':for(const ship of ships.filter(e=>e.kind==='worker'&&e.cargo>0)) orderShip(ship,{type:'unload'},event.shiftKey);break;
     case 'scan':if(planet) assignScan(planet,event.shiftKey);break;
+    case 'planetSignal':if(planet&&isLanGame()) submitLanAction({type,planet:planet.id,kind:argument});break;
     case 'mine':{
       if(!planet) break;
       const append=event.shiftKey||(ui.quick?.planet===planet.id&&ui.quick.append);

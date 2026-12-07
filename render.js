@@ -406,6 +406,7 @@ function drawWorld() {
   drawMeteors(ctx,thin,[left,top,right,bottom]);
   if(!thin) drawBattle(ctx);
   drawMarkers(ctx,thin);
+  drawPlanetSignals(ctx,[left,top,right,bottom]);
   drawConstructionGhost(ctx);
   ctx.restore();
   if(ui.drag&&ui.drag.distance>5&&ui.drag.button===0&&!ui.drag.pan) {
@@ -944,6 +945,40 @@ function drawMarkers(ctx,thin) {
     circle(ctx,waypoint.x,waypoint.y,7/view.zoom+(renderTime-waypoint.time)*8/view.zoom);ctx.stroke();
   }
 }
+function drawPlanetSignalBadge(ctx,kind,x,y,size) {
+  const {color}=PLANET_SIGNALS[kind];
+  const half=size/2;
+  ctx.fillStyle='#111c2e';
+  ctx.fillRect(x-half,y-half,size,size);
+  ctx.strokeStyle=color;
+  ctx.lineWidth=size/20;
+  ctx.strokeRect(x-half,y-half,size,size);
+  ctx.drawImage(planetSignalSprite(kind),x-half,y-half,size,size);
+}
+function drawPlanetSignals(ctx,[left,top,right,bottom]) {
+  const signals=game.planetSignals;
+  if(!signals?.length) return;
+  const perPlanet=new Map();
+  const px=1/view.zoom,size=22*px,spacing=26*px;
+  for(const signal of signals) {
+    const planet=planetAt(signal.planet);
+    if(!planet||planet.x<left-90*px||planet.x>right+90*px||planet.y<top||planet.y-planet.r>bottom+34*px) continue;
+    if(!perPlanet.has(planet)) perPlanet.set(planet,[]);
+    perPlanet.get(planet).push(signal.kind);
+  }
+  ctx.save();
+  ctx.imageSmoothingEnabled=false;
+  for(const [planet,kinds] of perPlanet) {
+    const {x}=planet;
+    const pinY=planet.y-Math.max(planet.r,5*px);
+    const y=pinY-17*px;
+    ctx.strokeStyle=PLANET_SIGNALS[kinds.at(-1)].color;
+    ctx.lineWidth=px;
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,pinY);ctx.stroke();
+    kinds.forEach((kind,index)=>drawPlanetSignalBadge(ctx,kind,x+(index-(kinds.length-1)/2)*spacing,y,size));
+  }
+  ctx.restore();
+}
 function industrialPipe(ctx,post,refinery,resource,t,preview=false) {
   const step=1/view.zoom;
   const bend=(post.x+refinery.x)/2;
@@ -1076,4 +1111,10 @@ function drawMini(attackTargets=attackAssignments(human().id)) {
   ctx.strokeStyle='#08121f';ctx.lineWidth=3;ctx.strokeRect(x,y,w,h);
   ctx.strokeStyle='#e2fafc';ctx.lineWidth=1.2;ctx.strokeRect(x,y,w,h);
   ctx.strokeStyle='#3a5665';ctx.strokeRect(m.x-.5,m.y-.5,m.d+1,m.d+1);
+  const signals=new Map((game.planetSignals||[]).map(signal=>[signal.planet,signal.kind]));
+  ctx.imageSmoothingEnabled=false;
+  for(const [id,kind] of signals) {
+    const planet=planetAt(id);
+    if(planet) drawPlanetSignalBadge(ctx,kind,m.x+planet.x*scale,m.y+planet.y*scale,9);
+  }
 }

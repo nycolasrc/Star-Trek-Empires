@@ -69,6 +69,21 @@ function lanShipOrder(unit,raw) {
   }
 }
 
+function planetSignalAllies(owner) {
+  return game.players.filter(player=>player.id!==owner&&player.human&&!player.defeated&&ally(owner,player.id));
+}
+function sendPlanetSignal(owner,id,kind) {
+  const planet=planetAt(id);
+  if(!planet||known(owner,planet)<2||typeof kind!=='string'||!Object.hasOwn(PLANET_SIGNALS,kind)) return false;
+  const allies=planetSignalAllies(owner);
+  if(!allies.length) return false;
+  game.planetSignals=game.planetSignals.filter(signal=>signal.expires>game.time&&(signal.owner!==owner||signal.planet!==id));
+  const owned=game.planetSignals.filter(signal=>signal.owner===owner);
+  if(owned.length>=8) game.planetSignals.splice(game.planetSignals.indexOf(owned[0]),1);
+  game.planetSignals.push({id:game.nextId++,owner,planet:id,kind,expires:game.time+PLANET_SIGNAL_DURATION,
+    audience:[owner,...allies.map(player=>player.id)]});
+  return true;
+}
 function applyLanAction(owner,action) {
   const p=faction(owner);
   if(!p?.human||p.defeated||!action||game.lanWinners) return false;
@@ -77,6 +92,7 @@ function applyLanAction(owner,action) {
   const ship=owned&&!entity.structure?entity:null;
   const building=owned&&entity.structure?entity:null;
   switch(action.type) {
+    case 'planetSignal':return sendPlanetSignal(owner,action.planet,action.kind);
     case 'order': {
       const order=ship&&lanShipOrder(ship,action.order);
       if(!order||action.append&&!canQueueOrder(ship)) return false;

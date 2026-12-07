@@ -294,7 +294,9 @@ $('world').addEventListener('pointermove',event=>{
 $('world').addEventListener('pointercancel',()=>{ui.drag=null;});
 $('world').addEventListener('pointerup',event=>{
   const drag=ui.drag;
+  const previousClick=ui.shipClick;
   ui.drag=null;
+  ui.shipClick=null;
   if(!drag||drag.pan) return;
   closeQuick();
   const position=mouseLocal(event);
@@ -348,8 +350,10 @@ $('world').addEventListener('pointerup',event=>{
   const entity=clickedEntities(point)[0];
   if(entity) {
     setMode(null);
-    if(entity.owner===human().id) setSelection([entity],{append:appendOrder});
-    else {
+    if(entity.owner===human().id) {
+      if(!appendOrder&&!entity.structure) ui.shipClick={id:entity.id,repeated:previousClick?.id===entity.id};
+      setSelection([entity],{append:appendOrder});
+    } else {
       if(!entity.structure) $('bottomHud').dataset.panel='selection';
       inspectEntity(entity);
     }
@@ -369,10 +373,10 @@ $('world').addEventListener('pointerup',event=>{
 });
 $('world').addEventListener('contextmenu',event=>event.preventDefault());
 $('world').addEventListener('dblclick',event=>{
-  if(!game||ui.mode) return;
+  if(!game||ui.mode||event.shiftKey||!ui.shipClick?.repeated) return;
   const pos=mouseLocal(event),point=screenToWorld(pos.x,pos.y);
-  const entity=clickedEntities(point).find(e=>e.owner===human().id&&!e.structure);
-  if(!entity) return;
+  const entity=clickedEntities(point)[0];
+  if(entity?.id!==ui.shipClick.id) return;
   const [x0,y0,x1,y1]=viewBounds();
   const matches=runtime.dynamicGrid.box(x0,y0,x1,y1).filter(u=>alive(u)&&!u.structure&&u.kind===entity.kind&&u.owner===entity.owner&&
     u.x>=x0&&u.x<=x1&&u.y>=y0&&u.y<=y1);
@@ -450,7 +454,7 @@ function recallGroup(index,append=false) {
   const repeated=ui.lastGroup?.index===index&&time-ui.lastGroup.time<450;
   ui.lastGroup={index,time};
   closeQuick();setMode(null);
-  setSelection(group,{append});
+  setSelection(append?[...new Set([...selectedEntities(),...group])]:group);
   if(repeated) focusPoint({x:sum(group.map(e=>e.x))/group.length,y:sum(group.map(e=>e.y))/group.length});
 }
 $('controlGroups').addEventListener('click',event=>{
@@ -493,13 +497,14 @@ document.addEventListener('keydown',event=>{
     ui.keys.add(code);event.preventDefault();return;
   }
   if(event.repeat) return;
-  if(/^Digit[1-9]$/.test(code)) {
+  if(/^(Digit|Numpad)[1-9]$/.test(code)) {
     event.preventDefault();
     const index=code.slice(-1);
     if(event.ctrlKey) {
-      game.groups[index]=selectedEntities().map(e=>e.id);
+      const members=selectedEntities();
+      game.groups[index]=members.map(entity=>entity.id);
       ui.lastGroup=null;
-      toast('Grupo '+index+(game.groups[index].length?' salvo.':' liberado.'));
+      toast('Grupo '+index+(members.length?' salvo · '+members.length+(members.length===1?' unidade.':' unidades.'):' liberado.'));
       refreshHud(true);
     } else recallGroup(index,event.shiftKey);
     return;

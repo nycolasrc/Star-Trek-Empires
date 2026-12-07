@@ -130,7 +130,7 @@ function createGame(config, slots, mission=null) {
   });
   game={version:SAVE_VERSION,config,seed:generated.seed,rng:generated.seed,size:generated.size,mode:generated.mode,
     time:0,nextId:1,planets:generated.planets,stars:generated.stars,units:[],buildings:[],meteors:[],meteorCount:0,nextMeteor:34+(generated.seed%17),players,fogCells,
-    relations:{},markers:[],logs:[],mission,result:null,nextEvent:46+(generated.seed%31),
+    relations:{},markers:[],planetSignals:[],logs:[],mission,result:null,nextEvent:46+(generated.seed%31),
     hazard:'',hazardUntil:0,cam:null,groups:{}};
   for(const a of players) for(const b of players) {
     if(a.id<b.id) game.relations[keyFor(a.id,b.id)]=a.team!==0&&a.team===b.team?'ally':'enemy';

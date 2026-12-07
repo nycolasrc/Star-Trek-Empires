@@ -22,7 +22,7 @@ const REPLICA_HISTORY=240;
 const html=path.join(__dirname,'meridiano-estelar.html');
 const core=new vm.Script(['data','simulation','stellar','meteors','ai','lan-actions']
   .map(name=>fs.readFileSync(path.join(__dirname,name+'.js'),'utf8')).join('\n')+
-  '\nglobalThis.engine={createGame,tick,applyLanAction,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS};');
+  '\nglobalThis.engine={createGame,tick,applyLanAction,ally,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS};');
 const template=vm.createContext();
 core.runInContext(template);
 const {defaults,colors}=template.engine;
@@ -147,7 +147,10 @@ function matchState(room,member,input) {
     for(const [id,entry] of entries) if(entry.version>since&&(since||entry.value))
       records[key].push([id,entry.value?JSON.parse(entry.encoded):null]);
   }
-  return {version:frame.version,meta:since?null:frame.meta,summary:frame.summary,records,
+  const game=frame.engine.state();
+  const planetSignals=game.planetSignals.filter(signal=>signal.expires>game.time&&signal.audience.includes(member.id)&&
+    frame.engine.ally(signal.owner,member.id)).map(({audience,...signal})=>signal);
+  return {version:frame.version,meta:since?null:frame.meta,summary:frame.summary,records,planetSignals,
     notices:frame.notices.filter(notice=>notice.owner===member.id&&notice.id>(Number(input.notice)||0))};
 }
 function networkAdapters() {

@@ -229,6 +229,18 @@ function applyLanFrame(connection,frame) {
     toast(notice.message,notice.type);
     if(notice.sound!=='attack'&&notice.sound!=='meteor') playSound(notice.sound);
   }
+  const signals=frame.planetSignals||[];
+  const previous=game.planetSignals||[];
+  game.planetSignals=signals;
+  if(previous.length!==signals.length||signals.some((signal,index)=>signal.id!==previous[index]?.id)) {
+    ui.miniDirty=true;
+    const ids=new Set(signals.map(signal=>String(signal.id)));
+    for(const notice of $('notices').querySelectorAll('[data-planet-signal]')) {
+      if(!ids.has(notice.dataset.planetSignal)) notice.remove();
+    }
+    const seen=new Set(previous.map(signal=>signal.id));
+    for(const signal of signals) if(!seen.has(signal.id)) showPlanetSignalNotice(signal);
+  }
 }
 async function pollLan(connection) {
   if(lan!==connection) return;

@@ -231,10 +231,29 @@ const COMMAND_ART = {
   mine:['...oo...','..oooo..','.oo**oo.','oo****oo','.oo**oo.','..oooo..','...oo...']
 };
 
+const PLANET_SIGNAL_ART = {
+  group:['.o.......','.o*****..','.o******.','.o**ooo..','.o*****..','.o.......','.o.......','ooo......'],
+  defend:['.ooooooo.','o*******o','o**ooo**o','o**ooo**o','.o**o**o.','.o*****o.','..o***o..','...ooo...','....o....'],
+  attack:['.......oo','......o*o','.....o*o.','....o*o..','.o.o*o...','..o*o....','..oo.o...','.oo.o....','oo.......']
+};
+const planetSignalSprites=new Map();
+function planetSignalSprite(kind) {
+  if(!planetSignalSprites.has(kind)) {
+    const sprite=canvas(20);
+    paintPixelRows(sprite.getContext('2d'),PLANET_SIGNAL_ART[kind],{o:PLANET_SIGNALS[kind].color,'*':'#f5f8ff'},2);
+    planetSignalSprites.set(kind,sprite);
+  }
+  return planetSignalSprites.get(kind);
+}
+
 function drawCommandIcon(icon,civ) {
   const ctx=icon.getContext('2d');
   ctx.imageSmoothingEnabled=false;
   const [category,key]=icon.dataset.commandIcon.split(':');
+  if(category==='planetSignal') {
+    ctx.drawImage(planetSignalSprite(key),3,3,22,22);
+    return;
+  }
   if(category==='build'||category==='train') {
     const sprite=shipSprite(civ,key,category==='build');
     if(category==='build'&&(key==='base'||key==='turret')) {

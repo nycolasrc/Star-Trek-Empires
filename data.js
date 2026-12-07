@@ -33,6 +33,12 @@ const RES = [
   {name:'Cristais energéticos',short:'Cristais',symbol:'◇',color:'#9beffc'},
   {name:'Minerais raros',short:'Raros',symbol:'✦',color:'#e7a2fc'}
 ];
+const PLANET_SIGNALS = {
+  group:{label:'Agrupar',color:'#84ebee',description:'Indica um ponto de encontro para os aliados.'},
+  defend:{label:'Defender',color:'#ffd287',description:'Pede aos aliados que protejam o planeta.'},
+  attack:{label:'Atacar',color:'#ff929e',description:'Indica um alvo de ataque para os aliados.'}
+};
+const PLANET_SIGNAL_DURATION = 60;
 const WORLD = [
   ['Minúsculo',4096,20,35],['Pequeno',8192,40,70],['Médio',12288,80,130],
   ['Grande',16384,140,220],['Gigante',24576,250,400],['Colossal',32768,450,700],
