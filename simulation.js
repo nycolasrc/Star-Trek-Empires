@@ -69,6 +69,7 @@ function generateGalaxy(config, slots) {
       seed:Math.floor(random()*2147483647),rings:random()<(type===5?.52:.11), capacity:clamp(Math.round(radius/15),3,10),
       rate:def.rate*(.86+.31*random()),startFor:owner,influence:null,controlled:[],
       orbiters:[],assigned:[],pulse:0,hazard:(mode==='hostile'||alternate==='hostile')&&random()<.22, anomaly:type===8&&random()<.7};
+    if(config.victory==='domination') {p.controller=null;p.capture=null;}
     planets.push(p);
     placement.add(p);
     return true;
@@ -164,7 +165,7 @@ function initRuntime() {
     entities:new Map(),players:new Map(game.players.map(p=>[p.id,p])),staticGrid:new Sectors(),dynamicGrid:new Sectors(380),
     structures:new Map(), unitLists:new Map(), shipPoses:new Map(), fog:new Map(), planets:new Map(game.planets.map(p=>[p.id,p])),
     effects:[],refineryNetwork:null,fleetUpkeep:new Map(),nextSupplyAlert:0,nextAttackAlert:0,combatAlert:null,scanFlashes:new Map(),
-    patrolRadii:new WeakMap(),nextVision:0,nextIndex:0,nextLogistics:0,nextVictory:0,layoutVersion:0
+    patrolRadii:new WeakMap(),nextVision:0,nextIndex:0,nextLogistics:0,nextTerritory:0,nextVictory:0,layoutVersion:0
   };
   for(const p of game.planets) runtime.staticGrid.add(p);
   for(const building of game.buildings) if(building.kind==='base') building.r=BUILD.base.r;
@@ -270,9 +271,9 @@ const known = (owner,p) => {
   return level;
 };
 const hasOwnSurvey = (owner,planet) => faction(owner).knowledge[planet.id]>=3;
+const reservedByHuman = planet=>game.players.some(player=>player.human&&hasOwnSurvey(player.id,planet));
 function canMinePlanet(owner,planet) {
-  return Boolean(planet&&hasOwnSurvey(owner,planet)&&(faction(owner).human||
-    !game.players.some(player=>player.human&&hasOwnSurvey(player.id,planet))));
+  return Boolean(planet&&hasOwnSurvey(owner,planet)&&(faction(owner).human||!reservedByHuman(planet)));
 }
 
 function visionRadius(entity) {
@@ -894,6 +895,9 @@ function extractionEfficiency(planet) {
   return Math.max(.28,1/(1+Math.max(0,planet.orbiters.length-planet.capacity)*.19));
 }
 function updateLogistics() {
+  const domination=game.config.victory==='domination';
+  const checkTerritory=domination&&game.time>=runtime.nextTerritory;
+  if(checkTerritory) runtime.nextTerritory=game.time+1;
   for(const planet of game.planets) {
     planet.orbiters=[];
     planet.assigned=[];
@@ -912,21 +916,43 @@ function updateLogistics() {
       unit.orbitBand=band;
       unit.orbitSlot=index%planet.capacity;
     }
-    if(!planet.assigned.length&&game.time%4>.8) continue;
-    const influence=new Map();
-    for(const entity of runtime.dynamicGrid.near(planet,800)) {
-      const distance=dist(entity,planet);
-      if(!alive(entity)||distance>800) continue;
-      let strength=0;
-      if(entity.structure&&entity.build>=1) strength=entity.kind==='base'?5:entity.kind==='turret'?3:2.5;
-      if(!entity.structure&&UNIT[entity.kind].attack) strength=faction(entity.owner).tech.conquest?2:1.25;
-      if(strength) influence.set(entity.owner,(influence.get(entity.owner)||0)+strength*(1-distance/880));
-    }
-    const scores=[...influence.entries()].sort((a,b)=>b[1]-a[1]);
-    planet.controlled=scores.map(([owner])=>owner);
-    planet.influence=scores[0]&&scores[0][1]>=.95&&(!scores[1]||scores[0][1]>scores[1][1]*1.14)?scores[0][0]:null;
+    if(domination?!checkTerritory:!planet.assigned.length&&game.time%4>.8) continue;
+    updatePlanetInfluence(planet,domination);
+    if(domination) updatePlanetControl(planet);
   }
 }
+function updatePlanetInfluence(planet,domination) {
+  const influence=new Map();
+  for(const entity of runtime.dynamicGrid.near(planet,800)) {
+    const distance=dist(entity,planet);
+    if(!alive(entity)||distance>800||domination&&faction(entity.owner).defeated) continue;
+    let strength=0;
+    if(entity.structure&&entity.build>=1) strength=entity.kind==='base'?5:entity.kind==='turret'?3:2.5;
+    if(!entity.structure&&UNIT[entity.kind].attack&&(!domination||shipOperational(entity))) strength=faction(entity.owner).tech.conquest?2:1.25;
+    if(strength) influence.set(entity.owner,(influence.get(entity.owner)||0)+strength*(1-distance/880));
+  }
+  const scores=[...influence.entries()].sort((a,b)=>b[1]-a[1]);
+  planet.controlled=scores.map(([owner])=>owner);
+  planet.influence=scores[0]&&scores[0][1]>=.95&&(!scores[1]||scores[0][1]>scores[1][1]*1.14)?scores[0][0]:null;
+}
+function updatePlanetControl(planet) {
+  const owner=planet.influence;
+  if(faction(planet.controller)?.defeated) planet.controller=null;
+  if(owner===null||owner===planet.controller) {planet.capture=null;return;}
+  if(planet.capture?.owner!==owner) {planet.capture={owner,since:game.time};return;}
+  if(game.time-planet.capture.since>=DOMINATION_CAPTURE_TIME) {
+    planet.controller=owner;
+    planet.capture=null;
+  }
+}
+function dominationCounts() {
+  const counts=new Map();
+  for(const {controller} of game.planets) {
+    if(controller!=null&&!faction(controller)?.defeated) counts.set(controller,(counts.get(controller)||0)+1);
+  }
+  return counts;
+}
+const dominationRequired=()=>Math.ceil(game.planets.length*dominationPercent(game.config.domination)/100);
 function deliverCargo(unit,dt) {
   if(unit.cargo<=0||unit.cargoType===null) return true;
   const invalidDock=unit.drop!==null&&!compatibleDock(at(unit.drop),unit.owner,unit.cargoType);
@@ -1125,7 +1151,7 @@ function advanceSurveys(dt) {
       player.bank[3]+=95;
       player.reports.push({planet:planet.id,note:'Anomalia catalogada · 95 minerais raros recuperados'});
     }
-    notifyPlayer(player.id,planet.name+' escaneado'+(planet.anomaly?' · anomalia científica catalogada':'')+'.','scan');
+    notifyPlayer(player.id,planet.name+' escaneado'+(planet.anomaly?' · anomalia científica catalogada':'')+'.','scan','survey');
     for(const unit of orbiters) finish(unit);
   }
 }
@@ -1134,7 +1160,8 @@ function explore(unit) {
   const p=faction(unit.owner);
   if(unit.autoScout==='autoScan') {
     const reserved=new Set(unitsOf(p.id).filter(s=>s.id!==unit.id&&s.current?.type==='scan').map(s=>s.current.planet));
-    const candidates=game.planets.filter(planet=>p.knowledge[planet.id]>0&&p.knowledge[planet.id]<3&&!reserved.has(planet.id));
+    const candidates=game.planets.filter(planet=>p.knowledge[planet.id]>0&&p.knowledge[planet.id]<3&&!reserved.has(planet.id)&&
+      (p.human||!reservedByHuman(planet)&&planet.reserves.some(amount=>amount>15)));
     candidates.sort((a,b)=>dist(a,unit)-dist(b,unit));
     if(candidates[0]) {
       unit.current={type:'scan',planet:candidates[0].id,automatic:true};
@@ -1457,11 +1484,20 @@ function updateVictory() {
     other.defeated=true;
     for(const player of game.config.lan?game.players:[p]) notifyPlayer(player.id,other.name+' perdeu a capacidade de combate.','warn');
   }
+  const remaining=game.players.filter(player=>!player.defeated);
+  let dominationWinner=null;
+  if(goal==='domination') {
+    const counts=dominationCounts(),required=dominationRequired();
+    const ranked=remaining.filter(player=>(counts.get(player.id)||0)>=required);
+    ranked.sort((a,b)=>counts.get(b.id)-counts.get(a.id)||a.id-b.id);
+    dominationWinner=ranked[0]||null;
+    if(dominationWinner) game.dominationWinner=dominationWinner.id;
+  }
   if(game.config.lan) {
-    const remaining=game.players.filter(player=>!player.defeated);
-    const winner=goal==='economy'?remaining.find(player=>player.totalDelivered>=12500):
+    const winner=goal==='domination'?dominationWinner:goal==='economy'?remaining.find(player=>player.totalDelivered>=12500):
       goal==='science'?remaining.find(player=>player.stage>=game.config.maxStage&&Object.keys(player.tech).length>=6&&player.scanCount>=6):null;
     if(winner) game.lanWinners=remaining.filter(player=>player===winner||game.config.sharedWin&&ally(winner.id,player.id)).map(player=>player.id);
+    else if(goal==='domination'&&!remaining.length) game.lanWinners=[];
     else if(goal==='conquest'&&remaining.every(a=>remaining.every(b=>ally(a.id,b.id)))) {
       game.lanWinners=(game.config.sharedWin?remaining:remaining.sort((a,b)=>b.combatScore-a.combatScore||b.totalDelivered-a.totalDelivered).slice(0,1)).map(player=>player.id);
     }
@@ -1469,6 +1505,7 @@ function updateVictory() {
   }
   let winner=null;
   if(p.defeated) winner='defeat';
+  else if(dominationWinner) winner=dominationWinner.id===p.id||game.config.sharedWin&&ally(dominationWinner.id,p.id)?'win':'defeat';
   else if(goal==='scan'&&p.scanCount>=3) winner='win';
   else if(goal==='supply'&&p.totalDelivered>=1600&&buildingsOf(p.id).some(b=>b.kind==='post'&&b.build>=1)) winner='win';
   else if(goal==='economy'||goal==='science') {

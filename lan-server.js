@@ -32,7 +32,7 @@ const settingOptions={
   map:['frontier','core','islands','void','rich','hostile','quadrants','random'],
   size:[0,1,2,3,4,5,6,7],density:[.72,1,1.3],deposits:[.6,1,1.65],initial:[.55,1,2.35],
   stage:[1,2,3,4],maxStage:[1,2,3,4],pop:[50,100,150,200,300,500,1000],speed:[.7,1,1.5,2],difficulty:[0,1,2,3],
-  victory:['conquest','economy','science','sandbox'],visibility:['hidden','explored','full'],peace:[0,3,8,15]
+  victory:['conquest','domination','economy','science','sandbox'],visibility:['hidden','explored','full'],peace:[0,3,8,15]
 };
 function roomSettings(input) {
   const settings={...defaults};
@@ -40,6 +40,7 @@ function roomSettings(input) {
     if((Object.hasOwn(settingOptions,key)&&settingOptions[key].includes(value))||
       typeof defaults[key]==='boolean'&&typeof value==='boolean') settings[key]=value;
     if(key==='seed'&&typeof value==='string') settings.seed=value.trim().slice(0,48);
+    if(key==='domination'&&Number.isInteger(value)&&value>=1&&value<=100) settings.domination=value;
   }
   settings.maxStage=Math.max(settings.maxStage,settings.stage);
   return settings;
@@ -133,7 +134,7 @@ function publish(frame) {
       explored:packFog(player.explored),visible:packFog(runtime.fog.get(player.id))})));
   }
   frame.summary={time:game.time,relations:{...game.relations},marketPrices:[...game.marketPrices],hazard:game.hazard,
-    hazardUntil:game.hazardUntil,lanWinners:game.lanWinners||null,layout:runtime.layoutVersion,
+    hazardUntil:game.hazardUntil,lanWinners:game.lanWinners||null,dominationWinner:game.dominationWinner??null,layout:runtime.layoutVersion,
     effects:runtime.effects.slice(),scanFlashes:[...runtime.scanFlashes]};
   frame.published=performance.now();
 }

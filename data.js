@@ -186,7 +186,9 @@ const TEAMS = [
   {name:'Sem equipe',color:'#8295ab'}, {name:'Azul',color:'#79b6ff'}, {name:'Vermelha',color:'#ff8495'},
   {name:'Verde',color:'#8ee4a3'}, {name:'Dourada',color:'#ffd480'}
 ];
-const DEFAULTS = {map:'frontier',size:1,density:1,deposits:1,initial:1,stage:1,maxStage:4,pop:150,speed:1,difficulty:1,victory:'conquest',visibility:'hidden',events:true,meteors:true,stars:true,peace:0,seed:'',locked:true,diplomacy:true,vision:true,sharedWin:true,commerce:true,grouped:true};
+const DOMINATION_CAPTURE_TIME = 15;
+const DEFAULTS = {map:'frontier',size:1,density:1,deposits:1,initial:1,stage:1,maxStage:4,pop:150,speed:1,difficulty:1,victory:'conquest',domination:60,visibility:'hidden',events:true,meteors:true,stars:true,peace:0,seed:'',locked:true,diplomacy:true,vision:true,sharedWin:true,commerce:true,grouped:true};
+const dominationPercent=value=>Number.isFinite(value)?clamp(Math.round(value),1,100):DEFAULTS.domination;
 const CAMPAIGNS = [
   {name:'Primeiro sinal',desc:'Escaneie três planetas fora dos arquivos iniciais.',goal:'scan',size:0,map:'islands',seed:'Primeiro Sinal'},
   {name:'Linha de abastecimento',desc:'Construa um posto avançado e entregue 1.600 unidades de recursos.',goal:'supply',size:1,map:'frontier',seed:'Linha de Abastecimento'},

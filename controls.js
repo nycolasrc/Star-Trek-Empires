@@ -555,7 +555,18 @@ $('mute').addEventListener('click',()=>{
   if(prefs.sound) {unlockAudio();playSound('info');}
   refreshHud(true);
 });
-document.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>setViewMode(button.dataset.zoom)));
+document.querySelector('[data-zoom="galaxy"]').addEventListener('click',()=>{
+  if(view.mode!=='galaxy') {
+    ui.localView={x:view.x,y:view.y,mode:view.mode,goal:view.goal};
+    setViewMode('galaxy');
+  } else if(ui.localView) {
+    const {mode,goal,x,y}=ui.localView;
+    view.mode=mode;view.goal=goal;
+    focusPoint({x,y});refreshHud(true);
+  } else {
+    focusBase();setViewMode('tactical');
+  }
+});
 document.addEventListener('keydown',event=>{
   if(!game||$('operation').hidden||$('modal').open||$('researchPanel').open) return;
   const code=event.code;

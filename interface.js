@@ -4,7 +4,7 @@ const ui = {
   miniDirty:true,miniPlanets:false,worldPlanets:true,routeCache:new Map(),lastGroup:null,noticeIndex:0,drawer:null,holdPanel:false,
   commandPreview:null,commandDefault:null,commandContext:null,touches:new Map(),touchSelect:false,touchQueue:false
 };
-const touchLayout=matchMedia('(any-pointer:coarse)');
+const touchLayout=matchMedia('(pointer:coarse) and (hover:none) and (max-width:1024px)');
 const UNIT_MODES={idle:'Ociosa',travel:'Em trânsito',approach:'Aproximação',orbit:'Extração',delivery:'Em entrega',
   wait:'Aguardando descarga',build:'Construção',repair:'Reparando casco',scan:'Escaneamento',assimilate:'Assimilação',
   patrol:'Patrulha orbital',trade:'Em rota comercial'};
@@ -253,7 +253,7 @@ function resetUI() {
   ui.miniDirty=true;ui.miniPlanets=false;ui.worldPlanets=true;ui.drag=null;ui.shipClick=null;ui.pointer=null;ui.quick=null;ui.commandsKey='';ui.selectionKey='';
   updatePlanetLayerButtons();
   $('bottomHud').dataset.panel='orders';
-  ui.waypoints=[];ui.keys.clear();ui.selectionStamp++;ui.lastGroup=null;ui.noticeIndex=0;
+  ui.waypoints=[];ui.keys.clear();ui.selectionStamp++;ui.lastGroup=null;ui.localView=null;ui.noticeIndex=0;
   ui.touches.clear();ui.touchSelect=false;ui.touchQueue=false;
   ui.commandPreview=null;ui.commandDefault=null;ui.commandContext=null;
   setMode(null);hideDrawer();closeQuick();
@@ -338,10 +338,19 @@ function planetPanel(planet,level) {
   }
   const scanners=ownScan?[]:unitsOf(player.id).filter(unit=>alive(unit)&&surveyingPlanet(unit,planet));
   const showSurvey=!ownScan&&(scanners.length||player.surveys[planet.id]>0);
+  const territory=game.config.victory==='domination'&&level>=2?planetTerritoryPanel(planet):'';
   return '<div class="planet-info planet-information"><canvas id="portrait" width="64" height="64" aria-hidden="true"></canvas><div><h3>'+safe(title)+'</h3><p>'+category+(depletion?' · <span class="survey-state depleted">'+depletion+'</span>':'')+
     '</p><p>'+(scanned?type.atmosphere+(planet.hazard?' · interferência local':''):level===2?'Predominância · '+dominant.slice(0,2).map(item=>RES[item.index].short).join(' e '):
-    'Coordenadas '+number(planet.x)+' / '+number(planet.y))+'</p>'+traits+'</div>'+minerals+
+    'Coordenadas '+number(planet.x)+' / '+number(planet.y))+'</p>'+traits+territory+'</div>'+minerals+
     (showSurvey?surveyProgress(player.id,planet,scanners,{showRates:true}):'')+'</div>';
+}
+function planetTerritoryPanel(planet) {
+  const controller=faction(planet.controller),capture=planet.capture;
+  const status=controller&&!controller.defeated?'Controle · '+controller.name:'Sem controle';
+  const elapsed=capture?Math.floor(clamp(game.time-capture.since,0,DOMINATION_CAPTURE_TIME)):0;
+  return '<div class="planet-territory"><b>'+safe(status)+'</b>'+
+    (capture?'<span>Ocupação · '+safe(faction(capture.owner).name)+' · '+elapsed+'/'+DOMINATION_CAPTURE_TIME+' s</span>'+
+      '<progress value="'+elapsed+'" max="'+DOMINATION_CAPTURE_TIME+'" aria-label="Progresso de ocupação"></progress>':'')+'</div>';
 }
 function economicFacilitySummary(entity,player) {
   if(entity.build<1) return '';
@@ -661,13 +670,13 @@ function refreshHud(force=false) {
         ctx.fillStyle='#a4b7d2';ctx.font='15px monospace';ctx.fillText('?',28,37);
       }
     }
+    const starIcon=$('stellarPortrait');
+    if(starIcon&&ui.star) {
+      const ctx=starIcon.getContext('2d');
+      ctx.clearRect(0,0,64,64);ctx.imageSmoothingEnabled=false;
+      ctx.drawImage(stellarSprite(ui.star),0,0,64,64);
+    }
     if(busy) {
-      const starIcon=$('stellarPortrait');
-      if(starIcon&&ui.star) {
-        const ctx=starIcon.getContext('2d');
-        ctx.imageSmoothingEnabled=false;
-        ctx.drawImage(stellarSprite(ui.star),0,0,64,64);
-      }
       const meteorIcon=$('meteorPortrait');
       if(meteorIcon&&targetMeteor) {
         const ctx=meteorIcon.getContext('2d');ctx.imageSmoothingEnabled=false;
@@ -732,12 +741,24 @@ function refreshHud(force=false) {
   $('pause').setAttribute('aria-pressed',String(ui.paused));
   $('mute').textContent=prefs.sound?'◖':'×';
   $('mute').setAttribute('aria-label',prefs.sound?'Silenciar':'Ativar som');
-  for(const el of document.querySelectorAll('[data-zoom]')) el.classList.toggle('active',el.dataset.zoom===view.mode);
+  const galaxy=document.querySelector('[data-zoom="galaxy"]');
+  galaxy.classList.toggle('active',view.mode==='galaxy');
+  galaxy.setAttribute('aria-pressed',String(view.mode==='galaxy'));
   $('routes').classList.toggle('active',ui.routes);
+  $('routes').setAttribute('aria-pressed',String(ui.routes));
   const count=game.players.filter(rival=>!rival.defeated&&opposed(p.id,rival.id)).length;
   const treaty=Math.max(0,game.config.peace*60-game.time);
-  const title=game.mission?.name||{conquest:'Conquista',economy:'Supremacia econômica',science:'Supremacia científica',sandbox:'Partida livre'}[game.config.victory];
+  const title=game.mission?.name||{conquest:'Conquista',domination:'Dominação por planetas',economy:'Supremacia econômica',science:'Supremacia científica',sandbox:'Partida livre'}[game.config.victory];
   const goal=game.mission?.goal||game.config.victory;
+  if(goal==='domination') {
+    const controlled=dominationCounts().get(p.id)||0;
+    const percent=Math.floor(controlled*100/game.planets.length);
+    const required=dominationRequired();
+    updateMarkup($('mission'),'<b>'+title+'</b><br>'+number(controlled)+' / '+number(game.planets.length)+' planetas · '+percent+'%'+
+      '<br>Meta '+dominationPercent(game.config.domination)+'% · '+number(required)+(required===1?' planeta':' planetas')+
+      '<progress value="'+controlled+'" max="'+required+'" aria-label="Progresso da dominação"></progress>');
+    return;
+  }
   const line=goal==='scan'?p.scanCount+'/3 escaneamentos':goal==='supply'?number(p.totalDelivered)+'/1.600 entregues':
     goal==='economy'?number(p.totalDelivered)+'/12.500 entregues':goal==='science'?p.scanCount+'/6 planetas · '+Object.keys(p.tech).length+'/6 pesquisas':
     goal==='sandbox'?'Explore e expanda sua rede.':count+' '+(count===1?'potência rival':'potências rivais');

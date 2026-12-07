@@ -343,7 +343,7 @@ $('lanConfig').addEventListener('change',()=>{
   const settings={...lan.room.settings};
   for(const field of $('lanSettings').querySelectorAll('[data-key]')) {
     const key=field.dataset.key;
-    settings[key]=field.type==='checkbox'?field.checked:key==='grouped'?Boolean(Number(field.value)):
+    settings[key]=key==='domination'?dominationPercent(field.valueAsNumber):field.type==='checkbox'?field.checked:key==='grouped'?Boolean(Number(field.value)):
       typeof settings[key]==='number'?Number(field.value):field.value;
   }
   runLanRequest('settings',{settings,ai:Number($('lanAI').value)});

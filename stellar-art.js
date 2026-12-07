@@ -1,34 +1,66 @@
 const stellarSprites=new WeakMap();
+const STELLAR_DISK_SIZE=92,STELLAR_DISK_RADIUS=30,STELLAR_SURFACE_WIDTH=144,STELLAR_SURFACE_HEIGHT=64;
+const STELLAR_ROTATION_PERIODS=[36,44,51,56];
 
-function stellarSprite(star) {
-  if(stellarSprites.has(star)) return stellarSprites.get(star);
-  const dimension=92, radius=30;
+function makeStellarSprite(star) {
+  const dimension=STELLAR_DISK_SIZE,radius=STELLAR_DISK_RADIUS;
   const sprite=canvas(dimension),ctx=sprite.getContext('2d');
   const image=ctx.createImageData(dimension,dimension);
   const base=rgb(STELLAR_PROFILES[star.type].color);
+  const texture=new Float32Array(STELLAR_SURFACE_WIDTH*STELLAR_SURFACE_HEIGHT);
+  for(let y=0;y<STELLAR_SURFACE_HEIGHT;y++) for(let x=0;x<STELLAR_SURFACE_WIDTH;x++) {
+    const lon=x/STELLAR_SURFACE_WIDTH,lat=y/STELLAR_SURFACE_HEIGHT;
+    const bands=noise(lon*7,lat*5,star.seed,7);
+    const granules=noise(lon*42,lat*22+bands*.8,star.seed+1,42);
+    const currents=noise(lon*13,lat*9+bands,star.seed+2,13);
+    const spots=Math.max(0,.51-bands)*1.05;
+    const flares=(1-Math.abs(.5-currents)*2)**5*.28;
+    texture[y*STELLAR_SURFACE_WIDTH+x]=clamp(.23+bands*.33+granules*.32+flares-spots,0,.91);
+  }
+  const surface=[];
+  const tilt=(star.seed%17-8)*.035;
+  const cos=Math.cos(tilt),sin=Math.sin(tilt);
   for(let y=0;y<dimension;y++) for(let x=0;x<dimension;x++) {
     const u=(x+.5-dimension/2)/radius,v=(y+.5-dimension/2)/radius;
-    const distance=Math.hypot(u,v), angle=Math.atan2(v,u);
+    const distance=Math.hypot(u,v);
     if(distance>1.49) continue;
     const index=(y*dimension+x)*4;
-    const granules=noise(u*13+30,v*13+30,star.seed);
     if(distance<=1) {
-      const flow=noise(u*4+granules*.7+20,v*4+20,star.seed+1);
-      const veins=(1-Math.abs(.5-flow)*2)**4*.38;
-      const light=clamp((1-distance**4)*.68+granules*.39+veins-.19,0,.93);
-      const shadow=.61+.39*granules;
-      for(let c=0;c<3;c++) image.data[index+c]=base[c]*shadow*(1-light)+255*light;
+      const depth=Math.sqrt(1-distance*distance);
+      const longitude=(Math.atan2(u*cos+v*sin,depth)/TAU+1)*STELLAR_SURFACE_WIDTH;
+      const latitude=clamp(Math.floor((.5+Math.asin(v*cos-u*sin)/Math.PI)*STELLAR_SURFACE_HEIGHT),0,STELLAR_SURFACE_HEIGHT-1);
+      surface.push({index,longitude,row:latitude*STELLAR_SURFACE_WIDTH,limb:.58+.42*depth});
       image.data[index+3]=255;
     } else {
+      const angle=Math.atan2(v,u);
+      const granules=noise(u*13+30,v*13+30,star.seed);
       const rays=(.5+.5*Math.sin(angle*12+star.seed*.001))**3;
       const length=1.10+.29*rays+.08*granules;
       if(distance>=length) continue;
       image.data.set([...base,Math.round((1-distance/length)**1.45*(420+260*rays))],index);
     }
   }
-  ctx.putImageData(image,0,0);
-  stellarSprites.set(star,sprite);
-  return sprite;
+  return {sprite,ctx,image,base,texture,surface,frame:-1};
+}
+function stellarSprite(star,time=renderTime) {
+  if(!stellarSprites.has(star)) stellarSprites.set(star,makeStellarSprite(star));
+  const entry=stellarSprites.get(star);
+  const frame=prefs.planetMotion?Math.floor(time*12):0;
+  if(entry.frame===frame) return entry.sprite;
+  entry.frame=frame;
+  const period=STELLAR_ROTATION_PERIODS[star.type]+(star.seed%13)*.7;
+  const offset=fract(star.seed*.0031+frame/12/period*(star.seed%2===0?1:-1))*STELLAR_SURFACE_WIDTH;
+  const pixels=entry.image.data;
+  for(const {index,longitude,row,limb} of entry.surface) {
+    const column=longitude+offset,left=Math.floor(column),blend=column-left;
+    const a=entry.texture[row+left%STELLAR_SURFACE_WIDTH];
+    const b=entry.texture[row+(left+1)%STELLAR_SURFACE_WIDTH];
+    const field=a+(b-a)*blend;
+    const light=field*limb*.88,shadow=(.56+.44*limb)*(.64+.36*field);
+    for(let channel=0;channel<3;channel++) pixels[index+channel]=entry.base[channel]*shadow*(1-light)+255*light;
+  }
+  entry.ctx.putImageData(entry.image,0,0);
+  return entry.sprite;
 }
 
 function drawStellarMarker(ctx,x,y,radius,color) {
@@ -71,16 +103,17 @@ function drawStellarBodies(ctx,thin,[left,top,right,bottom]) {
         ctx.strokeStyle='rgba(209,244,255,'+(1-.34*edge)+')';ctx.lineWidth=2*screen;ctx.stroke();
       }
     }
-    if(thin) {
+    if(thin&&(view.mode==='galaxy'||r*view.zoom<10)) {
       drawStellarMarker(ctx,x,y,7*screen,profile.color);
     } else {
-      const glowRadius=r*(charging?2.22:1.94);
+      const breathing=prefs.planetMotion?1+.035*Math.sin(renderTime*.92+star.seed%29):1;
+      const glowRadius=r*(charging?2.22:1.94)*breathing;
       const glow=ctx.createRadialGradient(x,y,r*.62,x,y,glowRadius);
       glow.addColorStop(0,profile.color+(charging?'95':'68'));
       glow.addColorStop(.56,profile.color+(charging?'43':'25'));
       glow.addColorStop(1,profile.color+'00');
       ctx.fillStyle=glow;circle(ctx,x,y,glowRadius);ctx.fill();
-      const side=r*92/30;
+      const side=r*STELLAR_DISK_SIZE/STELLAR_DISK_RADIUS;
       ctx.imageSmoothingEnabled=false;
       ctx.drawImage(stellarSprite(star),x-side/2,y-side/2,side,side);
     }

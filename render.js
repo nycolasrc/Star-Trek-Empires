@@ -509,6 +509,8 @@ function drawPlanet(ctx,p,level,thin,t,survey) {
   const ownScan=hasOwnSurvey(human().id,p);
   const type=PLANETS[p.type];
   const radius=p.r;
+  const control=faction(game.config.victory==='domination'?p.controller:p.influence);
+  const controlledColor=level>=2&&control&&!control.defeated?control.color:null;
   const depleted=level>=3&&planetDepletion(p);
   const label=(text,color,y)=> {
     ctx.font='600 '+(11/view.zoom)+'px '+ 'system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
@@ -517,7 +519,7 @@ function drawPlanet(ctx,p,level,thin,t,survey) {
   if(thin) {
     if(view.zoom<.015&&!selected&&!survey&&!depleted&&!(ui.routes&&p.assigned.length)) {
       const size=(ownScan?3:level>=2?2.4:1.6)/view.zoom;
-      ctx.fillStyle=ownScan?'#77d9bc':level>=2?'#dac092':'#64778c';
+      ctx.fillStyle=controlledColor&&game.config.victory==='domination'?controlledColor:ownScan?'#77d9bc':level>=2?'#dac092':'#64778c';
       ctx.fillRect(p.x-size/2,p.y-size/2,size,size);
       return;
     }
@@ -533,7 +535,8 @@ function drawPlanet(ctx,p,level,thin,t,survey) {
     } else {
       ctx.fillStyle='#74859f';circle(ctx,p.x,p.y,size*.44);ctx.fill();
     }
-    ctx.strokeStyle=survey?'#a8eaff':selected?'#c8fffc':ownScan?'#77d9bc':level>=2?'#dac092':'#64778c';
+    ctx.strokeStyle=survey?'#a8eaff':selected?'#c8fffc':controlledColor&&game.config.victory==='domination'?controlledColor:
+      ownScan?'#77d9bc':level>=2?'#dac092':'#64778c';
     ctx.lineWidth=1.1/view.zoom;
     if(level>=2&&!ownScan&&!survey) ctx.setLineDash([1.6/view.zoom,2.2/view.zoom]);
     const outline=detailed?radius:size;
@@ -546,8 +549,8 @@ function drawPlanet(ctx,p,level,thin,t,survey) {
   const aura=ctx.createRadialGradient(p.x,p.y,radius*.79,p.x,p.y,radius*1.43);
   aura.addColorStop(0,rgbColor+'19');aura.addColorStop(.63,rgbColor+'11');aura.addColorStop(1,rgbColor+'00');
   ctx.fillStyle=aura;ctx.fillRect(p.x-radius*1.44,p.y-radius*1.44,radius*2.88,radius*2.88);
-  if(p.influence!==null&&level>1) {
-    ctx.strokeStyle=faction(p.influence).color+'73';ctx.lineWidth=1.3/view.zoom;
+  if(controlledColor) {
+    ctx.strokeStyle=controlledColor+'a6';ctx.lineWidth=1.3/view.zoom;
     circle(ctx,p.x,p.y,radius*1.43);ctx.stroke();
   }
   if(level>1) {

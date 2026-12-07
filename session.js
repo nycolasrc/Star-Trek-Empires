@@ -40,8 +40,11 @@ function gameMenu() {
 function revealResult() {
   ui.paused=true;
   if($('researchPanel').open) $('researchPanel').close();
+  const conqueror=faction(game.dominationWinner);
+  const reason=game.config.victory==='domination'&&conqueror?
+    '<p>'+safe(conqueror.name)+' dominou '+number(dominationCounts().get(conqueror.id)||0)+' de '+number(game.planets.length)+' planetas.</p>':'';
   dialog('<h2>'+(game.result==='win'?'Vitória':'Derrota')+'</h2><p>'+clockLabel(game.time)+' de operação · '+
-    number(human().totalDelivered)+' recursos entregues · '+human().scanCount+' planetas escaneados.</p>'+
+    number(human().totalDelivered)+' recursos entregues · '+human().scanCount+' planetas escaneados.</p>'+reason+
     '<div class="cmd-grid">'+(isLanGame()?cmd('dialog:leaveLan','Sair da partida'):cmd('dialog:menu','Menu principal')+
       cmd('dialog:export','Exportar salvamento')+cmd('dialog:free','Continuar em modo livre'))+'</div>');
 }
@@ -84,7 +87,8 @@ function validSnapshot(candidate) {
     MARKET_RESOURCES.some(resource=>!Number.isInteger(candidate.marketPrices[resource])||
       candidate.marketPrices[resource]<20||candidate.marketPrices[resource]>300))) return false;
   return candidate.planets.every((p,i)=>p&&p.id===i&&PLANETS[p.type]&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&
-    Number.isFinite(p.r)&&Array.isArray(p.reserves)&&p.reserves.length===4);
+    Number.isFinite(p.r)&&Array.isArray(p.reserves)&&p.reserves.length===4&&(p.controller==null||ids.has(p.controller))&&
+    (p.capture==null||ids.has(p.capture.owner)&&Number.isFinite(p.capture.since)&&p.capture.since>=0&&p.capture.since<=candidate.time));
 }
 function loadSnapshot(text) {
   try {
@@ -313,57 +317,6 @@ function showPlanetSignalNotice(signal) {
     notice.remove();
   });
   addNotice(notice,9000);
-}
-let audioContext=null;
-let lastCombatSound=-Infinity;
-function unlockAudio() {
-  if(!prefs.sound) return;
-  const Ctx=window.AudioContext||window.webkitAudioContext;
-  if(!Ctx) return;
-  if(!audioContext) audioContext=new Ctx();
-  if(audioContext.state!=='running'&&audioContext.state!=='closed') audioContext.resume().catch(()=>{});
-}
-document.addEventListener('pointerdown',()=>{if(!$('operation').hidden) unlockAudio();},{passive:true});
-const SOUND_EFFECTS={
-  info:{tones:[395,565]},
-  warn:{tones:[265,185],wave:'triangle'},
-  scan:{tones:[485,650,965]},
-  contact:{tones:[330,493,659,990]},
-  meteor:{tones:[670,510,370],spacing:.18,length:.29,sweep:.74,volume:.16},
-  attack:{tones:[880,545,880,545],wave:'triangle',spacing:.11,length:.14,volume:.15}
-};
-function playSound(type) {
-  if(!prefs.sound||!audioContext||audioContext.state!=='running') return false;
-  const time=audioContext.currentTime;
-  const {tones,wave='sine',spacing=.095,length=.18,sweep=1,volume=.055}=SOUND_EFFECTS[type]||SOUND_EFFECTS.info;
-  for(const [i,pitch] of tones.entries()) {
-    const oscillator=audioContext.createOscillator(), gain=audioContext.createGain();
-    const start=time+i*spacing,stop=start+length+i*.013;
-    oscillator.type=wave;
-    oscillator.frequency.setValueAtTime(pitch,start);
-    if(sweep!==1) oscillator.frequency.exponentialRampToValueAtTime(pitch*sweep,stop);
-    gain.gain.setValueAtTime(.001,start);gain.gain.linearRampToValueAtTime(volume,start+.028);
-    gain.gain.exponentialRampToValueAtTime(.001,stop);
-    oscillator.connect(gain);gain.connect(audioContext.destination);
-    oscillator.start(start);oscillator.stop(stop);
-  }
-  return true;
-}
-function playCombat(civ,kind) {
-  if(!prefs.sound||!audioContext||audioContext.state!=='running'||$('operation').hidden) return;
-  const start=audioContext.currentTime;
-  if(start-lastCombatSound<.19) return;
-  lastCombatSound=start;
-  const duration=kind==='torpedo'?.21:.115;
-  const oscillator=audioContext.createOscillator(),gain=audioContext.createGain();
-  oscillator.type=['sine','triangle','sawtooth','sine','triangle'][civ];
-  const pitch=[670,210,128,915,515][civ];
-  oscillator.frequency.setValueAtTime(pitch,start);
-  oscillator.frequency.exponentialRampToValueAtTime(pitch*[.87,.45,1.75,.67,.72][civ],start+duration);
-  gain.gain.setValueAtTime(.017,start);
-  gain.gain.exponentialRampToValueAtTime(.001,start+duration);
-  oscillator.connect(gain);gain.connect(audioContext.destination);
-  oscillator.start(start);oscillator.stop(start+duration);
 }
 let previousFrame=performance.now(), accumulator=0, hudElapsed=0;
 function frame(now) {

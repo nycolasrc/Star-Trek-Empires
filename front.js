@@ -58,13 +58,16 @@ function fields(settings=lobby,prefix='opt-') {
     ['pop','Teto populacional',[50,100,150,200,300,500,1000].map(n=>[n,number(n)])],
     ['speed','Velocidade',[[.7,'Lenta'],[1,'Normal'],[1.5,'Rápida'],[2,'Muito rápida']]],
     ['difficulty','Dificuldade padrão',DIFFICULTIES.map((d,i)=>[i,d])],
-    ['victory','Condição de vitória',[['conquest','Conquista'],['economy','Supremacia econômica'],['science','Supremacia científica'],['sandbox','Livre']]],
+    ['victory','Condição de vitória',[['conquest','Conquista'],['domination','Dominação por planetas'],['economy','Supremacia econômica'],['science','Supremacia científica'],['sandbox','Livre']]],
     ['visibility','Névoa de guerra',[['hidden','Mapa oculto'],['explored','Mapa explorado'],['full','Mapa totalmente revelado']]],
     ['peace','Tratado de paz',[[0,'Sem tratado'],[3,'3 minutos'],[8,'8 minutos'],[15,'15 minutos']]],
     ['grouped','Posições iniciais',[[1,'Agrupadas por equipe'],[0,'Aleatórias']]]
   ];
+  const goalField='<div class="field domination-field"'+(settings.victory==='domination'?'':' hidden')+'><label for="'+prefix+'domination">Meta de dominação (%)</label>'+
+    '<input type="number" id="'+prefix+'domination" data-key="domination" inputmode="numeric" min="1" max="100" step="1" value="'+dominationPercent(settings.domination)+'">'+
+    '<small>Mantenha influência dominante por '+DOMINATION_CAPTURE_TIME+' s para conquistar um planeta.</small></div>';
   return options.map(([key,label,items])=>'<div class="field"><label for="'+prefix+key+'">'+label+'</label><select id="'+prefix+key+
-    '" data-key="'+key+'">'+selectOptions(items,key==='grouped'?Number(settings[key]):settings[key])+'</select></div>').join('')+
+    '" data-key="'+key+'">'+selectOptions(items,key==='grouped'?Number(settings[key]):settings[key])+'</select></div>'+(key==='victory'?goalField:'')).join('')+
     '<div class="field"><label for="'+prefix+'seed">Semente procedural</label><input id="'+prefix+'seed" data-key="seed" maxlength="48" value="'+
     safe(settings.seed)+'" placeholder="Automática"></div>';
 }
@@ -112,9 +115,9 @@ function showLibrary(page) {
       ['Exploração',['Sondas e naves científicas descobrem planetas. A ordem Escanear revela as reservas. Uma sonda em órbita leva 5 min. A segunda acelera a leitura em 10%, e cada sonda extra dá um bônus menor. O progresso aparece no painel e no planeta.','Use Somente explorar para revelar regiões sem escanear. Escanear automaticamente dá prioridade a planetas já descobertos que ainda não tiveram suas reservas reveladas.','O botão Sondas ociosas seleciona sondas e naves científicas sem ordens e com a automação desligada.','No mapa, o marcador âmbar indica um planeta pendente e o verde indica um planeta escaneado. Acompanhe as descobertas no Registro.']],
       ['Estrelas',['As anãs vermelhas, laranjas e amarelas e as gigantes azuis aparecem na carta galáctica e no minimapa. Selecione uma estrela para ver o alcance e o tempo até o próximo pulso.',
         'A onda se expande da estrela até o círculo tracejado. Quando alcança uma nave, causa dano ao casco e ao escudo e reduz a velocidade por alguns segundos. Contorne a região ou atravesse entre pulsos.']],
-      ['Câmera',['WASD / setas movem a câmera. Arraste com botão do meio para percorrer o mapa.','Use a roda ou os botões Tática, Estratégica e Galáctica para ajustar o zoom.','Clique no minimapa para mover a câmera, ou clique direito para enviar a seleção. Espaço centraliza a base.','No celular, arraste o mapa com um dedo e aproxime ou afaste dois dedos para ajustar o zoom. Toque em Selecionar antes de arrastar sobre várias naves. Use Ordenar para indicar um alvo e + Fila para acumular ordens.']],
+      ['Câmera',['WASD / setas movem a câmera. Arraste com botão do meio para percorrer o mapa.','Use a roda para ajustar o zoom. Galáctica alterna entre o mapa completo e a visão anterior.','Clique no minimapa para mover a câmera, ou clique direito para enviar a seleção. Espaço centraliza a base.','No celular, arraste o mapa com um dedo e aproxime ou afaste dois dedos para ajustar o zoom. Toque em Selecionar antes de arrastar sobre várias naves. Use Ordenar para indicar um alvo e + Fila para acumular ordens.']],
       ['Combate e manutenção',['F ordena avanço com ataque. X interrompe ordens. M inicia movimento, P pausa.','Construa estaleiros para produzir navios pesados. Operárias podem reparar estruturas aliadas.','Selecione naves armadas e clique com o botão direito no meteoro para interceptá-lo. Pequenos, médios e grandes destroem respectivamente 5%, 12% e 25% das reservas restantes de um planeta.','Use Patrulhar planeta para defender uma órbita ou Orbitar construção para acompanhar uma instalação própria ou aliada. Ajuste o raio e confira a prévia no mapa.','Pesquise Propulsão de dobra a partir do estágio II. Camuflagem, assimilação e espionagem exigem pesquisas próprias.']],
-      ['Equipes e vitórias',['O painel Diplomacia contém trocas, pedidos de ajuda e alianças, quando habilitadas.','Conquista elimina as forças rivais. Vitória econômica exige 12.500 unidades entregues. Vitória científica exige o estágio máximo, seis pesquisas e seis planetas escaneados.','A Estação de Comando pesquisa estágios e economia. Construa o Instituto de Pesquisa a partir do estágio I para pesquisar escaneamento, sensores e propulsão. Clique em um quadrado da fila para cancelar a tarefa.','Esc abre o menu com opções de salvamento local e exportação.']]
+      ['Equipes e vitórias',['O painel Diplomacia contém trocas, pedidos de ajuda e alianças, quando habilitadas.','Conquista elimina as forças rivais. Vitória econômica exige 12.500 unidades entregues. Vitória científica exige o estágio máximo, seis pesquisas e seis planetas escaneados.','Em Dominação por planetas, mantenha influência dominante por '+DOMINATION_CAPTURE_TIME+' s com instalações prontas ou naves armadas operacionais. O planeta permanece sob seu controle até ser retomado. A primeira civilização a atingir a porcentagem definida na sala vence.','A Estação de Comando pesquisa estágios e economia. Construa o Instituto de Pesquisa a partir do estágio I para pesquisar escaneamento, sensores e propulsão. Clique em um quadrado da fila para cancelar a tarefa.','Esc abre o menu com opções de salvamento local e exportação.']]
     ];
     contents=cards.map(([title,items])=>'<article class="pane"><h3>'+title+'</h3><ul>'+items.map(item=>'<li>'+item+'</li>').join('')+'</ul></article>').join('');
   } else if(page==='civs') {
@@ -125,8 +128,8 @@ function showLibrary(page) {
     contents=Object.entries(TECH).map(([key,tech])=>'<article class="pane"><div class="overline">'+(key==='age'?'PROGRESSÃO':'ESTÁGIO '+tech.stage)+'</div><h3>'+tech.name+
       '</h3><p>'+tech.description+'</p><p>'+costText(tech.cost)+'</p></article>').join('');
   } else if(page==='settings') {
-    contents='<article class="pane"><h3>Preferências</h3><div class="toggles">'+[['sound','Efeitos sonoros'],['motion','Animações do fundo e da câmera'],['planetMotion','Rotação dos planetas'],
-      ['theme','Cores da civilização no painel']].map(([key,label])=>'<label><input type="checkbox" data-pref="'+key+'"'+(prefs[key]?' checked':'')+'>'+label+'</label>').join('')+'</div></article>';
+    contents='<article class="pane"><h3>Preferências</h3><div class="toggles">'+[['sound','Efeitos sonoros'],['motion','Animações do fundo e da câmera'],['planetMotion','Rotação de planetas e estrelas'],
+      ['theme','Cores da civilização no painel']].map(([key,label])=>'<label><input type="checkbox" data-pref="'+key+'"'+(prefs[key]?' checked':'')+'>'+label+'</label>').join('')+'</div></article>'+soundSettingsMarkup();
   } else if(page==='campaign') {
     contents=CAMPAIGNS.map((mission,i)=>'<article class="pane mission-card"><h3>'+mission.name+'</h3><p>'+mission.desc+
       '</p><button class="secondary" data-mission="'+i+'">Jogar operação <span aria-hidden="true">→</span></button></article>').join('');
@@ -207,6 +210,8 @@ $('lobby').addEventListener('change',event=>{
   if(!el.dataset.key) return;
   const key=el.dataset.key;
   lobby[key]=el.type==='checkbox'?el.checked:typeof lobby[key]==='number'?Number(el.value):el.value;
+  if(key==='victory') $('opt-domination').parentElement.hidden=lobby.victory!=='domination';
+  if(key==='domination') el.value=lobby.domination=dominationPercent(el.valueAsNumber);
   if(key==='grouped') lobby[key]=Boolean(Number(el.value));
   if(key==='stage'&&lobby.maxStage<lobby.stage) {
     lobby.maxStage=lobby.stage;$('opt-maxStage').value=lobby.maxStage;
