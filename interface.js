@@ -163,6 +163,7 @@ function inspectStructure(structure) {
 }
 function setMode(mode,message='') {
   if(mode) closeOrbitSettings();
+  if(Boolean(ui.mode?.catalog)!==Boolean(mode?.catalog)) ui.miniDirty=true;
   ui.mode=mode;
   $('placeNotice').hidden=!message;
   $('placeNotice').textContent=message;

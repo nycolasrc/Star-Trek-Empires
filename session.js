@@ -49,7 +49,7 @@ function validSnapshot(candidate) {
   if(!candidate||candidate.version!==SAVE_VERSION||!WORLD.some(item=>item[1]===candidate.size)||
     !candidate.config||!Number.isFinite(candidate.time)||!Number.isFinite(candidate.nextId)||
     !Array.isArray(candidate.players)||candidate.players.length>8||candidate.players.filter(p=>p.human).length!==1||
-    !Array.isArray(candidate.units)||!Array.isArray(candidate.buildings)||!Array.isArray(candidate.planets)||candidate.planets.length>2200||
+    !Array.isArray(candidate.units)||!Array.isArray(candidate.buildings)||!Array.isArray(candidate.planets)||candidate.planets.length>MAX_PLANETS||
     candidate.fogCells!==Math.ceil(candidate.size/FOG_SIZE)||!candidate.groups||!candidate.relations) return false;
   const ids=new Set(candidate.players.map(p=>p.id));
   if(ids.size!==candidate.players.length||candidate.players.some(p=>!CIVS[p.civ]||!p.tech||

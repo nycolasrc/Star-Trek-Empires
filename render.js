@@ -312,8 +312,12 @@ function drawWorld() {
   ctx.scale(view.zoom,view.zoom);
   drawFog(ctx,p.id,left,top,right,bottom);
   drawCoordinates(ctx,left,top,right,bottom);
-  const seen=runtime.staticGrid.box(Math.max(0,left-310),Math.max(0,top-310),Math.min(game.size,right+310),Math.min(game.size,bottom+310));
-  const ships=runtime.dynamicGrid.box(Math.max(0,left-465),Math.max(0,top-465),Math.min(game.size,right+465),Math.min(game.size,bottom+465)).filter(entity=>{
+  const wholeMap=left<=0&&top<=0&&right>=game.size&&bottom>=game.size;
+  const seen=wholeMap?game.planets:
+    runtime.staticGrid.box(Math.max(0,left-310),Math.max(0,top-310),Math.min(game.size,right+310),Math.min(game.size,bottom+310));
+  const nearby=wholeMap?[...game.buildings,...game.units]:
+    runtime.dynamicGrid.box(Math.max(0,left-465),Math.max(0,top-465),Math.min(game.size,right+465),Math.min(game.size,bottom+465));
+  const ships=nearby.filter(entity=>{
     if(!alive(entity)) return false;
     const {x,y}=renderShipPose(entity);
     return x>=left-136&&x<=right+136&&y>=top-136&&y<=bottom+136&&visibleEntity(p.id,entity);
@@ -346,7 +350,7 @@ function drawWorld() {
     ctx.fillStyle='#79eeee25';ctx.strokeStyle='#8ef2e9ba';ctx.lineWidth=1;
     ctx.fillRect(startX,startY,x-startX,y-startY);ctx.strokeRect(startX+.5,startY+.5,x-startX,y-startY);
   }
-  if(!$('bottomHud').hidden&&(game.time>=miniAt||ui.miniDirty||ui.paused&&renderTime%1<.025)) {
+  if(!$('bottomHud').hidden&&(game.time>=miniAt||ui.miniDirty||ui.paused&&renderTime%1<.025)&&$('mini').clientWidth) {
     miniAt=game.time+(game.meteors.length ? .11 : .37);ui.miniDirty=false;drawMini(attackTargets);
   }
 }
@@ -447,6 +451,12 @@ function drawPlanet(ctx,p,level,thin,t,survey) {
     ctx.lineWidth=3.2/view.zoom;ctx.strokeStyle='#080f1b';ctx.strokeText(text,p.x,y);ctx.fillStyle=color;ctx.fillText(text,p.x,y);
   };
   if(thin) {
+    if(view.zoom<.015&&!selected&&!survey&&!depleted&&!(ui.routes&&p.assigned.length)) {
+      const size=(ownScan?3:level>=2?2.4:1.6)/view.zoom;
+      ctx.fillStyle=ownScan?'#77d9bc':level>=2?'#dac092':'#64778c';
+      ctx.fillRect(p.x-size/2,p.y-size/2,size,size);
+      return;
+    }
     const size=Math.max(4.6/view.zoom,radius*.66);
     if(level>=3) {
       ctx.fillStyle=type.air;circle(ctx,p.x,p.y,size);ctx.fill();

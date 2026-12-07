@@ -36,7 +36,7 @@ function generateGalaxy(config, slots) {
   const starts=playerStarts(slots,size,config,mode,random);
   const planets=[];
   const placement=new Sectors(430);
-  const count=Math.round((low+(high-low)*random())*config.density*(mode==='void'?.70:mode==='rich'?1.28:1));
+  const count=Math.round((low+(high-low)*random())*config.density*(mode==='void'?.70:mode==='rich'?RICH_MAP_DENSITY:1));
   const groups=range(Math.max(3,Math.floor(count/(mode==='islands'?9:12))),()=>({
     x:(.1+.8*random())*size,y:(.1+.8*random())*size, radius:(.025+.065*random())*size,
     type:Math.floor(random()*8),rich:.68+random()*.62

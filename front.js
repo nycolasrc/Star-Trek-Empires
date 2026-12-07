@@ -47,7 +47,7 @@ function fields() {
   const options=[
     ['map','Tipo de mapa',MAPS.map(([id,name])=>[id,name])],
     ['size','Tamanho',WORLD.map(([name,size],index)=>[index,name+' · '+number(size)])],
-    ['density','Densidade planetária',[[.72,'Baixa'],[1,'Normal'],[1.3,'Alta']]],
+    ['density','Densidade planetária',PLANET_DENSITIES],
     ['deposits','Reservas planetárias',[[.60,'Escassas'],[1,'Padrão'],[1.65,'Abundantes']]],
     ['initial','Recursos iniciais',[[.55,'Reduzidos'],[1,'Padrão'],[2.35,'Abundantes']]],
     ['stage','Estágio inicial',range(4,i=>[i+1,'Estágio '+(i+1)])],

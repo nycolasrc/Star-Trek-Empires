@@ -35,8 +35,12 @@ const RES = [
 ];
 const WORLD = [
   ['Minúsculo',4096,20,35],['Pequeno',8192,40,70],['Médio',12288,80,130],
-  ['Grande',16384,140,220],['Gigante',24576,250,400],['Colossal',32768,450,700],['Titânico',49152,850,1300]
+  ['Grande',16384,140,220],['Gigante',24576,250,400],['Colossal',32768,450,700],
+  ['Titânico',49152,850,1300],['Intergaláctico',65536,1450,2200]
 ];
+const PLANET_DENSITIES = [[.72,'Baixa'],[1,'Normal'],[1.3,'Alta']];
+const RICH_MAP_DENSITY = 1.28;
+const MAX_PLANETS = Math.round(WORLD.at(-1)[3]*PLANET_DENSITIES.at(-1)[0]*RICH_MAP_DENSITY);
 const MAPS = [
   ['frontier','Fronteira Galáctica','Sistemas dispersos e espaço para expansão gradual.'],
   ['core','Núcleo Galáctico','As reservas mais ricas se concentram no centro.'],
