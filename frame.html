@@ -50,13 +50,24 @@
         <div class="lan-actions"><button type="button" id="lanStart" class="primary">Iniciar partida LAN</button><span id="lanRoomStatus"></span></div>
       </div>
       <div class="lan-layout">
-        <article class="lobby-panel">
-          <div class="lobby-panel-head"><h3>Participantes</h3></div>
-          <ul id="lanMembers"></ul>
+        <article class="lobby-panel" id="lanCommand">
+          <div class="lobby-panel-head"><h3>Seu comando</h3></div>
           <div class="lan-profile">
-            <label class="field">Sua civilização<select id="lanCiv"></select></label>
-            <label class="field">Sua equipe<select id="lanTeam"></select></label>
+            <fieldset class="lan-picker" id="lanCiv">
+              <legend>Sua civilização</legend>
+              <div class="lan-civ-options" id="lanCivOptions"></div>
+            </fieldset>
+            <fieldset class="lan-picker" id="lanTeam" aria-describedby="lanTeamHelp">
+              <legend>Sua equipe</legend>
+              <div class="lan-team-options" id="lanTeamOptions"></div>
+              <p id="lanTeamHelp">Jogadores da mesma cor são aliados.</p>
+            </fieldset>
           </div>
+          <div class="lan-roster-head">
+            <h4 id="lanRosterTitle">Participantes</h4>
+            <span id="lanMemberCount"></span>
+          </div>
+          <ul id="lanMembers" aria-labelledby="lanRosterTitle"></ul>
         </article>
         <article class="lobby-panel" id="lanConfig">
           <div class="lobby-panel-head"><h3>Configuração da partida</h3></div>
@@ -165,6 +176,13 @@
     <div class="viewport-dock">
       <div id="controlGroups" class="control-groups" role="group" aria-label="Grupos de controle" hidden></div>
       <div class="viewport-controls">
+        <div id="touchActions" role="group" aria-label="Controles por toque">
+          <button id="touchBase" type="button" aria-label="Centralizar na base"><span aria-hidden="true">⌖</span> Base</button>
+          <button id="touchSelect" type="button" aria-pressed="false" aria-label="Selecionar várias naves">Selecionar</button>
+          <button id="touchOrder" type="button" aria-pressed="false" aria-label="Dar ordem no mapa">Ordenar</button>
+          <button id="touchQueue" type="button" aria-pressed="false" aria-label="Adicionar ordens à fila">+ Fila</button>
+          <button id="touchCancel" type="button" aria-label="Cancelar ação no mapa" hidden>Cancelar</button>
+        </div>
         <button id="toggleBottomHud" class="icon" type="button" aria-controls="bottomHud" aria-expanded="true" aria-label="Recolher painel inferior" title="Recolher painel inferior"></button>
       </div>
     </div>

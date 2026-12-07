@@ -61,6 +61,11 @@ function renderLanInvite(connection) {
   if(help.textContent!==message) help.textContent=message;
 }
 function lanMessage(message='') {$('lanMessage').textContent=message;}
+const lanCivBadge=id=>'<canvas class="lan-civ-badge" data-lan-civ-badge="'+id+'" width="24" height="24" aria-hidden="true"></canvas>';
+function paintLanCivBadges(panel) {
+  for(const icon of panel.querySelectorAll('[data-lan-civ-badge]')) paintCivilizationBadge(icon,Number(icon.dataset.lanCivBadge));
+}
+const lanTeamSwatch=id=>'<span class="lan-team-swatch'+(id?'':' lan-no-team')+'" aria-hidden="true"></span>';
 function renderLanRoom(connection,room) {
   const previous=connection.room;
   if(previous&&previous.revision>room.revision) return;
@@ -71,13 +76,26 @@ function renderLanRoom(connection,room) {
   renderLanInvite(connection);
   const online=room.members.filter(member=>member.online).length;
   const free=8-room.members.length;
-  updateMarkup($('lanMembers'),room.members.map(member=>
-    '<li><strong>'+safe(member.name)+(member.id===0?' · Anfitrião':'')+'</strong><span>'+
-    (CIVS[member.civ]?.people||'Civilização aleatória')+' · '+TEAMS[member.team].name+
-    (member.online?'':' · Desconectado')+'</span></li>').join('')+
-    (room.ai&&free?'<li><strong>'+Math.min(room.ai,free)+' IA</strong><span>Adversários controlados pelo jogo</span></li>':''));
-  $('lanCiv').value=mine.civ;$('lanTeam').value=mine.team;
-  const aiOptions=selectOptions(range(free+1,value=>[value,value]),Math.min(room.ai,free));
+  const ai=Math.min(room.ai,free);
+  const members=$('lanMembers');
+  const cards=room.members.map(member=>{
+    const team=TEAMS[member.team];
+    const roles=[member.id===connection.id?'Você':'',member.id===0?'Anfitrião':'',member.online?'':'Desconectado'].filter(Boolean);
+    return '<li class="lan-member'+(member.online?'':' lan-offline')+'" style="--team-color:'+team.color+'">'+
+      lanCivBadge(member.civ)+'<div class="lan-member-details"><strong>'+safe(member.name)+'</strong><small>'+
+      [CIVS[member.civ]?.people||'Civilização aleatória',...roles].join(' · ')+'</small></div>'+
+      '<span class="lan-member-team">'+lanTeamSwatch(member.team)+team.name+'</span></li>';
+  }).join('');
+  if(updateMarkup(members,cards+(ai?'<li class="lan-member-ai">'+ai+
+    (ai===1?' adversário IA':' adversários IA')+'</li>':''))) paintLanCivBadges(members);
+  $('lanMemberCount').textContent=online+' / 8 conectados';
+  for(const [group,value] of [['lanCiv',mine.civ],['lanTeam',mine.team]]) {
+    const picker=$(group);
+    picker.disabled=room.started;
+    const option=picker.querySelector('input[value="'+value+'"]');
+    if(option) option.checked=true;
+  }
+  const aiOptions=selectOptions(range(free+1,value=>[value,value]),ai);
   updateMarkup($('lanAI'),aiOptions);
   if(!previous||JSON.stringify(previous.settings)!==JSON.stringify(room.settings)) {
     const settings=$('lanSettings');
@@ -300,15 +318,21 @@ const orderProduction = (building,job,key) => building&&
 const orderRally = (building,order) =>
   gameAction('rally',{entity:building.id,order},()=>{building.rally=order;});
 
-$('lanCiv').innerHTML=selectOptions([[-1,'Aleatória'],...CIVS.map((civ,id)=>[id,civ.people])],0);
-$('lanTeam').innerHTML=selectOptions(TEAMS.map((team,id)=>[id,team.name]),0);
+$('lanCivOptions').innerHTML=[...CIVS.map((civ,id)=>({...civ,id})),{id:-1,name:'Civilização aleatória',people:'Aleatória',theme:'#c8a6f5'}]
+  .map(({id,name,people,theme})=>'<label class="lan-option" style="--choice-color:'+theme+'" title="'+safe(name)+'">'+
+    '<input class="visually-hidden" type="radio" name="lan-civ" value="'+id+'"><span class="lan-option-face">'+
+    lanCivBadge(id)+'<span>'+safe(people)+'</span></span></label>').join('');
+paintLanCivBadges($('lanCivOptions'));
+$('lanTeamOptions').innerHTML=TEAMS.map(({name,color},id)=>'<label class="lan-option" style="--choice-color:'+color+';--team-color:'+color+'">'+
+  '<input class="visually-hidden" type="radio" name="lan-team" value="'+id+'"><span class="lan-option-face">'+
+  lanTeamSwatch(id)+'<span>'+name+'</span></span></label>').join('');
 $('lanEntry').addEventListener('submit',event=>{event.preventDefault();createOrJoinLan('join');});
 $('lanCreate').addEventListener('click',()=>createOrJoinLan('create'));
 $('lanBack').addEventListener('click',()=>leaveLan());
 $('lanLeave').addEventListener('click',()=>leaveLan({page:'lan'}));
 $('lanStart').addEventListener('click',()=>{unlockAudio();runLanRequest('start',{});});
-$('lanCiv').addEventListener('change',()=>runLanRequest('profile',{civ:Number($('lanCiv').value)}));
-$('lanTeam').addEventListener('change',()=>runLanRequest('profile',{team:Number($('lanTeam').value)}));
+$('lanCiv').addEventListener('change',event=>runLanRequest('profile',{civ:Number(event.target.value)}));
+$('lanTeam').addEventListener('change',event=>runLanRequest('profile',{team:Number(event.target.value)}));
 $('lanNetwork').addEventListener('change',()=>{
   if(!lan) return;
   lan.inviteAddress=$('lanNetwork').value;

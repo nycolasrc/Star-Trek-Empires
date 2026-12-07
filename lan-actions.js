@@ -72,9 +72,20 @@ function lanShipOrder(unit,raw) {
 function planetSignalAllies(owner) {
   return game.players.filter(player=>player.id!==owner&&player.human&&!player.defeated&&ally(owner,player.id));
 }
+const ownPlanetSignal=(owner,planet)=>game.planetSignals?.find(signal=>
+  signal.owner===owner&&signal.planet===planet&&signal.expires>game.time);
+function removePlanetSignal(owner,id) {
+  const index=game.planetSignals.findIndex(signal=>signal.id===id&&signal.owner===owner);
+  if(index<0) return false;
+  game.planetSignals.splice(index,1);
+  return true;
+}
 function sendPlanetSignal(owner,id,kind) {
   const planet=planetAt(id);
-  if(!planet||known(owner,planet)<2||typeof kind!=='string'||!Object.hasOwn(PLANET_SIGNALS,kind)) return false;
+  if(!planet||typeof kind!=='string'||!Object.hasOwn(PLANET_SIGNALS,kind)) return false;
+  const current=ownPlanetSignal(owner,id);
+  if(current?.kind===kind) return removePlanetSignal(owner,current.id);
+  if(known(owner,planet)<2) return false;
   const allies=planetSignalAllies(owner);
   if(!allies.length) return false;
   game.planetSignals=game.planetSignals.filter(signal=>signal.expires>game.time&&(signal.owner!==owner||signal.planet!==id));
@@ -93,6 +104,7 @@ function applyLanAction(owner,action) {
   const building=owned&&entity.structure?entity:null;
   switch(action.type) {
     case 'planetSignal':return sendPlanetSignal(owner,action.planet,action.kind);
+    case 'removePlanetSignal':return removePlanetSignal(owner,action.signal);
     case 'order': {
       const order=ship&&lanShipOrder(ship,action.order);
       if(!order||action.append&&!canQueueOrder(ship)) return false;

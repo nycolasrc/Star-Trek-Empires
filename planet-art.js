@@ -41,7 +41,7 @@ function planetAppearance(p) {
   const tilt=Math.floor(random()*AXIAL_TILTS.length);
   const ridges=choose(random,[5,7,9,12])+(variant===1?4:0);
   const phase=random();
-  const spin=(83+random()*78)*(p.moon?1.65:p.type===5?.77:1);
+  const spin=(60+random()*52)*(p.moon?1.65:p.type===5?.77:1);
   const direction=random()<.21?-1:1;
   const cloudiness=p.moon?0:[.71,.31,.41,.08,.51,.41,.92,.015,.51][p.type]*(.44+random()*.85);
   const atmosphere=p.moon?.11:[.83,.54,.52,.62,.67,.88,.75,.27,.86][p.type];
@@ -191,7 +191,7 @@ function planetProjection(tilt) {
 }
 function planetSprite(p,time) {
   const appearance=planetAppearance(p);
-  const frame=prefs.motion?Math.floor(time*14):0;
+  const frame=prefs.planetMotion?Math.floor(time*14):0;
   let entry=PLANET_FRAMES.get(p);
   if(!entry) {
     const art=canvas(DISK_SIZE);
@@ -233,7 +233,7 @@ function moonPosition(planet,moon,time) {
   return {x:planet.x+axisX*cos-axisY*sin,y:planet.y+axisX*sin+axisY*cos,inFront:Math.sin(angle)>=0};
 }
 function drawPlanetoid(ctx,body,x,y) {
-  const sprite=planetSprite(body,game.time);
+  const sprite=planetSprite(body,renderTime);
   const side=body.r*DISK_SIZE/DISK_RADIUS;
   ctx.imageSmoothingEnabled=false;
   ctx.drawImage(sprite,x-side/2,y-side/2,side,side);

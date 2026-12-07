@@ -3,7 +3,7 @@ const storage = {
   get(key) { try {return localStorage.getItem(key);} catch {return null;} },
   set(key,value) { try {localStorage.setItem(key,value);return true;} catch {return false;} }
 };
-let prefs={sound:true,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,theme:true};
+let prefs={sound:true,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,planetMotion:true,theme:true};
 try {Object.assign(prefs,JSON.parse(storage.get('meridiano-prefs')||'{}'));} catch {}
 let lobby={...DEFAULTS};
 let slots=defaultSlots();
@@ -112,7 +112,7 @@ function showLibrary(page) {
       ['Exploração',['Sondas e naves científicas descobrem planetas. A ordem Escanear revela as reservas. Uma sonda em órbita leva 5 min. A segunda acelera a leitura em 10%, e cada sonda extra dá um bônus menor. O progresso aparece no painel e no planeta.','Use Somente explorar para revelar regiões sem escanear. Escanear automaticamente dá prioridade a planetas já descobertos que ainda não tiveram suas reservas reveladas.','O botão Sondas ociosas seleciona sondas e naves científicas sem ordens e com a automação desligada.','No mapa, o marcador âmbar indica um planeta pendente e o verde indica um planeta escaneado. Acompanhe as descobertas no Registro.']],
       ['Estrelas',['As anãs vermelhas, laranjas e amarelas e as gigantes azuis aparecem na carta galáctica e no minimapa. Selecione uma estrela para ver o alcance e o tempo até o próximo pulso.',
         'A onda se expande da estrela até o círculo tracejado. Quando alcança uma nave, causa dano ao casco e ao escudo e reduz a velocidade por alguns segundos. Contorne a região ou atravesse entre pulsos.']],
-      ['Câmera',['WASD / setas movem a câmera. Arraste com botão do meio para percorrer o mapa.','Use a roda ou os botões Tática, Estratégica e Galáctica para ajustar o zoom.','Clique no minimapa para mover a câmera, ou clique direito para enviar a seleção. Espaço centraliza a base.']],
+      ['Câmera',['WASD / setas movem a câmera. Arraste com botão do meio para percorrer o mapa.','Use a roda ou os botões Tática, Estratégica e Galáctica para ajustar o zoom.','Clique no minimapa para mover a câmera, ou clique direito para enviar a seleção. Espaço centraliza a base.','No celular, arraste o mapa com um dedo e aproxime ou afaste dois dedos para ajustar o zoom. Toque em Selecionar antes de arrastar sobre várias naves. Use Ordenar para indicar um alvo e + Fila para acumular ordens.']],
       ['Combate e manutenção',['F ordena avanço com ataque. X interrompe ordens. M inicia movimento, P pausa.','Construa estaleiros para produzir navios pesados. Operárias podem reparar estruturas aliadas.','Selecione naves armadas e clique com o botão direito no meteoro para interceptá-lo. Pequenos, médios e grandes destroem respectivamente 5%, 12% e 25% das reservas restantes de um planeta.','Use Patrulhar planeta para defender uma órbita ou Orbitar construção para acompanhar uma instalação própria ou aliada. Ajuste o raio e confira a prévia no mapa.','Pesquise Propulsão de dobra a partir do estágio II. Camuflagem, assimilação e espionagem exigem pesquisas próprias.']],
       ['Equipes e vitórias',['O painel Diplomacia contém trocas, pedidos de ajuda e alianças, quando habilitadas.','Conquista elimina as forças rivais. Vitória econômica exige 12.500 unidades entregues. Vitória científica exige o estágio máximo, seis pesquisas e seis planetas escaneados.','A Estação de Comando pesquisa estágios e economia. Construa o Instituto de Pesquisa a partir do estágio I para pesquisar escaneamento, sensores e propulsão. Clique em um quadrado da fila para cancelar a tarefa.','Esc abre o menu com opções de salvamento local e exportação.']]
     ];
@@ -125,7 +125,7 @@ function showLibrary(page) {
     contents=Object.entries(TECH).map(([key,tech])=>'<article class="pane"><div class="overline">'+(key==='age'?'PROGRESSÃO':'ESTÁGIO '+tech.stage)+'</div><h3>'+tech.name+
       '</h3><p>'+tech.description+'</p><p>'+costText(tech.cost)+'</p></article>').join('');
   } else if(page==='settings') {
-    contents='<article class="pane"><h3>Preferências</h3><div class="toggles">'+[['sound','Efeitos sonoros'],['motion','Animações do fundo e da câmera'],
+    contents='<article class="pane"><h3>Preferências</h3><div class="toggles">'+[['sound','Efeitos sonoros'],['motion','Animações do fundo e da câmera'],['planetMotion','Rotação dos planetas'],
       ['theme','Cores da civilização no painel']].map(([key,label])=>'<label><input type="checkbox" data-pref="'+key+'"'+(prefs[key]?' checked':'')+'>'+label+'</label>').join('')+'</div></article>';
   } else if(page==='campaign') {
     contents=CAMPAIGNS.map((mission,i)=>'<article class="pane mission-card"><h3>'+mission.name+'</h3><p>'+mission.desc+

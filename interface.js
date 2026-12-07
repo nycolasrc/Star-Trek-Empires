@@ -2,8 +2,9 @@ const ui = {
   selected:new Set(),planet:null,meteor:null,star:null,inspectedEntity:null,orbitEdit:null,mode:null,paused:false,routes:false,
   selectionStamp:0,commandsKey:'',selectionKey:'',quick:null,drag:null,pointer:null,keys:new Set(),waypoints:[],
   miniDirty:true,miniPlanets:false,worldPlanets:true,routeCache:new Map(),lastGroup:null,noticeIndex:0,drawer:null,holdPanel:false,
-  commandPreview:null,commandDefault:null,commandContext:null
+  commandPreview:null,commandDefault:null,commandContext:null,touches:new Map(),touchSelect:false,touchQueue:false
 };
+const touchLayout=matchMedia('(any-pointer:coarse)');
 const UNIT_MODES={idle:'Ociosa',travel:'Em trânsito',approach:'Aproximação',orbit:'Extração',delivery:'Em entrega',
   wait:'Aguardando descarga',build:'Construção',repair:'Reparando casco',scan:'Escaneamento',assimilate:'Assimilação',
   patrol:'Patrulha orbital',trade:'Em rota comercial'};
@@ -203,13 +204,14 @@ function inspectEntity(entity) {
   refreshHud(true);
 }
 function setMode(mode,message='') {
-  if(mode) closeOrbitSettings();
+  if(mode) {closeOrbitSettings();ui.touchSelect=false;}
   if(Boolean(ui.mode?.catalog)!==Boolean(mode?.catalog)) ui.miniDirty=true;
   ui.mode=mode;
   $('placeNotice').hidden=!message;
   $('placeNotice').textContent=message;
   $('world').style.cursor=mode?'crosshair':'';
 }
+const orderPrompt=(message,mobileHint='Cancelar na barra')=>message+' · '+(touchLayout.matches?mobileHint:'Esc cancela');
 function galaxyZoom() {
   return Math.min(.26,Math.min($('world').clientWidth||850,$('world').clientHeight||540)*.92/game.size);
 }
@@ -252,6 +254,7 @@ function resetUI() {
   updatePlanetLayerButtons();
   $('bottomHud').dataset.panel='orders';
   ui.waypoints=[];ui.keys.clear();ui.selectionStamp++;ui.lastGroup=null;ui.noticeIndex=0;
+  ui.touches.clear();ui.touchSelect=false;ui.touchQueue=false;
   ui.commandPreview=null;ui.commandDefault=null;ui.commandContext=null;
   setMode(null);hideDrawer();closeQuick();
   setBottomHud(false);
@@ -472,8 +475,13 @@ function planetCommands(planet,entities) {
   const base=entities.find(e=>e.structure&&e.kind==='base');
   const scouts=entities.filter(e=>UNIT[e.kind]?.scan);
   const actions=[];
-  if(isLanGame()&&known(p.id,planet)>=2&&planetSignalAllies(p.id).length) {
-    for(const [kind,signal] of Object.entries(PLANET_SIGNALS)) actions.push(cmd('planetSignal:'+kind,signal.label,'Sinal de equipe'));
+  if(isLanGame()) {
+    const active=ownPlanetSignal(p.id,planet.id);
+    const canSignal=known(p.id,planet)>=2&&planetSignalAllies(p.id).length;
+    for(const [kind,signal] of Object.entries(PLANET_SIGNALS)) {
+      const pressed=active?.kind===kind;
+      if(pressed||canSignal) actions.push(cmd('planetSignal:'+kind,signal.label,pressed?'Toque para remover':'Sinal de equipe',{pressed}));
+    }
   }
   if(!hasOwnSurvey(p.id,planet)) {
     const candidates=surveyShips(planet,scouts);
@@ -647,7 +655,7 @@ function refreshHud(force=false) {
       const ctx=portrait.getContext('2d');ctx.imageSmoothingEnabled=false;
       if(known(p.id,planet)>=2) {
         ctx.clearRect(0,0,64,64);
-        ctx.drawImage(planetSprite(planet,game.time),0,0,64,64);
+        ctx.drawImage(planetSprite(planet,renderTime),0,0,64,64);
       } else if(busy) {
         ctx.strokeStyle='#617894';circle(ctx,32,32,17);ctx.stroke();
         ctx.fillStyle='#a4b7d2';ctx.font='15px monospace';ctx.fillText('?',28,37);
@@ -716,6 +724,11 @@ function refreshHud(force=false) {
   $('pause').textContent=ui.paused?'▶':'Ⅱ';
   $('pause').setAttribute('aria-label',ui.paused?'Retomar partida':'Pausar');
   $('pause').title=isLanGame()?'A partida LAN funciona em tempo real.':ui.paused?'Retomar partida (P)':'Pausar (P)';
+  $('touchSelect').setAttribute('aria-pressed',String(ui.touchSelect));
+  $('touchOrder').setAttribute('aria-pressed',String(ui.mode?.order==='context'));
+  $('touchOrder').disabled=!entities.some(entity=>!entity.structure||['base','shipyard','market'].includes(entity.kind));
+  $('touchQueue').setAttribute('aria-pressed',String(ui.touchQueue));
+  $('touchCancel').hidden=!(ui.mode||ui.touchSelect);
   $('pause').setAttribute('aria-pressed',String(ui.paused));
   $('mute').textContent=prefs.sound?'◖':'×';
   $('mute').setAttribute('aria-label',prefs.sound?'Silenciar':'Ativar som');
@@ -792,6 +805,7 @@ $('quick').addEventListener('click',event=>{
 function executeCommand(action,event) {
   const [type,argument]=action.split(':');
   const active=selectedEntities(), p=human();
+  const append=event.shiftKey||ui.touchQueue;
   const ships=active.filter(e=>!e.structure);
   const base=active.find(e=>e.structure);
   const planet=ui.planet===null?null:planetAt(ui.planet);
@@ -800,18 +814,17 @@ function executeCommand(action,event) {
     case 'openResearch':if(base) openResearch(base);break;
     case 'openMarket':if(base) showMarket(base.id);break;
     case 'buildMenu':setMode({catalog:true});break;
-    case 'build':setMode({build:argument},BUILD[argument].refines===undefined?
-      'Posicione a construção · Shift repete · Esc cancela':'Refinaria a até '+REFINERY_PIPE_RANGE+' u de um Posto · Shift repete');break;
+    case 'build':setMode({build:argument},orderPrompt(BUILD[argument].refines===undefined?'Posicione a construção':
+      'Refinaria a até '+REFINERY_PIPE_RANGE+' u de um Posto', '+ Fila para repetir')+(touchLayout.matches?'':' · Shift repete'));break;
     case 'cancelMode':setMode(null);break;
-    case 'hold':for(const ship of ships) orderShip(ship,{type:'hold'},event.shiftKey);break;
+    case 'hold':for(const ship of ships) orderShip(ship,{type:'hold'},append);break;
     case 'stop':for(const ship of ships) orderFleetMode(ship,'stop');setMode(null);break;
-    case 'unload':for(const ship of ships.filter(e=>e.kind==='worker'&&e.cargo>0)) orderShip(ship,{type:'unload'},event.shiftKey);break;
-    case 'scan':if(planet) assignScan(planet,event.shiftKey);break;
+    case 'unload':for(const ship of ships.filter(e=>e.kind==='worker'&&e.cargo>0)) orderShip(ship,{type:'unload'},append);break;
+    case 'scan':if(planet) assignScan(planet,append);break;
     case 'planetSignal':if(planet&&isLanGame()) submitLanAction({type,planet:planet.id,kind:argument});break;
     case 'mine':{
       if(!planet) break;
-      const append=event.shiftKey||(ui.quick?.planet===planet.id&&ui.quick.append);
-      assignGather(planet,argument==='auto'?argument:Number(argument),append);
+      assignGather(planet,argument==='auto'?argument:Number(argument),append||(ui.quick?.planet===planet.id&&ui.quick.append));
       break;
     }
     case 'redirect':{
@@ -821,19 +834,19 @@ function executeCommand(action,event) {
       toast(working.length?(enable?'Redirecionamento após esgotamento ativado.':'Redirecionamento após esgotamento desativado.'):'Atribua primeiro uma rota de extração.');
       break;
     }
-    case 'intercept':interceptMeteor(ships,at(ui.meteor),event.shiftKey);break;
-    case 'attackStructure':case 'attackShip':orderAttack(ships,at(ui.inspectedEntity),event.shiftKey);break;
-    case 'patrolOrbit':if(planet) openOrbitSettings(planet,event.shiftKey);break;
+    case 'intercept':interceptMeteor(ships,at(ui.meteor),append);break;
+    case 'attackStructure':case 'attackShip':orderAttack(ships,at(ui.inspectedEntity),append);break;
+    case 'patrolOrbit':if(planet) openOrbitSettings(planet,append);break;
     case 'orbitStructure':{
       const entity=at(ui.inspectedEntity);
-      if(entity?.structure) openOrbitSettings(entity,event.shiftKey);
+      if(entity?.structure) openOrbitSettings(entity,append);
       break;
     }
-    case 'orbitStructureMode':setMode({order:type},'Escolha uma construção própria ou aliada · Esc cancela');break;
+    case 'orbitStructureMode':setMode({order:type},orderPrompt('Escolha uma construção própria ou aliada'));break;
     case 'adjustOrbit': {
       const guard=ships.find(ship=>ship.kind!=='worker'&&ship.current?.type==='patrol');
       const target=guard&&orbitalBody(guard.current);
-      if(target) openOrbitSettings(target,event.shiftKey);
+      if(target) openOrbitSettings(target,append);
       break;
     }
     case 'planetBack':closeOrbitSettings();ui.planet=null;ui.meteor=null;ui.star=null;ui.inspectedEntity=null;ui.miniDirty=true;break;
@@ -849,7 +862,7 @@ function executeCommand(action,event) {
       const scouts=ships.filter(ship=>UNIT[ship.kind].scan);
       if(!scouts.length) break;
       const active=!scouts.every(scout=>scout.autoScout===type);
-      for(const scout of scouts) orderFleetMode(scout,'scout',active?type:false,event.shiftKey);
+      for(const scout of scouts) orderFleetMode(scout,'scout',active?type:false,append);
       const name=type==='explore'?'Exploração automática':'Escaneamento automático';
       toast(name+(active?' · ativado.':' · desativado.'));
       break;
@@ -859,7 +872,7 @@ function executeCommand(action,event) {
       if(!workers.length) break;
       const mode=type==='autoRepairStructures'?'structures':'ships';
       const active=!workers.every(worker=>worker.autoRepair===mode);
-      for(const worker of workers) orderFleetMode(worker,'repair',active?mode:false,event.shiftKey);
+      for(const worker of workers) orderFleetMode(worker,'repair',active?mode:false,append);
       toast('Reparo automático de '+(mode==='structures'?'construções':'naves')+(active?' ativado.':' desativado.'));
       break;
     }
@@ -874,7 +887,7 @@ function executeCommand(action,event) {
         intel:'Selecione uma instalação inimiga',assimilate:'Selecione uma nave inimiga danificada',
         attackMove:'Indique o destino da ofensiva',move:'Indique o destino',rally:'Indique o destino ou planeta do ponto de reunião',
         scanMode:'Selecione o planeta a escanear',patrolMode:'Escolha o planeta a proteger'};
-      setMode({order:type},prompts[type]+' · Esc cancela');break;
+      setMode({order:type},orderPrompt(prompts[type]));break;
     }
   }
   refreshHud(true);

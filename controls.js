@@ -1,13 +1,13 @@
-function clickedEntities(point) {
-  const radius=Math.max(28,13/view.zoom);
+function clickedEntities(point,hitPixels=13) {
+  const radius=Math.max(28,hitPixels/view.zoom);
   return runtime.dynamicGrid.near(point,radius+465).filter(entity=>alive(entity)&&visibleEntity(human().id,entity)&&
     dist(renderShipPose(entity),point)<=Math.max(entity.r+6,radius))
     .sort((a,b)=>dist(renderShipPose(a),point)-dist(renderShipPose(b),point));
 }
-function clickedPlanet(point,planetsVisible=ui.worldPlanets) {
+function clickedPlanet(point,planetsVisible=ui.worldPlanets,hitPixels=9) {
   if(!planetsVisible) return null;
-  const radius=Math.max(132,10/view.zoom);
-  return runtime.staticGrid.near(point,radius).filter(planet=>known(human().id,planet)>0&&dist(planet,point)<=Math.max(planet.r+12,9/view.zoom))
+  const radius=Math.max(132,hitPixels/view.zoom);
+  return runtime.staticGrid.near(point,radius).filter(planet=>known(human().id,planet)>0&&dist(planet,point)<=Math.max(planet.r+12,hitPixels/view.zoom))
     .sort((a,b)=>dist(a,point)-dist(b,point))[0];
 }
 function clickedMeteor(point,radius=11/view.zoom) {
@@ -17,6 +17,15 @@ function clickedMeteor(point,radius=11/view.zoom) {
 function clickedStar(point,radius=8/view.zoom) {
   return game.stars.filter(star=>dist(star,point)<=Math.max(star.r,radius))
     .sort((a,b)=>dist(a,point)-dist(b,point))[0];
+}
+function clickedOwnSignal(point) {
+  const owner=human().id;
+  for(const {y,size,badges} of planetSignalPins()) {
+    if(Math.abs(point.y-y)>size/2) continue;
+    const hit=badges.find(badge=>Math.abs(point.x-badge.x)<=size/2);
+    if(hit?.signal.owner===owner) return hit.signal;
+  }
+  return null;
 }
 function interceptMeteor(ships,meteor,append=false) {
   if(!alive(meteor)) return false;
@@ -136,14 +145,15 @@ function openPlanetExtraction(planet,position,append) {
   chooseResource(planet,position.x,position.y,append);
   return true;
 }
-function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlanets) {
+function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlanets,touch=false) {
+  if(explicit==='context') explicit=null;
   const p=human();
   const chosen=selectedEntities();
   const ships=chosen.filter(e=>!e.structure);
   const bases=chosen.filter(e=>e.structure&&(e.kind==='base'||e.kind==='shipyard'||e.kind==='market'));
-  const hits=clickedEntities(point);
+  const hits=clickedEntities(point,touch?19:13);
   const targeted=hits[0];
-  const planet=clickedPlanet(point,planetsVisible);
+  const planet=clickedPlanet(point,planetsVisible,touch?16:9);
   if(explicit==='ally') {
     const request=ui.mode.ally;
     const enemy=targeted&&opposed(p.id,targeted.owner)?targeted:null;
@@ -192,7 +202,7 @@ function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlan
     const market=hits.find(tradeCenter);
     if(ui.mode.from===undefined) {
       if(market?.owner!==p.id) {toast('Escolha um Centro Comercial próprio e pronto.','warn');return false;}
-      setMode({order:'trade',from:market.id,append},'Escolha o Centro Comercial de destino · Esc cancela');
+      setMode({order:'trade',from:market.id,append},orderPrompt('Escolha o Centro Comercial de destino'));
       return false;
     }
     const home=at(ui.mode.from);
@@ -270,38 +280,67 @@ function mouseLocal(event,element=$('world')) {
   const bounds=element.getBoundingClientRect();
   return {x:event.clientX-bounds.left,y:event.clientY-bounds.top};
 }
+function zoomMapAt(from,to,factor) {
+  const x=view.x+(from.x-worldWidth/2)/view.zoom,y=view.y+(from.y-worldHeight/2)/view.zoom;
+  const zoom=clamp(view.zoom*factor,Math.min(.025,galaxyZoom()),1.7);
+  view.zoom=view.goal=zoom;
+  view.mode=zoom>.66?'tactical':zoom>.26?'strategy':'galaxy';
+  focusPoint({x:x-(to.x-worldWidth/2)/zoom,y:y-(to.y-worldHeight/2)/zoom});
+}
+const touchCenter=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+function moveMapTouch(id,position) {
+  const [a,b]=ui.touches.values();
+  ui.touches.set(id,position);
+  if(!b) return false;
+  const [nextA,nextB]=ui.touches.values();
+  zoomMapAt(touchCenter(a,b),touchCenter(nextA,nextB),dist(nextA,nextB)/Math.max(1,dist(a,b)));
+  return true;
+}
 $('world').addEventListener('pointerdown',event=>{
   if(!game||event.button>2) return;
-  if(ui.orbitEdit&&event.button!==1) closeOrbitSettings();
+  const touch=event.pointerType==='touch';
   const pos=mouseLocal(event);
   $('world').setPointerCapture(event.pointerId);
+  if(touch) {
+    ui.touches.set(event.pointerId,pos);
+    if(ui.touches.size>1) {ui.drag=null;event.preventDefault();return;}
+  } else if(ui.orbitEdit&&event.button!==1) closeOrbitSettings();
   $('world').focus({preventScroll:true});
-  ui.drag={startX:pos.x,startY:pos.y,x:pos.x,y:pos.y,button:event.button,pan:event.button===1,
-    distance:0,shift:event.shiftKey};
+  ui.drag={id:event.pointerId,touch,startX:pos.x,startY:pos.y,x:pos.x,y:pos.y,button:event.button,
+    pan:event.button===1||touch&&(!ui.touchSelect||ui.mode?.build||ui.mode?.order),distance:0,shift:event.shiftKey};
   ui.pointer=pos;
   event.preventDefault();
 });
 $('world').addEventListener('pointermove',event=>{
   if(!game) return;
   const pos=mouseLocal(event);
+  if(ui.touches.has(event.pointerId)&&moveMapTouch(event.pointerId,pos)) return;
   ui.pointer=pos;
   const drag=ui.drag;
-  if(!drag) return;
+  if(drag?.id!==event.pointerId) return;
+  const distance=Math.hypot(drag.startX-pos.x,drag.startY-pos.y);
+  drag.distance=drag.touch?Math.max(drag.distance,distance):distance;
+  if(drag.touch&&drag.pan&&drag.distance<=7) return;
   if(drag.pan) focusPoint({x:view.x-(pos.x-drag.x)/view.zoom,y:view.y-(pos.y-drag.y)/view.zoom});
   drag.x=pos.x;drag.y=pos.y;
-  drag.distance=Math.hypot(drag.startX-pos.x,drag.startY-pos.y);
 });
-$('world').addEventListener('pointercancel',()=>{ui.drag=null;});
+$('world').addEventListener('pointercancel',event=>{
+  ui.touches.delete(event.pointerId);
+  if(ui.drag?.id===event.pointerId) ui.drag=null;
+});
 $('world').addEventListener('pointerup',event=>{
+  ui.touches.delete(event.pointerId);
   const drag=ui.drag;
+  if(drag?.id!==event.pointerId) return;
   const previousClick=ui.shipClick;
   ui.drag=null;
   ui.shipClick=null;
-  if(!drag||drag.pan) return;
+  if(drag.button===1||drag.pan&&drag.distance>7) return;
+  if(drag.touch) closeOrbitSettings();
   closeQuick();
   const position=mouseLocal(event);
   const point=screenToWorld(position.x,position.y);
-  const appendOrder=event.shiftKey||drag.shift;
+  const appendOrder=event.shiftKey||drag.shift||drag.touch&&!ui.touchSelect&&ui.touchQueue;
   if(drag.button===2) {
     if(ui.mode?.build) {
       setMode(null);
@@ -311,7 +350,7 @@ $('world').addEventListener('pointerup',event=>{
     if(orderAt(point,position,appendOrder,ui.mode?.order)) setMode(null);
     refreshHud(true);return;
   }
-  if(drag.distance>6&&!ui.mode?.build&&!ui.mode?.order) {
+  if(!drag.pan&&drag.distance>6&&!ui.mode?.build&&!ui.mode?.order) {
     const start=screenToWorld(drag.startX,drag.startY);
     const x0=Math.min(start.x,point.x),x1=Math.max(start.x,point.x);
     const y0=Math.min(start.y,point.y),y1=Math.max(start.y,point.y);
@@ -320,8 +359,10 @@ $('world').addEventListener('pointerup',event=>{
       const {x,y}=renderShipPose(unit);
       return x>=x0&&x<=x1&&y>=y0&&y<=y1;
     });
+    if(drag.touch) {ui.touchSelect=false;setMode(null);$('bottomHud').dataset.panel='orders';}
     setSelection(matches,{append:appendOrder});return;
   }
+  if(drag.touch&&ui.touchSelect) {ui.touchSelect=false;setMode(null);}
   if(ui.mode?.build) {
     if(appendOrder&&openPlanetExtraction(clickedPlanet(point),position,true)) {
       setMode(null);return;
@@ -344,15 +385,20 @@ $('world').addEventListener('pointerup',event=>{
     refreshHud(true);return;
   }
   if(ui.mode?.order) {
-    if(orderAt(point,position,appendOrder,ui.mode.order)) setMode(null);
+    if(orderAt(point,position,appendOrder,ui.mode.order,ui.worldPlanets,drag.touch)&&
+       !(drag.touch&&ui.touchQueue&&ui.mode?.order==='context')) setMode(null);
     refreshHud(true);return;
   }
-  const entity=clickedEntities(point)[0];
+  const signal=isLanGame()&&clickedOwnSignal(point);
+  if(signal) {submitLanAction({type:'removePlanetSignal',signal:signal.id});return;}
+  const entity=clickedEntities(point,drag.touch?19:13)[0];
   if(entity) {
+    ui.touchSelect=false;
     setMode(null);
     if(entity.owner===human().id) {
-      if(!appendOrder&&!entity.structure) ui.shipClick={id:entity.id,repeated:previousClick?.id===entity.id};
-      setSelection([entity],{append:appendOrder});
+      if(!drag.touch&&!appendOrder&&!entity.structure) ui.shipClick={id:entity.id,repeated:previousClick?.id===entity.id};
+      if(drag.touch) $('bottomHud').dataset.panel='orders';
+      setSelection([entity],{append:event.shiftKey||drag.shift});
     } else {
       if(!entity.structure) $('bottomHud').dataset.panel='selection';
       inspectEntity(entity);
@@ -363,13 +409,13 @@ $('world').addEventListener('pointerup',event=>{
   if(meteor) {setMode(null);inspectMeteor(meteor);return;}
   const star=clickedStar(point);
   if(star) {setMode(null);inspectStar(star);return;}
-  const planet=clickedPlanet(point);
+  const planet=clickedPlanet(point,ui.worldPlanets,drag.touch?16:9);
   if(planet) {
     setMode(null);
-    if(!appendOrder||!openPlanetExtraction(planet,position,true)) keepSelectionFor(planet);
+    if(!(event.shiftKey||drag.shift)||!openPlanetExtraction(planet,position,true)) keepSelectionFor(planet);
     return;
   }
-  if(!appendOrder) {setMode(null);setSelection([]);}
+  if(!event.shiftKey&&!drag.shift) {ui.touchSelect=false;setMode(null);setSelection([]);}
 });
 $('world').addEventListener('contextmenu',event=>event.preventDefault());
 $('world').addEventListener('dblclick',event=>{
@@ -386,12 +432,7 @@ $('world').addEventListener('wheel',event=>{
   if(!game) return;
   event.preventDefault();
   const pos=mouseLocal(event);
-  const before=screenToWorld(pos.x,pos.y);
-  const zoom=clamp(view.zoom*Math.exp(-event.deltaY*.00125),Math.min(.025,galaxyZoom()),1.7);
-  view.zoom=view.goal=zoom;
-  view.mode=zoom>.66?'tactical':zoom>.26?'strategy':'galaxy';
-  const after=screenToWorld(pos.x,pos.y);
-  focusPoint({x:view.x+before.x-after.x,y:view.y+before.y-after.y});
+  zoomMapAt(pos,pos,Math.exp(-event.deltaY*.00125));
   refreshHud(true);
 },{passive:false});
 
@@ -409,7 +450,9 @@ $('mini').addEventListener('pointerdown',event=>{
     return;
   }
   if(event.button===2||ui.mode?.order) {
-    if(orderAt(point,{x:worldWidth*.5,y:worldHeight*.55},event.shiftKey,ui.mode?.order,ui.miniPlanets)) setMode(null);
+    const touch=event.pointerType==='touch';
+    if(orderAt(point,{x:worldWidth*.5,y:worldHeight*.55},event.shiftKey||touch&&ui.touchQueue,ui.mode?.order,ui.miniPlanets,touch)&&
+       !(touch&&ui.touchQueue&&ui.mode?.order==='context')) setMode(null);
   } else {
     const star=clickedStar(point,5*game.size/miniLayout().d);
     if(star) {
@@ -462,6 +505,37 @@ $('controlGroups').addEventListener('click',event=>{
   if(button) recallGroup(button.dataset.group,event.shiftKey);
 });
 $('homeCam').addEventListener('click',focusBase);
+function bindTouchAction(id,action) {
+  const button=$(id);
+  button.addEventListener('click',action);
+  button.addEventListener('touchend',event=>{
+    if(button.disabled||event.touches.length||event.changedTouches.length!==1) return;
+    const touch=event.changedTouches[0];
+    if(!button.contains(document.elementFromPoint(touch.clientX,touch.clientY))) return;
+    event.preventDefault();
+    action();
+  },{passive:false});
+}
+bindTouchAction('touchBase',focusBase);
+bindTouchAction('touchSelect',()=>{
+  closeQuick();
+  ui.touchSelect=!ui.touchSelect;
+  setMode(null,ui.touchSelect?'Arraste sobre as naves para selecionar.':'');
+  refreshHud(true);
+});
+bindTouchAction('touchOrder',()=>{
+  closeQuick();
+  const active=ui.mode?.order==='context';
+  setMode(active?null:{order:'context'},active?'':'Toque no destino ou no alvo da ordem.');
+  refreshHud(true);
+});
+bindTouchAction('touchQueue',()=>{
+  ui.touchQueue=!ui.touchQueue;
+  refreshHud(true);
+});
+bindTouchAction('touchCancel',()=>{
+  closeQuick();closeOrbitSettings();ui.touchSelect=false;setMode(null);refreshHud(true);
+});
 for(const [id,destination] of [['combatAlert',combatAlertPoint],['meteorAlert',meteorAlertTarget]]) {
   $(id).addEventListener('click',()=>{
     if(!game) return;
@@ -473,7 +547,7 @@ for(const [id,destination] of [['combatAlert',combatAlertPoint],['meteorAlert',m
 }
 $('idle').addEventListener('click',selectIdle);
 $('idleScouts').addEventListener('click',()=>selectIdleShips(idleScouts(human().id),'Nenhuma sonda ou nave científica ociosa.'));
-$('toggleBottomHud').addEventListener('click',()=>setBottomHud(!$('bottomHud').hidden));
+bindTouchAction('toggleBottomHud',()=>setBottomHud(!$('bottomHud').hidden));
 $('routes').addEventListener('click',toggleRoutes);
 $('pause').addEventListener('click',togglePause);
 $('mute').addEventListener('click',()=>{
@@ -514,7 +588,7 @@ document.addEventListener('keydown',event=>{
   if(actions[code]) {actions[code]();event.preventDefault();}
   if(code==='Escape') {
     if(ui.quick) closeQuick();
-    else if(ui.mode) {setMode(null);refreshHud(true);}
+    else if(ui.mode||ui.touchSelect) {ui.touchSelect=false;setMode(null);refreshHud(true);}
     else if(ui.drawer) hideDrawer();
     else gameMenu();
     event.preventDefault();
