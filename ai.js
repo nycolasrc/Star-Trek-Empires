@@ -181,7 +181,7 @@ function updateAI(player) {
     if(!base.queue.some(task=>UNIT[task.key]?.scan)) enqueue(base,'unit','scout');
   }
   const upkeep=fleetUpkeep(player.id);
-  const lowSupplies=player.bank[1]<Math.max(95,upkeep);
+  const lowSupplies=player.bank[1]<Math.max(95,upkeep*1.5);
   const suppliers=workers.filter(w=>w.current?.type==='gather'&&w.current.resource===1&&
     canMinePlanet(player.id,planetAt(w.current.planet))&&planetAt(w.current.planet).reserves[1]>15).length;
   let missingSuppliers=lowSupplies?Math.max(0,Math.ceil(upkeep/250)-suppliers):0;

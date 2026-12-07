@@ -25,7 +25,7 @@ function interceptMeteor(ships,meteor,append=false) {
 function orderAttack(ships,target,append=false) {
   const viewer=human().id;
   if(!alive(target)||!opposed(viewer,target.owner)||!visibleEntity(viewer,target)) return false;
-  if(target.structure) inspectStructure(target);
+  if(target.structure) inspectEntity(target);
   if(!hostile(viewer,target.owner)) {toast('O tratado de paz ainda está em vigor.','warn');return true;}
   const fleet=ships.filter(ship=>UNIT[ship.kind]?.attack);
   if(!fleet.length) {toast('Selecione naves armadas para atacar.','warn');return true;}
@@ -90,7 +90,7 @@ function assignOrbitalPatrol(body,radius,append=false,ships=selectedShips()) {
     command(ship,{type:'patrol',...target,radius:orbit,patrolSpeed,spacing:(index-(fleet.length-1)/2)*separation},append);
   }
   if(body.structure) {
-    if(body.owner!==human().id) inspectStructure(body);
+    if(body.owner!==human().id) inspectEntity(body);
     else refreshHud(true);
   } else keepSelectionFor(body);
   toast('Órbita atribuída · raio de '+number(orbit)+' u.');
@@ -164,7 +164,7 @@ function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlan
       toast('Escolha uma construção própria ou aliada.','warn');
       return false;
     }
-    if(structure.owner!==p.id) inspectStructure(structure);
+    if(structure.owner!==p.id) inspectEntity(structure);
     openOrbitSettings(structure,append);
     return true;
   }
@@ -238,7 +238,7 @@ function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlan
     }
   }
   if(targeted?.structure&&ships.some(ship=>canOrbit(ship,targeted))) {
-    if(targeted.owner!==p.id) inspectStructure(targeted);
+    if(targeted.owner!==p.id) inspectEntity(targeted);
     openOrbitSettings(targeted,append);
     return true;
   }
@@ -339,11 +339,14 @@ $('world').addEventListener('pointerup',event=>{
     if(orderAt(point,position,appendOrder,ui.mode.order)) setMode(null);
     refreshHud(true);return;
   }
-  const entity=clickedEntities(point).find(entity=>entity.owner===human().id||entity.structure);
+  const entity=clickedEntities(point)[0];
   if(entity) {
     setMode(null);
     if(entity.owner===human().id) setSelection([entity],{append:appendOrder});
-    else inspectStructure(entity);
+    else {
+      if(!entity.structure) $('bottomHud').dataset.panel='selection';
+      inspectEntity(entity);
+    }
     return;
   }
   const meteor=clickedMeteor(point);

@@ -76,14 +76,14 @@ const CIVS = [
 ];
 const FERENGI = 4;
 const UNITS = [
-  {key:'worker',role:'Nave operária',description:'Extrai e transporta recursos. Também constrói e repara instalações.',hp:100,shield:40,speed:113,warpSpeed:650,vision:385,r:10,time:12,cost:[65,25,0,0],upkeep:3,stage:1, cargo:100},
-  {key:'scout',role:'Sonda de exploração',description:'Nave veloz de reconhecimento. Descobre sistemas e escaneia planetas.',hp:80,shield:35,speed:195,warpSpeed:805,vision:735,r:9,time:14,cost:[55,55,0,0],upkeep:2,stage:1,scan:1},
-  {key:'science',role:'Nave mercante',description:'Transporta mercadorias entre Centros Comerciais e recebe suprimentos a cada chegada da rota. Voa com impulso convencional.',hp:115,shield:75,speed:144,vision:450,r:12,time:21,cost:[100,60,40,0],upkeep:4,stage:2,trade:true},
-  {key:'frigate',role:'Escolta leve',description:'Defende cargueiros e instalações próximas com feixes de curto alcance.',hp:165,shield:67,speed:143,warpSpeed:1020,vision:495,r:12,time:17,cost:[110,50,15,0],upkeep:7,stage:1,attack:18,reach:238,fire:1.08,damage:'feixe'},
-  {key:'tactical',role:'Nave tática',description:'Ataca com plasma. Algumas civilizações podem habilitar habilidades especiais nesta classe.',hp:220,shield:90,speed:157,warpSpeed:1120,vision:520,r:13,time:23,cost:[160,85,55,10],upkeep:10,stage:2,attack:28,reach:276,fire:1.2,damage:'plasma'},
-  {key:'cruiser',role:'Cruzador',description:'Nave de combate de médio porte com maior alcance e resistência.',hp:375,shield:150,speed:118,warpSpeed:1220,vision:535,r:17,time:30,cost:[245,125,100,35],upkeep:14,stage:3,attack:43,reach:315,fire:1.32,damage:'feixe'},
-  {key:'heavy',role:'Cruzador pesado',description:'Nave blindada de longo alcance armada com torpedos.',hp:600,shield:245,speed:88,warpSpeed:1320,vision:555,r:21,time:38,cost:[370,160,145,70],upkeep:20,stage:4,attack:66,reach:350,fire:1.55,damage:'torpedo'},
-  {key:'flagship',role:'Nave capitânia',description:'A unidade de combate mais resistente, com torpedos de longo alcance.',hp:845,shield:330,speed:76,warpSpeed:1420,vision:590,r:26,time:50,cost:[490,240,220,100],upkeep:26,stage:4,attack:91,reach:390,fire:1.75,damage:'torpedo'}
+  {key:'worker',role:'Nave operária',description:'Extrai e transporta recursos. Também constrói e repara instalações.',hp:100,shield:40,speed:113,warpSpeed:650,vision:385,r:10,time:12,cost:[65,25,0,0],upkeep:4,stage:1, cargo:100},
+  {key:'scout',role:'Sonda de exploração',description:'Nave veloz de reconhecimento. Descobre sistemas e escaneia planetas.',hp:80,shield:35,speed:195,warpSpeed:805,vision:735,r:9,time:14,cost:[55,55,0,0],upkeep:3,stage:1,scan:1},
+  {key:'science',role:'Nave mercante',description:'Transporta mercadorias entre Centros Comerciais e recebe suprimentos a cada chegada da rota. Voa com impulso convencional.',hp:115,shield:75,speed:144,vision:450,r:12,time:21,cost:[100,60,40,0],upkeep:5,stage:2,trade:true},
+  {key:'frigate',role:'Escolta leve',description:'Defende cargueiros e instalações próximas com feixes de curto alcance.',hp:165,shield:67,speed:143,warpSpeed:1020,vision:495,r:12,time:17,cost:[110,50,15,0],upkeep:9,stage:1,attack:18,reach:238,fire:1.08,damage:'feixe'},
+  {key:'tactical',role:'Nave tática',description:'Ataca com plasma. Algumas civilizações podem habilitar habilidades especiais nesta classe.',hp:220,shield:90,speed:157,warpSpeed:1120,vision:520,r:13,time:23,cost:[160,85,55,10],upkeep:13,stage:2,attack:28,reach:276,fire:1.2,damage:'plasma'},
+  {key:'cruiser',role:'Cruzador',description:'Nave de combate de médio porte com maior alcance e resistência.',hp:375,shield:150,speed:118,warpSpeed:1220,vision:535,r:17,time:30,cost:[245,125,100,35],upkeep:18,stage:3,attack:43,reach:315,fire:1.32,damage:'feixe'},
+  {key:'heavy',role:'Cruzador pesado',description:'Nave blindada de longo alcance armada com torpedos.',hp:600,shield:245,speed:88,warpSpeed:1320,vision:555,r:21,time:38,cost:[370,160,145,70],upkeep:26,stage:4,attack:66,reach:350,fire:1.55,damage:'torpedo'},
+  {key:'flagship',role:'Nave capitânia',description:'A unidade de combate mais resistente, com torpedos de longo alcance.',hp:845,shield:330,speed:76,warpSpeed:1420,vision:590,r:26,time:50,cost:[490,240,220,100],upkeep:34,stage:4,attack:91,reach:390,fire:1.75,damage:'torpedo'}
 ];
 const UNIT = Object.fromEntries(UNITS.map((unit,index)=>[unit.key,{...unit,index}]));
 const WARP_NETWORK_MULTIPLIER = 1.17;

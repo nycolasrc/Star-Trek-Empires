@@ -421,7 +421,7 @@ function drawDefenseOrbits(ctx,viewer,[left,top,right,bottom]) {
     if(!alive(unit)||order?.type!=='patrol'||!ally(viewer,unit.owner)) continue;
     const body=orbitalBody(order);
     if(!canOrbit(unit,body)) continue;
-    const inspected=body.structure?ui.inspectedStructure===body.id:ui.planet===body.id;
+    const inspected=body.structure?ui.inspectedEntity===body.id:ui.planet===body.id;
     if(!ui.routes&&!inspected&&!ui.selected.has(unit.id)) continue;
     if(body.structure?!visibleEntity(viewer,body):known(viewer,body)===0) continue;
     const radius=order.radius??patrolLimits(body).initial;
@@ -807,7 +807,7 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
     const {x,y,angle}=renderShipPose(e);
     const p=faction(e.owner),color=p.color;
     const selected=ui.selected.has(e.id);
-    const inspected=ui.inspectedStructure===e.id;
+    const inspected=ui.inspectedEntity===e.id;
     const target=attackTargets.get(e.id);
     const operating=e.structure||shipOperational(e);
     const visibility=e.cloak?.35:operating?1:.5;
@@ -881,7 +881,7 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
       }
     }
     ctx.globalAlpha=1;
-    if(target||e.structure) drawEngagementMarker(ctx,e,x,y,relationTo(human().id,e.owner),target,inspected,thin);
+    if(target||inspected||e.structure) drawEngagementMarker(ctx,e,x,y,relationTo(human().id,e.owner),target,inspected,thin);
     if(e.structure&&e.rally&&selected) {
       const point=e.rally.planet===undefined?e.rally:planetAt(e.rally.planet);
       if(point) {
@@ -1028,7 +1028,7 @@ function drawMini(attackTargets=attackAssignments(human().id)) {
     if(!alive(entity)||!visibleEntity(p.id,entity)) continue;
     const x=m.x+entity.x*scale,y=m.y+entity.y*scale;
     const target=attackTargets.get(entity.id);
-    const selected=ui.selected.has(entity.id),station=entity.kind==='base';
+    const selected=ui.selected.has(entity.id)||ui.inspectedEntity===entity.id,station=entity.kind==='base';
     const relation=relationTo(p.id,entity.owner);
     const priority=target?5:selected?4:station?3:relation==='enemy'||relation==='own'?2:1;
     const key=Math.floor(x/3)+':'+Math.floor(y/3);

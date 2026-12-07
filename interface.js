@@ -1,5 +1,5 @@
 const ui = {
-  selected:new Set(),planet:null,meteor:null,inspectedStructure:null,orbitEdit:null,mode:null,paused:false,routes:false,
+  selected:new Set(),planet:null,meteor:null,inspectedEntity:null,orbitEdit:null,mode:null,paused:false,routes:false,
   selectionStamp:0,commandsKey:'',selectionKey:'',quick:null,drag:null,pointer:null,keys:new Set(),waypoints:[],
   miniDirty:true,miniPlanets:false,worldPlanets:true,routeCache:new Map(),lastGroup:null,noticeIndex:0,drawer:null,holdPanel:false,
   commandPreview:null,commandDefault:null,commandContext:null
@@ -11,6 +11,7 @@ const RELATION_COLORS={ally:'#92e4c3',enemy:'#fb9a9e',neutral:'#e9c592'};
 const BUILD_CATALOG_ORDER=['hangar','post',...MINERAL_REFINERIES,'lab','bio','market','base','shipyard','turret'];
 const clockLabel=seconds=>String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(Math.floor(seconds%60)).padStart(2,'0');
 const formatWarpFactor = speed => clamp(10*speed/MAX_WARP_SPEED,0,10).toLocaleString('pt-BR',{maximumFractionDigits:1});
+const formatSupplyRate = rate => rate.toLocaleString('pt-BR',{maximumFractionDigits:1});
 function costText(cost) {
   return cost.map((amount,r)=>amount?RES[r].short+' '+number(amount):'').filter(Boolean).join(' · ');
 }
@@ -25,6 +26,7 @@ const COMMAND_HELP = {
   stop:['stop','Interrompe a ordem atual e limpa as ordens em fila.'],
   attackMove:['attack','Avança até um ponto e ataca os inimigos encontrados no caminho.'],
   attackStructure:['attack','Ordena que as naves armadas selecionadas ataquem esta construção.'],
+  attackShip:['attack','Ordena que as naves armadas selecionadas ataquem esta nave.'],
   intercept:['attack','Envia as naves armadas selecionadas para destruir o meteoro antes do impacto.'],
   patrolMode:['hold','Escolha um planeta e o raio da patrulha das naves armadas selecionadas.'],
   orbitStructure:['hold','Ajuste o raio da órbita desta instalação para as naves selecionadas.'],
@@ -56,7 +58,7 @@ const COMMAND_HELP = {
 function commandHelp(action) {
   const [type,key]=action.split(':');
   if(type==='build') return [action,BUILD[key].description];
-  if(type==='train') return [action,UNIT[key].description+' Manutenção de '+UNIT[key].upkeep+' suprimentos/min.'];
+  if(type==='train') return [action,UNIT[key].description+' Manutenção base de '+formatSupplyRate(UNIT[key].upkeep)+' suprimentos/min.'];
   if(type==='mine') return key==='auto'?['mine','Escolhe o recurso de acordo com as necessidades da sua civilização.']:
     [action,'Atribui a extração de '+RES[Number(key)].name.toLowerCase()+' neste planeta.'];
   return COMMAND_HELP[type];
@@ -165,7 +167,7 @@ function setSelection(entities,{append=false,planet=null}={}) {
   }
   ui.planet=planet;
   ui.meteor=null;
-  ui.inspectedStructure=null;
+  ui.inspectedEntity=null;
   ui.selectionStamp++;
   ui.miniDirty=true;
   ui.selectionKey='';
@@ -175,15 +177,16 @@ function setSelection(entities,{append=false,planet=null}={}) {
 function keepSelectionFor(planet) {
   if(ui.orbitEdit&&ui.orbitEdit.planet!==planet.id) closeOrbitSettings();
   ui.miniDirty=true;
-  ui.planet=planet.id;ui.meteor=null;ui.inspectedStructure=null;ui.selectionStamp++;refreshHud(true);
+  ui.planet=planet.id;ui.meteor=null;ui.inspectedEntity=null;ui.selectionStamp++;refreshHud(true);
 }
 function inspectMeteor(meteor) {
   closeOrbitSettings();
-  ui.planet=null;ui.meteor=meteor.id;ui.inspectedStructure=null;ui.selectionStamp++;refreshHud(true);
+  ui.planet=null;ui.meteor=meteor.id;ui.inspectedEntity=null;ui.selectionStamp++;refreshHud(true);
 }
-function inspectStructure(structure) {
+function inspectEntity(entity) {
   closeOrbitSettings();
-  ui.planet=null;ui.meteor=null;ui.inspectedStructure=structure.id;ui.selectionStamp++;refreshHud(true);
+  ui.planet=null;ui.meteor=null;ui.inspectedEntity=entity.id;ui.selectionStamp++;ui.miniDirty=true;
+  refreshHud(true);
 }
 function setMode(mode,message='') {
   if(mode) closeOrbitSettings();
@@ -230,7 +233,7 @@ for(const [button,panel,back] of [['showSelection','selection','showOrders'],['s
 }
 function resetUI() {
   closeOrbitSettings();
-  ui.selected.clear();ui.planet=null;ui.meteor=null;ui.inspectedStructure=null;ui.paused=false;ui.routeCache.clear();ui.routes=false;
+  ui.selected.clear();ui.planet=null;ui.meteor=null;ui.inspectedEntity=null;ui.paused=false;ui.routeCache.clear();ui.routes=false;
   ui.miniDirty=true;ui.miniPlanets=false;ui.worldPlanets=true;ui.drag=null;ui.pointer=null;ui.quick=null;ui.commandsKey='';ui.selectionKey='';
   updatePlanetLayerButtons();
   $('bottomHud').dataset.panel='orders';
@@ -325,7 +328,7 @@ function planetPanel(planet,level) {
 function economicFacilitySummary(entity,player) {
   if(entity.build<1) return '';
   if(entity.kind==='bio') {
-    const rate=bioSupplyRate(player).toLocaleString('pt-BR',{maximumFractionDigits:1});
+    const rate=formatSupplyRate(bioSupplyRate(player));
     return '<div class="metric-row facility-economy"><span>'+gem(1)+' Cultivo ativo · <b>'+rate+' suprimentos/min</b></span></div>';
   }
   if(entity.kind==='post') {
@@ -357,11 +360,11 @@ function entitiesPanel(entities) {
   const name=e.structure?def.name:CIVS[p.civ].hulls[def.index];
   if(entities.length>1) {
     const merchants=entities.filter(u=>UNIT[u.kind]?.trade).length;
-    const upkeep=sum(entities.map(u=>u.structure?0:UNIT[u.kind].upkeep));
+    const upkeep=sum(entities.map(shipUpkeep));
     return '<div class="intro-selection"><span class="symbol">◇</span><div><b>'+entities.length+' unidades selecionadas</b>'+
       entities.filter(u=>u.kind==='worker').length+' operárias · '+entities.filter(u=>UNIT[u.kind]?.scan).length+' sondas · '+
       entities.filter(u=>UNIT[u.kind]?.attack).length+' militares'+(merchants?' · '+merchants+' mercantes':'')+
-      (upkeep?' · '+number(upkeep)+' suprimentos/min':'')+'</div></div>'+
+      (upkeep?' · '+formatSupplyRate(upkeep)+' suprimentos/min':'')+'</div></div>'+
       '<div class="unit-list">'+entities.slice(0,21).map(unit=>'<button class="unit-chip" data-unit="'+unit.id+
       '" title="'+safe((unit.structure?BUILD[unit.kind].name:CIVS[p.civ].hulls[UNIT[unit.kind].index])+' · '+defFor(unit).role)+'"><canvas width="28" height="28" data-unit-icon="'+unit.id+
       '"></canvas><span>'+Math.round(unit.hp/unit.maxHp*100)+'%</span></button>').join('')+(entities.length>21?'<span>+'+(entities.length-21)+'</span>':'')+'</div>';
@@ -381,7 +384,8 @@ function entitiesPanel(entities) {
   const income=route&&canTradeRoute(p.id,from,target)?'<span>Rota de '+number(dist(from,target))+' u</span>'+
     '<span>+'+number(tradeIncome(p,from,target))+' suprimentos por trecho</span>':'';
   const queue=!e.structure&&e.queue.length?'<div class="metric-row"><span>'+e.queue.length+' em fila</span></div>':'';
-  const upkeep=e.structure?'':'<span>'+def.upkeep+' suprimentos/min</span>';
+  const rate=shipUpkeep(e);
+  const upkeep=rate?'<span>'+formatSupplyRate(rate)+' suprimentos/min'+(rate<def.upkeep?' · −50% em órbita':'')+'</span>':'';
   return '<div class="planet-info"><canvas width="64" height="64" data-unit-icon="'+e.id+'" aria-hidden="true"></canvas><div><h3>'+safe(name)+'</h3><p>'+
     '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts"><span>Casco '+number(e.hp)+'/'+e.maxHp+'</span><span>Escudo '+number(e.shield)+'/'+e.maxShield+'</span>'+count+patrol+warp+income+upkeep+
     '</div>'+queue+(e.structure?economicFacilitySummary(e,p):'')+'</div><div class="reserves"><div class="reserve"><small>Integridade do casco</small>'+statsBar(e.hp/e.maxHp)+'</div>'+
@@ -479,12 +483,14 @@ const updateMarkup = (element,content) => {
   }
   return false;
 };
-function commandContext(planet,entities,meteor,structure) {
+function commandContext(planet,entities,meteor,contact) {
   if(planet) return ['COMANDOS PLANETÁRIOS','Ordens orbitais','Envie uma sonda para revelar reservas ou atribua operárias à extração.'];
   if(meteor) return ['INTERCEPTAÇÃO',METEORS[meteor.type].name,'Selecione naves armadas e dê a ordem de interceptação antes do impacto.'];
-  if(structure) {
-    const enemy=opposed(human().id,structure.owner);
-    return ['CONSTRUÇÃO VISÍVEL',BUILD[structure.kind].name,enemy?'Selecione naves armadas para atacar a construção.':BUILD[structure.kind].description];
+  if(contact) {
+    const def=defFor(contact);
+    const enemy=opposed(human().id,contact.owner);
+    if(contact.structure) return ['CONSTRUÇÃO VISÍVEL',def.name,enemy?'Selecione naves armadas para atacar a construção.':def.description];
+    return ['NAVE VISÍVEL',def.role,def.description];
   }
   if(ui.mode?.catalog) return ['CONSTRUÇÃO','Catálogo de instalações','Escolha uma instalação e depois indique onde construí-la no mapa.'];
   if(entities.length===1) {
@@ -507,32 +513,35 @@ function meteorCommands(entities) {
   return '<div class="cmd-grid">'+cmd('intercept','Interceptar meteoro',fleet.length?fleet.length+' na frota':'Selecione naves armadas',
     {hot:true,disabled:!fleet.length})+cmd('planetBack','Voltar à seleção')+'</div>';
 }
-function foreignStructurePanel(structure,viewer) {
-  const owner=faction(structure.owner),def=BUILD[structure.kind];
+function foreignEntityPanel(entity,viewer) {
+  const owner=faction(entity.owner),def=defFor(entity),civ=CIVS[owner.civ];
+  const name=entity.structure?def.name:civ.hulls[def.index];
+  const classification=entity.structure?(entity.build<1?' · Em construção':''):' · '+def.role;
   const relation=relationTo(viewer,owner.id);
   const label={ally:'Aliada',enemy:'Inimiga',neutral:'Neutra'}[relation];
   const team=relation==='ally'&&owner.team?TEAMS[owner.team]:null;
-  const assignment=relation==='enemy'?attackAssignments(viewer).get(structure.id):null;
+  const assignment=relation==='enemy'?attackAssignments(viewer).get(entity.id):null;
   const active=assignment?.active||0,queued=assignment?.queued||0;
   const status=active||queued?'<p class="attack-assignment '+(active?'active':'queued')+'"><strong>'+
     (active?'Alvo de ataque':'Ataque na fila')+'</strong><span>'+(active?active+(active===1?' nave designada':' naves designadas'):'')+
     (active&&queued?' · ':'')+(queued?queued+' na fila':'')+'</span></p>':'';
-  return '<div class="planet-info foreign-structure"><canvas width="64" height="64" data-unit-icon="'+structure.id+'" aria-hidden="true"></canvas><div><h3>'+safe(def.name)+'</h3>'+
-    '<p class="structure-owner"><span class="affiliation '+relation+'">'+label+'</span><span class="owner-name">'+safe(owner.name)+'</span>'+
+  return '<div class="planet-info"><canvas width="64" height="64" data-unit-icon="'+entity.id+'" aria-hidden="true"></canvas><div><h3>'+safe(name)+'</h3>'+
+    '<p class="contact-owner"><span class="affiliation '+relation+'">'+label+'</span><span class="owner-name">'+safe(owner.name)+'</span>'+
     (team?'<span class="structure-team" style="--team-color:'+team.color+'">Equipe '+team.name+'</span>':'')+'</p>'+
-    '<p>'+safe(CIVS[owner.civ].name)+(structure.build<1?' · Em construção':'')+'</p>'+status+'</div>'+
-    '<div class="reserves"><div class="reserve"><span><small>Casco</small><b>'+number(structure.hp)+' / '+number(structure.maxHp)+'</b></span>'+
-    statsBar(structure.hp/structure.maxHp)+'</div><div class="reserve"><span><small>Escudos</small><b>'+number(structure.shield)+' / '+number(structure.maxShield)+'</b></span>'+
-    statsBar(structure.shield/Math.max(1,structure.maxShield),'#90c8f5')+'</div></div></div>';
+    '<p>'+safe(civ.name+classification)+'</p>'+status+'</div>'+
+    '<div class="reserves"><div class="reserve"><span><small>Casco</small><b>'+number(entity.hp)+' / '+number(entity.maxHp)+'</b></span>'+
+    statsBar(entity.hp/entity.maxHp)+'</div><div class="reserve"><span><small>Escudos</small><b>'+number(entity.shield)+' / '+number(entity.maxShield)+'</b></span>'+
+    statsBar(entity.shield/Math.max(1,entity.maxShield),'#90c8f5')+'</div></div></div>';
 }
-function foreignStructureCommands(structure,entities) {
+function foreignEntityCommands(entity,entities) {
   const viewer=human().id;
   const fleet=entities.filter(ship=>UNIT[ship.kind]?.attack);
-  const enemy=opposed(viewer,structure.owner);
-  const peace=enemy&&!hostile(viewer,structure.owner);
-  const attack=enemy?cmd('attackStructure','Atacar construção',peace?'Tratado de paz em vigor':fleet.length?fleet.length+(fleet.length===1?' nave armada':' naves armadas'):'Selecione naves armadas',
+  const enemy=opposed(viewer,entity.owner);
+  const peace=enemy&&!hostile(viewer,entity.owner);
+  const attack=enemy?cmd(entity.structure?'attackStructure':'attackShip',entity.structure?'Atacar construção':'Atacar nave',
+    peace?'Tratado de paz em vigor':fleet.length?fleet.length+(fleet.length===1?' nave armada':' naves armadas'):'Selecione naves armadas',
     {disabled:peace||!fleet.length,hot:true}):'';
-  const orbit=entities.some(ship=>canOrbit(ship,structure))?cmd('orbitStructure','Orbitar construção','Ajustar raio',{hot:true}):'';
+  const orbit=entity.structure&&entities.some(ship=>canOrbit(ship,entity))?cmd('orbitStructure','Orbitar construção','Ajustar raio',{hot:true}):'';
   return '<div class="cmd-grid">'+attack+orbit+cmd('planetBack','Voltar à seleção')+'</div>';
 }
 function paintCommandBrief() {
@@ -543,6 +552,17 @@ function paintCommandBrief() {
   $('commandName').textContent=action?.dataset.fullName||action?.querySelector('.cmd-label')?.textContent||name;
   $('commandDescription').textContent=action?.getAttribute('aria-description')||description;
 }
+function refreshThreatAlerts() {
+  const combat=game.time<runtime.combatAlertUntil;
+  const meteor=game.config.meteors&&game.meteors.some(alive);
+  $('combatAlert').hidden=!combat;
+  $('meteorAlert').hidden=!meteor;
+  $('hudAlerts').hidden=!combat&&!meteor;
+  $('hudAlerts').classList.toggle('hud-alert-motion',prefs.motion);
+  const status=$('hudAlertStatus');
+  const message=[combat?'Alerta vermelho. Combate inimigo.':'',meteor?'Alerta amarelo. Meteoro em trânsito.':''].filter(Boolean).join(' ');
+  if(status.textContent!==message) status.textContent=message;
+}
 function refreshHud(force=false) {
   if(!game||$('operation').hidden) return;
   const p=human();
@@ -551,9 +571,9 @@ function refreshHud(force=false) {
   const meteor=at(ui.meteor);
   if(ui.meteor!==null&&!alive(meteor)) {ui.meteor=null;ui.selectionStamp++;}
   const targetMeteor=alive(meteor)?meteor:null;
-  const structure=at(ui.inspectedStructure);
-  const inspected=alive(structure)&&structure.structure&&structure.owner!==p.id&&visibleEntity(p.id,structure)?structure:null;
-  if(ui.inspectedStructure!==null&&!inspected) {ui.inspectedStructure=null;ui.selectionStamp++;}
+  const contact=at(ui.inspectedEntity);
+  const inspected=alive(contact)&&contact.owner!==p.id&&visibleEntity(p.id,contact)?contact:null;
+  if(ui.inspectedEntity!==null&&!inspected) {ui.inspectedEntity=null;ui.selectionStamp++;ui.miniDirty=true;}
   if(ui.orbitEdit&&!ui.orbitEdit.fleet.some(id=>canOrbit(at(id),orbitalBody(ui.orbitEdit)))) closeOrbitSettings();
   if(ui.selected.size!==entities.length) ui.selected=new Set(entities.map(e=>e.id));
   renderControlGroups(p.civ,entities);
@@ -562,19 +582,24 @@ function refreshHud(force=false) {
     const used=population(p.id),reserved=queuedPopulation(p.id),cap=populationCapacity(p.id);
     const capTitle='População · '+used+' em atividade · '+reserved+' em fila · teto '+game.config.pop+
       (cap<game.config.pop?' · Hangares ampliam a capacidade.':'');
+    if(force) countFleetUpkeep();
     const upkeep=fleetUpkeep(p.id);
+    const upkeepLabel=formatSupplyRate(upkeep)+'/min';
     const shortage=p.supplyCoverage<.999;
     const low=upkeep>0&&p.bank[1]<upkeep/2;
     const status=shortage?' · Suprimentos esgotados. Operárias em serviço.':low?' · Reserva baixa.':'';
-    const supplyTitle='Suprimentos · Manutenção da frota '+number(upkeep)+'/min'+status;
+    const supplyTitle='Suprimentos · Manutenção da frota '+upkeepLabel+status;
+    const stockAmount=value=>'<b style="--stock-chars:'+value.length+'">'+value+'</b>';
     const stock=p.bank.map((value,index)=>index===1?'<div id="stockSupply" class="stock-item supply-stock'+(shortage?' supply-shortage':low?' supply-low':'')+
-      '" title="'+supplyTitle+'">'+gem(index)+'<b>'+number(value)+'</b><small><span class="supply-label">Suprimentos</span><span class="supply-rate">−'+number(upkeep)+'/min</span></small></div>':
-      '<div class="stock-item" title="'+RES[index].name+'">'+gem(index)+'<b>'+number(value)+'</b><small>'+RES[index].short+'</small></div>').join('')+
-      '<div class="stock-item'+(used+reserved>=cap?' pop-warning':'')+'" id="popStat" title="'+capTitle+'"><span class="gem population-gem" style="--gem:#f3c98d" aria-hidden="true"></span><b>'+used+'/'+cap+'</b><small>População</small></div>';
+      '" title="'+supplyTitle+'">'+gem(index)+stockAmount(number(value))+
+      '<small><span class="supply-label">Suprimentos</span><span class="supply-rate" style="--stock-chars:'+(upkeepLabel.length+1)+'">−'+upkeepLabel+'</span></small></div>':
+      '<div class="stock-item" title="'+RES[index].name+'">'+gem(index)+stockAmount(number(value))+'<small>'+RES[index].short+'</small></div>').join('')+
+      '<div class="stock-item'+(used+reserved>=cap?' pop-warning':'')+'" id="popStat" title="'+capTitle+'"><span class="gem population-gem" style="--gem:#f3c98d" aria-hidden="true"></span>'+
+      stockAmount(used+'/'+cap)+'<small>População</small></div>';
     updateMarkup($('stock'),stock);
-    $('inspectorLabel').textContent=planet?'INTELIGÊNCIA PLANETÁRIA':targetMeteor?'AMEAÇA ORBITAL':inspected?'CONSTRUÇÃO':'SELEÇÃO';
+    $('inspectorLabel').textContent=planet?'INTELIGÊNCIA PLANETÁRIA':targetMeteor?'AMEAÇA ORBITAL':inspected?(inspected.structure?'CONSTRUÇÃO':'NAVE'):'SELEÇÃO';
     const selection=planet?planetPanel(planet,known(p.id,planet)):targetMeteor?meteorPanel(targetMeteor):
-      inspected?foreignStructurePanel(inspected,p.id):entitiesPanel(entities);
+      inspected?foreignEntityPanel(inspected,p.id):entitiesPanel(entities);
     const busy=updateMarkup($('selectionInfo'),selection);
     const portrait=$('portrait');
     if(portrait) {
@@ -603,7 +628,7 @@ function refreshHud(force=false) {
     let commands='';
     if(planet) commands=planetCommands(planet,entities);
     else if(targetMeteor) commands=meteorCommands(entities);
-    else if(inspected) commands=foreignStructureCommands(inspected,entities);
+    else if(inspected) commands=foreignEntityCommands(inspected,entities);
     else if(ui.mode?.catalog) {
       const cards=BUILD_CATALOG_ORDER.map(key=>{
         const def=BUILD[key];
@@ -637,6 +662,7 @@ function refreshHud(force=false) {
   $('hudStage').title='Estágio tecnológico '+stage+' de '+maxStage;
   $('clock').textContent=clockLabel(game.time);
   $('clock').dateTime='PT'+Math.floor(game.time)+'S';
+  refreshThreatAlerts();
   $('pause').textContent=ui.paused?'▶':'Ⅱ';
   $('pause').setAttribute('aria-label',ui.paused?'Retomar partida':'Pausar');
   $('pause').title=ui.paused?'Retomar partida (P)':'Pausar (P)';
@@ -740,9 +766,13 @@ function executeCommand(action,event) {
       break;
     }
     case 'intercept':interceptMeteor(ships,at(ui.meteor),event.shiftKey);break;
-    case 'attackStructure':orderAttack(ships,at(ui.inspectedStructure),event.shiftKey);break;
+    case 'attackStructure':case 'attackShip':orderAttack(ships,at(ui.inspectedEntity),event.shiftKey);break;
     case 'patrolOrbit':if(planet) openOrbitSettings(planet,event.shiftKey);break;
-    case 'orbitStructure':if(ui.inspectedStructure!==null) openOrbitSettings(at(ui.inspectedStructure),event.shiftKey);break;
+    case 'orbitStructure':{
+      const entity=at(ui.inspectedEntity);
+      if(entity?.structure) openOrbitSettings(entity,event.shiftKey);
+      break;
+    }
     case 'orbitStructureMode':setMode({order:type},'Escolha uma construção própria ou aliada · Esc cancela');break;
     case 'adjustOrbit': {
       const guard=ships.find(ship=>ship.kind!=='worker'&&ship.current?.type==='patrol');
@@ -750,7 +780,7 @@ function executeCommand(action,event) {
       if(target) openOrbitSettings(target,event.shiftKey);
       break;
     }
-    case 'planetBack':closeOrbitSettings();ui.planet=null;ui.meteor=null;ui.inspectedStructure=null;ui.miniDirty=true;break;
+    case 'planetBack':closeOrbitSettings();ui.planet=null;ui.meteor=null;ui.inspectedEntity=null;ui.miniDirty=true;break;
     case 'warp':{
       const fleet=ships.filter(canWarp);
       if(!fleet.length) break;

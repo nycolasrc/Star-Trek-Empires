@@ -93,6 +93,11 @@
     <div class="hud-match" role="group" aria-label="Informações da partida">
       <time id="clock" datetime="PT0S" title="Tempo de partida">00:00</time>
       <span id="hudSpeed" title="Velocidade da partida">1×</span><span id="hudDifficulty" title="Dificuldade padrão da partida">Normal</span>
+      <div id="hudAlerts" class="hud-alerts" role="group" aria-label="Alertas da partida" hidden>
+        <span id="combatAlert" class="hud-alert combat-alert" title="Alerta vermelho · Combate inimigo" hidden><span class="hud-alert-icon" aria-hidden="true"></span><span class="hud-alert-label">Alerta vermelho</span></span>
+        <span id="meteorAlert" class="hud-alert meteor-alert" title="Alerta amarelo · Meteoro em trânsito" hidden><span class="hud-alert-icon" aria-hidden="true"></span><span class="hud-alert-label">Alerta amarelo</span></span>
+      </div>
+      <span id="hudAlertStatus" class="visually-hidden" role="status"></span>
     </div>
     <div class="hud-right">
       <div id="hudCivilization" class="hud-civilization"><canvas data-hud-ship="base" width="32" height="32" aria-hidden="true"></canvas><b id="sectorLabel">Setor inicial</b></div>

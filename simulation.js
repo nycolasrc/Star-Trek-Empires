@@ -162,7 +162,7 @@ function initRuntime() {
   runtime={
     entities:new Map(),players:new Map(game.players.map(p=>[p.id,p])),staticGrid:new Sectors(),dynamicGrid:new Sectors(380),
     structures:new Map(), unitLists:new Map(), shipPoses:new Map(), fog:new Map(), planets:new Map(game.planets.map(p=>[p.id,p])),
-    effects:[],refineryNetwork:null,fleetUpkeep:new Map(),nextSupplyAlert:0,nextAttackAlert:0,scanFlashes:new Map(),
+    effects:[],refineryNetwork:null,fleetUpkeep:new Map(),nextSupplyAlert:0,nextAttackAlert:0,combatAlertUntil:0,scanFlashes:new Map(),
     patrolRadii:new WeakMap(),nextVision:0,nextIndex:0,nextLogistics:0,nextVictory:0,layoutVersion:0
   };
   for(const p of game.planets) runtime.staticGrid.add(p);
@@ -515,11 +515,18 @@ function population(owner) {
   if(runtime.nextIndex>0) return unitsOf(owner).length;
   return game.units.filter(unit=>unit.owner===owner&&alive(unit)).length;
 }
+const PLANET_ORBIT_ORDERS = {orbit:'gather',scan:'scan',patrol:'patrol'};
+function shipUpkeep(unit) {
+  if(unit.structure) return 0;
+  const order=unit.current;
+  const inPlanetOrbit=order&&order.type===PLANET_ORBIT_ORDERS[unit.mode]&&planetAt(order.planet);
+  return UNIT[unit.kind].upkeep*(inPlanetOrbit ? .5 : 1);
+}
 const fleetUpkeep = owner => runtime.fleetUpkeep.get(owner)||0;
 function countFleetUpkeep() {
   runtime.fleetUpkeep.clear();
   for(const unit of game.units) {
-    if(alive(unit)) runtime.fleetUpkeep.set(unit.owner,fleetUpkeep(unit.owner)+UNIT[unit.kind].upkeep);
+    if(alive(unit)) runtime.fleetUpkeep.set(unit.owner,fleetUpkeep(unit.owner)+shipUpkeep(unit));
   }
 }
 function chargeFleetUpkeep(dt) {
@@ -1147,7 +1154,9 @@ function applyDamage(attacker,target,damage,kind) {
     const attackerFaction=faction(attacker.owner);
     attackerFaction.combatScore=(attackerFaction.combatScore||0)+absorbed+Math.min(target.hp,damageToHull);
     p.combatSignal={x:target.x,y:target.y,time:game.time,attacker:attacker.owner};
-    if(p.human&&hostile(attacker.owner,target.owner)&&game.time>=runtime.nextAttackAlert) {
+    const humanCombat=(p.human||attackerFaction.human)&&hostile(attacker.owner,target.owner);
+    if(humanCombat) runtime.combatAlertUntil=game.time+8;
+    if(humanCombat&&p.human&&game.time>=runtime.nextAttackAlert) {
       runtime.nextAttackAlert=game.time+9;
       const name=target.structure?BUILD[target.kind].name:CIVS[p.civ].hulls[UNIT[target.kind].index];
       notifyPlayer(p.id,'Ataque inimigo · '+name+' sob fogo.','warn','attack');
