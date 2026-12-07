@@ -1,0 +1,203 @@
+'use strict';
+
+const $ = id => document.getElementById(id);
+const TAU = Math.PI * 2;
+const SIMULATION_STEP = .073;
+const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, value));
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const range = (n, fn) => Array.from({length:n}, (_, i) => fn(i));
+const sum = values => values.reduce((total, value) => total + value, 0);
+const number = value => Math.floor(value).toLocaleString('pt-BR');
+const safe = value => String(value ?? '').replace(/[&<>"']/g, character => (
+  {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]
+));
+const keyFor = (a,b) => Math.min(a,b) + '-' + Math.max(a,b);
+function hash(value) {
+  let result = 2166136261;
+  for (const char of String(value)) result = Math.imul(result ^ char.charCodeAt(0), 16777619);
+  return result >>> 0;
+}
+function seeded(seed) {
+  let state = seed >>> 0 || 7;
+  return () => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) / 4294967296;
+  };
+}
+const choose = (random, list) => list[Math.floor(random() * list.length)];
+const RES = [
+  {name:'Ligas metálicas',short:'Ligas',symbol:'◆',color:'#a9c8f5'},
+  {name:'Suprimentos',short:'Suprimentos',symbol:'✚',color:'#90e6aa'},
+  {name:'Cristais energéticos',short:'Cristais',symbol:'◇',color:'#9beffc'},
+  {name:'Minerais raros',short:'Raros',symbol:'✦',color:'#e7a2fc'}
+];
+const WORLD = [
+  ['Minúsculo',4096,20,35],['Pequeno',8192,40,70],['Médio',12288,80,130],
+  ['Grande',16384,140,220],['Gigante',24576,250,400],['Colossal',32768,450,700],['Titânico',49152,850,1300]
+];
+const MAPS = [
+  ['frontier','Fronteira Galáctica','Sistemas dispersos e espaço para expansão gradual.'],
+  ['core','Núcleo Galáctico','As reservas mais ricas se concentram no centro.'],
+  ['islands','Arquipélago Estelar','Aglomerados isolados por grandes distâncias.'],
+  ['void','Grande Vazio','Reservas escassas em um mapa esparso.'],
+  ['rich','Universo Abundante','Alta densidade de planetas e reservas volumosas.'],
+  ['hostile','Fronteiras Hostis','Anomalias interferem nas operações locais.'],
+  ['quadrants','Quadrantes Galácticos','Regiões iniciais separadas por corredores neutros.'],
+  ['random','Universo Aleatório','A semente combina perfis de galáxia.']
+];
+const PLANETS = [
+  {name:'Terrestre', colors:['#173b62','#306885','#307653','#62a55c','#acb86e','#d9ebcd'],air:'#88dce4', atmosphere:'Nitrogênio, vapor e nuvens', weights:[.65,.99,.29,.09], rich:[.85,2,.65,.42],radius:1,rate:1},
+  {name:'Desértico', colors:['#382330','#773d35','#ae6040','#ce8f54','#dfb874','#f3db9a'],air:'#e8a26b', atmosphere:'Poeira ferruginosa', weights:[.97,.13,.29,.38], rich:[2,.45,.75,.93],radius:.89,rate:1.08},
+  {name:'Vulcânico', colors:['#24172d','#503044','#83403f','#c85a3d','#f08c47','#ffd878'],air:'#e37666', atmosphere:'Cinzas e gases sulfurosos', weights:[.74,.03,.30,.93], rich:[1.4,.2,.72,2.3],radius:.88,rate:.92},
+  {name:'Cristalino', colors:['#172542','#302d65','#654a91','#9676cc','#c3a6f3','#e1e7ff'],air:'#bb9def', atmosphere:'Íons e poeira cristalina', weights:[.22,.06,.99,.54], rich:[.4,.35,2.9,1.25],radius:.84,rate:1.24},
+  {name:'Congelado', colors:['#112b4b','#295177','#4d82a0','#84b8cb','#badce6','#e6f6f7'],air:'#a3daff', atmosphere:'Névoa glacial', weights:[.58,.59,.62,.16], rich:[.86,1,.94,.6],radius:.88,rate:.96},
+  {name:'Gigante gasoso', colors:['#342640','#57405c','#92686b','#bb8e7a','#d6ad8d','#f3d4a7'],air:'#ddadce', atmosphere:'Hidrogênio e bandas de metano', weights:[.04,.75,.78,.06], rich:[.3,1.9,1.55,.47],radius:1.45,rate:1.22},
+  {name:'Oceânico', colors:['#102446','#1b446f','#266c93','#68b3bc','#a4d8d2','#d1eee4'],air:'#79dce9', atmosphere:'Vapor oceânico', weights:[.42,.99,.22,.11], rich:[.65,2.75,.72,.4],radius:1,rate:1.1},
+  {name:'Metálico', colors:['#202839','#445267','#6e7b88','#929eaa','#b0bfc6','#e3decb'],air:'#b3c8ea', atmosphere:'Rarefeita, rica em partículas metálicas', weights:[.99,.08,.27,.52], rich:[2.7,.22,.62,1.1],radius:.98,rate:1.15},
+  {name:'Exótico', colors:['#292044','#582b69','#8c488d','#ce6cab','#ef9fbe','#f6ddd0'],air:'#ed9efe', atmosphere:'Assinatura anômala', weights:[.58,.47,.73,.88], rich:[1.6,1.4,2.3,2.75],radius:1.17,rate:1.34}
+];
+const CIVS = [
+  {name:'Federação',tradeYield:1.22, people:'Humanos', theme:'#77ddff', hull:['#2f567d','#5988a8','#b6d2df','#dceef7'], engine:'#7bdfff', weapon:'#80dfff', note:'Supera as rivais em exploração, pesquisa, escudos e comércio.',detail:'Pesquisa 20% mais rápida, alcance de sensores 15% maior e escudos 10% mais fortes.',hulls:['Operária de doca','Oberth','Nova','Miranda','Defiant','Intrepid','Galaxy','Sovereign'], tech:['shields','sensor','industry','warp','trade']},
+  {name:'Império Klingon',tradeYield:.9,people:'Klingons',theme:'#b9d995',hull:['#394136','#637752','#a0ad71','#d4c998'],engine:'#fd7c72',weapon:'#fb927b',note:'Pressiona postos avançados e rotas com frotas de ataque.',detail:'Produção militar 15% mais rápida, dano 10% maior, cascos resistentes e reparos eficientes. Pesquisa mais cara.',hulls:['Operária do império',"B’rel",'Nova Klingon','D7',"K’t’inga","K’Vort","Vor’cha","Negh’Var"],tech:['cloak','weapons','armor','mobilize','conquest']},
+  {name:'Coletivo Borg',tradeYield:.75,people:'Borgs',theme:'#8cfa9b',hull:['#233537','#3f5c51','#6b8b70','#a2b6a0'],engine:'#80fa8a',weapon:'#89fc86',note:'Explora reservas com eficiência, adapta defesas e assimila naves enfraquecidas.',detail:'Extração 15% maior, regeneração de cascos e resistência temporária a ataques repetidos. Unidades pesadas mais lentas e caras.',hulls:['Drone de extração','Sonda Borg','Nova Borg','Interceptador Borg','Nave assimiladora','Esfera Borg','Cubo tático','Cubo Borg'],tech:['industry','adapt','assimilate','cargo','armor']},
+  {name:'Império Estelar Romulano',tradeYield:1,people:'Romulanos',theme:'#72e8b3',hull:['#143f3c','#297459','#5a9c6d','#a4c995'],engine:'#c6ef84',weapon:'#d9f589',note:'Usa reconhecimento, espionagem e camuflagem para criar emboscadas.',detail:'Camuflagem consome menos energia, sensores científicos maiores e armas de maior alcance. Produção pesada mais demorada.',hulls:['Operária de fronteira','Sonda Romulana','Nova Romulana','Ave de Rapina Romulana','Cruzador de inteligência',"D’deridex",'Valdore','Cruzador imperial'],tech:['cloak','intel','sensor','weapons','warp']},
+  {name:'Aliança Ferengi',people:'Ferengis',theme:'#ffa35b',hull:['#542b21','#b2542f','#ef8b43','#ffd192'],
+    engine:'#ffd163',weapon:'#ffaf62',tradeYield:1.35,workerCargo:115,
+    note:'Fortalece a economia com cargueiros de casco de cobre e rotas comerciais.',
+    detail:'Recebe 35% mais suprimentos nas rotas comerciais e transporta 15% mais recursos por operária.',
+    hulls:['Mercador de Doca','Sonda de Mercado','Nova Ferengi','Escolta de Câmbio','Patrulha da Guilda',
+      'Cruzador da Bolsa','Cruzador de Latínio','Capitânia do Consórcio'],tech:['trade','industry','bulk_cargo','warp']}
+];
+const FERENGI = 4;
+const UNITS = [
+  {key:'worker',role:'Nave operária',description:'Extrai e transporta recursos. Também constrói e repara instalações.',hp:100,shield:40,speed:113,warpSpeed:650,vision:385,r:10,time:12,cost:[65,25,0,0],upkeep:3,stage:1, cargo:100},
+  {key:'scout',role:'Sonda de exploração',description:'Nave veloz de reconhecimento. Descobre sistemas e escaneia planetas.',hp:80,shield:35,speed:195,warpSpeed:805,vision:735,r:9,time:14,cost:[55,55,0,0],upkeep:2,stage:1,scan:1},
+  {key:'science',role:'Nave mercante',description:'Transporta mercadorias entre Centros Comerciais e recebe suprimentos a cada chegada da rota. Voa com impulso convencional.',hp:115,shield:75,speed:144,vision:450,r:12,time:21,cost:[100,60,40,0],upkeep:4,stage:2,trade:true},
+  {key:'frigate',role:'Escolta leve',description:'Defende cargueiros e instalações próximas com feixes de curto alcance.',hp:165,shield:67,speed:143,warpSpeed:1020,vision:495,r:12,time:17,cost:[110,50,15,0],upkeep:7,stage:1,attack:18,reach:238,fire:1.08,damage:'feixe'},
+  {key:'tactical',role:'Nave tática',description:'Ataca com plasma. Algumas civilizações podem habilitar habilidades especiais nesta classe.',hp:220,shield:90,speed:157,warpSpeed:1120,vision:520,r:13,time:23,cost:[160,85,55,10],upkeep:10,stage:2,attack:28,reach:276,fire:1.2,damage:'plasma'},
+  {key:'cruiser',role:'Cruzador',description:'Nave de combate de médio porte com maior alcance e resistência.',hp:375,shield:150,speed:118,warpSpeed:1220,vision:535,r:17,time:30,cost:[245,125,100,35],upkeep:14,stage:3,attack:43,reach:315,fire:1.32,damage:'feixe'},
+  {key:'heavy',role:'Cruzador pesado',description:'Nave blindada de longo alcance armada com torpedos.',hp:600,shield:245,speed:88,warpSpeed:1320,vision:555,r:21,time:38,cost:[370,160,145,70],upkeep:20,stage:4,attack:66,reach:350,fire:1.55,damage:'torpedo'},
+  {key:'flagship',role:'Nave capitânia',description:'A unidade de combate mais resistente, com torpedos de longo alcance.',hp:845,shield:330,speed:76,warpSpeed:1420,vision:590,r:26,time:50,cost:[490,240,220,100],upkeep:26,stage:4,attack:91,reach:390,fire:1.75,damage:'torpedo'}
+];
+const UNIT = Object.fromEntries(UNITS.map((unit,index)=>[unit.key,{...unit,index}]));
+const STARTING_CAPACITY = 10;
+const HANGAR_CAPACITY = 5;
+const REFINERY_PIPE_RANGE = 420;
+const EXTRACTION_PIPE_LIMIT = 3;
+const REFINERY_RATE = 12;
+const BIO_SUPPLIES_PER_MINUTE = 60;
+const MARKET_LOT = 100;
+const MARKET_RESOURCES = [0,2,3];
+const MARKET_BASE_PRICES = [100,0,125,150];
+const TRADE_MIN_DISTANCE = 280;
+const TRADE_DISTANCE_PER_SUPPLY = 55;
+const BUILD = {
+  base:{role:'Base e doca de suprimentos',description:'Produz operárias, sondas e unidades leves. Recebe suprimentos e pesquisa avanços de estágio e melhorias econômicas.',name:'Estação de Comando',hp:1700,shield:420,vision:870,r:65,meteorRadiusScale:1.34,cost:[520,260,90,0],time:42,stage:1,accept:[1],attack:28,reach:330,fire:1.4,damage:'feixe'},
+  post:{shortName:'Posto de Extração',role:'Armazém bruto · '+EXTRACTION_PIPE_LIMIT+' tubos',description:'Recebe todos os recursos. Suprimentos entram no estoque na hora. Ligas, cristais e raros aguardam refino em até '+EXTRACTION_PIPE_LIMIT+' tubos.',name:'Posto Avançado de Extração',hp:345,shield:80,vision:415,r:27,cost:[105,35,0,0],time:13,stage:1,accept:[0,1,2,3]},
+  refinery:{role:'Processa ligas brutas',name:'Refinaria de Ligas',hp:515,shield:110,vision:475,r:30,cost:[105,30,0,0],time:18,stage:1,accept:[],refines:0},
+  refinery_crystal:{role:'Processa cristais brutos',name:'Refinaria de Cristais',hp:515,shield:110,vision:475,r:30,cost:[110,35,0,0],time:18,stage:1,accept:[],refines:2},
+  refinery_rare:{role:'Processa minerais raros',name:'Refinaria de Raros',hp:515,shield:110,vision:475,r:30,cost:[115,40,0,0],time:18,stage:1,accept:[],refines:3},
+  bio:{shortName:'Centro Biológico',role:BIO_SUPPLIES_PER_MINUTE+' suprimentos/min',
+    description:'Cultiva '+BIO_SUPPLIES_PER_MINUTE+' suprimentos por minuto assim que fica pronto, mesmo sem entregas. Também recebe suprimentos de operárias e pesquisa melhorias de cultivo.',
+    name:'Centro de Processamento Biológico',hp:535,shield:115,vision:460,r:31,meteorRadiusScale:1.03,cost:[135,100,30,0],time:23,stage:2,accept:[1]},
+  market:{name:'Centro Comercial',role:'Câmbio e rotas mercantes',description:'Compra e vende ligas, cristais e raros usando suprimentos. Produz naves Nova e serve de terminal para rotas comerciais.',hp:635,shield:145,vision:540,r:39,meteorRadiusScale:1.15,cost:[160,100,30,0],time:24,stage:2,accept:[]},
+  shipyard:{role:'Produção militar',description:'Produz naves de combate e pesquisa melhorias para a fabricação e os armamentos da frota.',name:'Estaleiro de Defesa',hp:740,shield:175,vision:510,r:37,meteorRadiusScale:1.05,cost:[205,115,45,0],time:25,stage:1,accept:[]},
+  hangar:{role:'+'+HANGAR_CAPACITY+' vagas para naves',description:'Amplia em '+HANGAR_CAPACITY+' naves a capacidade da frota assim que a construção fica pronta.',name:'Hangar',hp:360,shield:95,vision:360,r:25,meteorRadiusScale:1.11,cost:[75,20,0,0],time:14,stage:1,accept:[],capacity:HANGAR_CAPACITY},
+  lab:{role:'Ciência e tecnologia',description:'Pesquisa escaneamento, sensores, propulsão e tecnologias da civilização. Pode ser construído desde o estágio I.',name:'Instituto de Pesquisa',hp:575,shield:130,vision:590,r:34,cost:[165,110,55,0],time:24,stage:1,accept:[]},
+  turret:{role:'Defesa automática',description:'Defende a região e pesquisa melhorias para o alcance e o dano das plataformas.',name:'Plataforma defensiva',hp:410,shield:115,vision:450,r:24,meteorRadiusScale:1.21,cost:[135,45,20,0],time:16,stage:1,accept:[],attack:30,reach:405,fire:1.35,damage:'plasma'}
+};
+const MINERAL_REFINERIES = Object.keys(BUILD).filter(kind=>BUILD[kind].refines!==undefined);
+for(const kind of MINERAL_REFINERIES) {
+  const refinery=BUILD[kind];
+  refinery.meteorRadiusScale=1.03;
+  refinery.description='Processa '+RES[refinery.refines].name.toLowerCase()+' a '+REFINERY_RATE+' u/s. Conecta-se a um Posto próprio a até '+REFINERY_PIPE_RANGE+' u com um tubo livre.';
+}
+
+const METEORS = [
+  {name:'Meteoro pequeno',r:[12,19],speed:[195,255],damage:[75,105],hp:[44,62],planetLoss:.05},
+  {name:'Meteoro médio',r:[22,33],speed:[127,173],damage:[145,220],hp:[92,146],planetLoss:.12},
+  {name:'Meteoro grande',r:[38,56],speed:[76,105],damage:[270,415],hp:[185,278],planetLoss:.25}
+];
+const TECH = {
+  age:{name:'Próximo estágio',time:37,cost:[195,145,70,0],description:'Libera unidades, construções e pesquisas do próximo estágio.'},
+  mining:{name:'Mineração orbital',time:22,cost:[100,55,35,0],stage:1,description:'Aumenta a extração em 30%.'},
+  cargo:{name:'Porões ampliados',time:22,cost:[120,70,20,0],stage:1,description:'Aumenta a capacidade de carga em 50%.'},
+  engine:{name:'Impulso aprimorado',time:21,cost:[125,65,25,0],stage:1,description:'Aumenta a velocidade convencional em 23%.'},
+  sensor:{name:'Sensores de longo alcance',time:24,cost:[85,80,50,0],stage:2,description:'Amplia o alcance dos sensores e detecta naves camufladas.'},
+  warp:{name:'Propulsão de dobra',time:30,cost:[150,100,90,0],stage:2,description:'Libera a viagem em dobra. Naves de combate atingem velocidades maiores que as operárias.'},
+  shields:{name:'Escudos regenerativos',time:28,cost:[135,80,65,5],stage:2,description:'Recupera escudos mais rapidamente após combate.'},
+  industry:{name:'Replicação industrial',time:30,cost:[150,90,70,0],stage:2,description:'Acelera construção e descarregamento.'},
+  trade:{name:'Redes diplomáticas',time:27,cost:[105,155,50,0],stage:2,description:'Aumenta o retorno comercial.'},
+  cloak:{name:'Camuflagem tática',time:29,cost:[145,75,75,15],stage:2,description:'Libera camuflagem para naves táticas e unidades maiores.'},
+  weapons:{name:'Disruptores aprimorados',time:28,cost:[160,90,80,10],stage:2,description:'Aumenta em 25% o dano das armas.'},
+  armor:{name:'Blindagem avançada',time:27,cost:[150,70,70,10],stage:2,description:'Reduz em 18% o dano recebido no casco.'},
+  mobilize:{name:'Mobilização imperial',time:30,cost:[190,90,85,0],stage:2,description:'Acelera a produção de naves militares.'},
+  conquest:{name:'Doutrina de conquista',time:33,cost:[210,135,110,22],stage:3,description:'Amplia a influência territorial das frotas Klingon.'},
+  adapt:{name:'Adaptação distribuída',time:26,cost:[145,75,85,10],stage:2,description:'Acelera a adaptação Borg e aumenta a resistência temporária máxima.'},
+  assimilate:{name:'Redes de assimilação',time:28,cost:[175,95,90,20],stage:2,description:'Libera assimilação em naves táticas e unidades maiores.'},
+  intel:{name:'Rede de inteligência',time:24,cost:[125,75,65,0],stage:2,description:'Permite reconhecimento de pesquisas, tropas e estruturas.'},
+  biology:{name:'Cultivo orbital',time:23,cost:[95,90,40,0],stage:2,description:'Aumenta em 30% a extração de suprimentos e a produção dos Centros Biológicos.'},
+  fleet_maneuvers:{name:'Manobras de frota',time:27,cost:[140,85,100,20],stage:3,requires:'engine',description:'As naves aceleram e giram 22% mais rápido.'},
+  warp_network:{name:'Rede de dobra profunda',time:40,cost:[240,155,185,60],stage:4,requires:'warp',description:'Aumenta em 17% a velocidade em dobra de cada classe e encurta a preparação.'},
+  deep_mining:{name:'Perfuração profunda',time:28,cost:[145,85,95,20],stage:3,requires:'mining',description:'Eleva a extração orbital em mais 20%.'},
+  bulk_cargo:{name:'Cargueiros modulares',time:35,cost:[215,150,135,48],stage:4,requires:'cargo',description:'Eleva a capacidade de carga de 150 para 190 unidades por operária.'},
+  biosynthesis:{name:'Biossíntese em escala',time:29,cost:[100,155,75,28],stage:3,requires:'biology',description:'Eleva em mais 20% a extração de suprimentos e a produção dos Centros Biológicos.'},
+  production_line:{name:'Linha de montagem militar',time:26,cost:[130,90,85,15],stage:2,description:'Reduz em 12% o tempo de produção de naves no estaleiro.'},
+  fire_control:{name:'Ciclo de disparo avançado',time:32,cost:[185,116,105,34],stage:3,requires:'production_line',description:'As naves de combate disparam 15% mais rápido.'},
+  targeting:{name:'Mira de longo alcance',time:25,cost:[125,65,75,12],stage:2,description:'Aumenta em 15% o alcance das plataformas defensivas.'},
+  defense_grid:{name:'Rede de defesa orbital',time:34,cost:[190,95,140,42],stage:4,requires:'targeting',description:'Aumenta em 25% o dano causado pelas plataformas defensivas.'},
+  scan_calibration:{name:'Calibração de sondas',time:21,cost:[85,55,40,0],stage:1,description:'Reduz o escaneamento solo de 5 min para 4 min 30 s.'},
+  scan_automation:{name:'Análise automatizada',time:26,cost:[110,90,75,12],stage:2,requires:'scan_calibration',description:'Reduz o escaneamento solo de 4 min 30 s para 4 min.'},
+  stellar_mapping:{name:'Cartografia estelar',time:32,cost:[110,105,128,30],stage:3,requires:'scan_automation',description:'Reduz o escaneamento solo de 4 min para 3 min 30 s e permite uma órbita de leitura mais distante.'}
+};
+const ECONOMIC_RESEARCH = new Set(['mining','cargo','industry','trade','deep_mining','bulk_cargo','biology','biosynthesis']);
+const RESEARCH_FACILITIES = {
+  base:['age','mining','cargo','industry'],
+  refinery:['mining','cargo','industry','deep_mining','bulk_cargo'],
+  bio:['biology','biosynthesis'],
+  shipyard:['production_line','fire_control'],
+  lab:['scan_calibration','engine','sensor','warp','scan_automation','fleet_maneuvers','stellar_mapping','warp_network'],
+  turret:['targeting','defense_grid']
+};
+function facilityTechnologies(kind,civ) {
+  const shared=RESEARCH_FACILITIES[BUILD[kind]?.refines===undefined?kind:'refinery']||[];
+  if(kind!=='base'&&kind!=='lab') return shared;
+  const economic=kind==='base';
+  const factionTechnologies=CIVS[civ].tech.filter(key=>ECONOMIC_RESEARCH.has(key)===economic);
+  return [...new Set([...shared,...factionTechnologies])];
+}
+const DIFFICULTIES = ['Recruta','Normal','Veterana','Almirante'];
+const COLORS = ['#79e7eb','#ff8798','#b8a0ff','#f7bb71','#8ee394','#f797d4','#85a6ff','#e1e579'];
+const TEAMS = [
+  {name:'Sem equipe',color:'#8295ab'}, {name:'Azul',color:'#79b6ff'}, {name:'Vermelha',color:'#ff8495'},
+  {name:'Verde',color:'#8ee4a3'}, {name:'Dourada',color:'#ffd480'}
+];
+const DEFAULTS = {map:'frontier',size:1,density:1,deposits:1,initial:1,stage:1,maxStage:4,pop:150,speed:1,difficulty:1,victory:'conquest',visibility:'hidden',events:true,meteors:true,peace:0,seed:'',locked:true,diplomacy:true,vision:true,sharedWin:true,commerce:true,grouped:true};
+const CAMPAIGNS = [
+  {name:'Primeiro sinal',desc:'Escaneie três planetas fora dos arquivos iniciais.',goal:'scan',size:0,map:'islands',seed:'Primeiro Sinal'},
+  {name:'Linha de abastecimento',desc:'Construa um posto avançado e entregue 1.600 unidades de recursos.',goal:'supply',size:1,map:'frontier',seed:'Linha de Abastecimento'},
+  {name:'Cerco do Núcleo',desc:'Derrote duas potências rivais em uma galáxia com reservas centrais.',goal:'conquest',size:1,map:'core',seed:'Cerco do Núcleo'}
+];
+
+class Sectors {
+  constructor(step=512) { this.step=step; this.cells=new Map(); }
+  key(x,y) { return x + ':' + y; }
+  add(entity) {
+    const key=this.key(Math.floor(entity.x/this.step),Math.floor(entity.y/this.step));
+    if (!this.cells.has(key)) this.cells.set(key,[]);
+    this.cells.get(key).push(entity);
+  }
+  box(x0,y0,x1,y1) {
+    const result=[];
+    for (let x=Math.floor(x0/this.step);x<=Math.floor(x1/this.step);x++) {
+      for (let y=Math.floor(y0/this.step);y<=Math.floor(y1/this.step);y++) {
+        const cell=this.cells.get(this.key(x,y));
+        if (cell) result.push(...cell);
+      }
+    }
+    return result;
+  }
+  near(point,radius) { return this.box(point.x-radius,point.y-radius,point.x+radius,point.y+radius); }
+}

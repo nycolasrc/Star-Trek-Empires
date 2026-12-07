@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#080c16">
+<title>Star Trek Empires</title>
+<style>/*STYLES*/</style>
+</head>
+<body>
+<main id="front">
+  <canvas id="galaxy" aria-hidden="true"></canvas>
+  <header class="masthead">
+    <button class="wordmark" data-page="home" aria-label="Star Trek Empires, início"><span class="brand-icon" aria-hidden="true">◇</span><span>STAR TREK <b>EMPIRES</b></span></button>
+    <div class="mast-actions"><button class="quiet" data-page="guide">Manual</button><button class="quiet download-game">Baixar HTML <span aria-hidden="true">↓</span></button></div>
+  </header>
+  <section id="home" class="page hero">
+    <div class="hero-copy">
+      <h1><span>Star Trek</span> <em>Empires</em></h1>
+      <p>Explore sistemas desconhecidos, trace rotas de extração e conquiste sua posição na galáxia.</p>
+      <div class="hero-actions">
+        <button class="primary" data-page="lobby"><span>Partida personalizada</span><span aria-hidden="true">→</span></button>
+        <button class="secondary continue-game" id="continueGame"><span>Continuar partida</span><span aria-hidden="true">→</span></button>
+      </div>
+      <nav class="hero-links" aria-label="Opções do jogo">
+        <button class="quiet" data-page="campaign">Campanha</button><button class="quiet" data-page="load">Carregar partida</button><button class="quiet" data-page="civs">Civilizações</button><button class="quiet" data-page="tech">Tecnologias</button><button class="quiet" data-page="settings">Configurações</button><button class="quiet" data-page="exit">Sair</button>
+      </nav>
+      <nav class="hero-tools" aria-label="Ajuda e download">
+        <button class="quiet" data-page="guide">Manual</button>
+        <button class="quiet download-game">Baixar HTML <span aria-hidden="true">↓</span></button>
+      </nav>
+    </div>
+  </section>
+  <section id="lobby" class="page screen" hidden>
+    <div class="screen-head"><div><button class="back quiet" data-page="home">← Menu principal</button><h2>Partida personalizada</h2><p>Configure a galáxia e organize até oito civilizações.</p></div><button id="launch" class="primary">Iniciar partida <span aria-hidden="true">→</span></button></div>
+    <div class="lobby-layout">
+      <article class="pane roster"><div class="pane-head"><h3>Participantes</h3><span id="playerCount" class="badge"></span></div><div class="slots-wrap"><div class="slot legend"><span></span><span>Jogador</span><span>Controlador</span><span>Civilização</span><span>Frota</span><span>Equipe</span><span>Dificuldade</span></div><div id="slots"></div></div></article>
+      <article class="pane configuration"><div class="pane-head"><h3>Configuração galáctica</h3></div><div id="mapProfile" class="map-profile"><canvas id="setupMap" width="360" height="108" aria-hidden="true"></canvas><div><strong id="profileTitle"></strong><span id="profileDetail"></span></div></div><div id="options"></div></article>
+    </div>
+  </section>
+  <section id="library" class="page screen" hidden>
+    <div class="screen-head"><div><button class="back quiet" data-page="home">← Menu principal</button><h2 id="libraryTitle"></h2><p id="libraryIntro"></p></div></div>
+    <div id="libraryContent"></div>
+  </section>
+</main>
+<main id="operation" hidden>
+  <header class="hud-top">
+    <div class="hud-name"><button id="gameMenu" class="icon">☰</button><div><b>STAR TREK EMPIRES</b><span id="sectorLabel">Setor inicial</span></div></div>
+    <div id="stock"></div>
+    <div class="hud-right"><span id="clock">00:00</span><button id="pause" class="icon" title="Pausar (P)">Ⅱ</button><button id="mute" class="icon" title="Alternar som">◖</button></div>
+  </header>
+  <div id="viewport">
+    <canvas id="world" aria-label="Mapa estelar interativo" tabindex="0"></canvas>
+    <div class="viewbar"><div id="viewActions"><button data-zoom="tactical" title="Visão tática">Tática</button><button data-zoom="strategy" title="Visão estratégica">Estratégica</button><button data-zoom="galaxy" title="Visão galáctica">Galáctica</button><button id="routes" title="Rotas logísticas (L)">Rotas</button><button id="markers" title="Marcadores e registros">Registro</button></div></div>
+    <div class="battle-status">
+      <div id="productionQueue" class="production-queue" role="group" aria-label="Fila de produção e pesquisas" hidden></div>
+      <div id="mission"></div>
+    </div>
+    <div id="notices" role="status" aria-live="polite"></div>
+    <div id="quick" hidden></div>
+    <form id="orbitEditor" class="orbit-editor" aria-label="Ajuste de órbita" hidden>
+      <div class="orbit-heading"><strong id="orbitEditTitle">Patrulha orbital</strong><span id="orbitEditPlanet"></span></div>
+      <div class="orbit-value"><label for="patrolRadius">Raio da órbita</label><output id="patrolValue" for="patrolRadius"></output></div>
+      <input id="patrolRadius" type="range" step="1">
+      <div class="orbit-actions"><button id="orbitCancel" class="quiet" type="button">Cancelar</button><button class="orbit-apply" type="submit">Aplicar</button></div>
+    </form>
+    <div id="placeNotice" hidden></div>
+    <div id="drawer" hidden></div>
+    <div class="viewport-dock">
+      <div id="controlGroups" class="control-groups" role="group" aria-label="Grupos de controle" hidden></div>
+      <div class="viewport-controls">
+        <button id="idle" class="idle-control" title="Selecionar naves de extração ociosas (I)" aria-keyshortcuts="I">Extração ociosa · 0</button>
+        <button id="idleScouts" class="idle-control" type="button" title="Selecionar sondas e naves científicas ociosas">Sondas ociosas · 0</button>
+        <button id="toggleBottomHud" class="icon" type="button" aria-controls="bottomHud" aria-expanded="true" aria-label="Recolher painel inferior" title="Recolher painel inferior"></button>
+      </div>
+    </div>
+  </div>
+  <footer id="bottomHud" class="hud-bottom">
+    <section class="hud-panel orders" aria-label="Painel de comandos">
+      <div class="hud-title"><span id="commandTitle">COMANDOS</span><button id="diplomacy" class="quiet" title="Equipes e comunicação">Diplomacia</button></div>
+      <div id="commandBrief"><strong id="commandName"></strong><p id="commandDescription"></p></div>
+      <div id="commands"></div>
+    </section>
+    <section class="hud-panel inspector" aria-label="Seleção e inteligência"><div class="hud-title"><span id="inspectorLabel">SELEÇÃO</span></div><div id="selectionInfo"></div></section>
+    <section class="hud-panel minimap-panel">
+      <div class="hud-title"><span>MINIMAPA</span><button id="homeCam" class="quiet" title="Centralizar base (Espaço)" aria-keyshortcuts="Space">⌖ Base</button></div>
+      <canvas id="mini" aria-label="Minimapa interativo" tabindex="0"></canvas>
+      <div class="mini-legend"><span class="survey-state complete">Escaneado</span><span class="survey-state pending">Pendente</span><span class="radar-key">Meteoro</span></div>
+    </section>
+  </footer>
+</main>
+<dialog id="researchPanel" class="research-panel" aria-labelledby="researchTitle">
+  <header class="research-header">
+    <canvas id="researchFacilityIcon" width="40" height="40" aria-hidden="true"></canvas>
+    <div><h2 id="researchTitle">Árvore de pesquisa</h2><p id="researchSubtitle"></p></div>
+    <form method="dialog"><button class="icon" aria-label="Fechar pesquisas" autofocus>×</button></form>
+  </header>
+  <div id="researchStock" class="research-stock" aria-label="Recursos disponíveis"></div>
+  <div class="research-body">
+    <div id="researchScroll" class="research-scroll" tabindex="0" aria-label="Estágios tecnológicos">
+      <div id="researchGraph" class="research-graph">
+        <canvas id="researchLinks" aria-hidden="true"></canvas>
+        <div id="researchColumns" class="research-columns"></div>
+      </div>
+    </div>
+    <aside id="researchDetail" class="research-detail" aria-label="Detalhes da tecnologia"></aside>
+  </div>
+  <footer id="researchQueue" class="research-queue" hidden></footer>
+</dialog>
+<dialog id="modal"><form method="dialog"><button class="icon modal-close" aria-label="Fechar">×</button></form><div id="modalContent"></div></dialog>
+<input id="importSave" type="file" accept=".json,application/json" hidden>
+<script>/*SCRIPTS*/</script>
+</body>
+</html>

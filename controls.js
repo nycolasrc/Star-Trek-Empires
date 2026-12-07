@@ -1,0 +1,489 @@
+function clickedEntities(point) {
+  const radius=Math.max(28,13/view.zoom);
+  return runtime.dynamicGrid.near(point,radius+465).filter(entity=>alive(entity)&&visibleEntity(human().id,entity)&&
+    dist(renderShipPose(entity),point)<=Math.max(entity.r+6,radius))
+    .sort((a,b)=>dist(renderShipPose(a),point)-dist(renderShipPose(b),point));
+}
+function clickedPlanet(point) {
+  const radius=Math.max(132,10/view.zoom);
+  return runtime.staticGrid.near(point,radius).filter(planet=>known(human().id,planet)>0&&dist(planet,point)<=Math.max(planet.r+12,9/view.zoom))
+    .sort((a,b)=>dist(a,point)-dist(b,point))[0];
+}
+function clickedMeteor(point,radius=11/view.zoom) {
+  return game.meteors.filter(meteor=>alive(meteor)&&dist(meteor,point)<=Math.max(meteor.r+6,radius))
+    .sort((a,b)=>dist(a,point)-dist(b,point))[0];
+}
+function interceptMeteor(ships,meteor,append=false) {
+  if(!alive(meteor)) return false;
+  const armed=ships.filter(ship=>UNIT[ship.kind]?.attack);
+  if(!armed.length) {toast('Selecione naves armadas para interceptar o meteoro.','warn');return false;}
+  for(const ship of armed) command(ship,{type:'attack',target:meteor.id},append);
+  inspectMeteor(meteor);
+  return true;
+}
+function orderAttack(ships,target,append=false) {
+  const viewer=human().id;
+  if(!alive(target)||!opposed(viewer,target.owner)||!visibleEntity(viewer,target)) return false;
+  if(target.structure) inspectStructure(target);
+  if(!hostile(viewer,target.owner)) {toast('O tratado de paz ainda está em vigor.','warn');return true;}
+  const fleet=ships.filter(ship=>UNIT[ship.kind]?.attack);
+  if(!fleet.length) {toast('Selecione naves armadas para atacar.','warn');return true;}
+  for(const ship of fleet) command(ship,{type:'attack',target:target.id},append);
+  ui.miniDirty=true;
+  refreshHud(true);
+  return true;
+}
+function closeOrbitSettings() {
+  const editor=$('orbitEditor');
+  ui.orbitEdit=null;
+  editor.hidden=true;
+  if(editor.contains(document.activeElement)) $('world').focus({preventScroll:true});
+}
+function fitOrbitPreview(body,radius) {
+  const width=worldWidth||$('world').clientWidth,height=worldHeight||$('world').clientHeight;
+  if(!width||!height) return;
+  const screen=worldToScreen(body);
+  const padding=24;
+  const edge=radius*view.zoom+padding;
+  if(screen.x>=edge&&screen.y>=edge&&screen.x<=width-edge&&screen.y<=height-edge) return;
+  view.zoom=view.goal=clamp(Math.min(view.zoom,(Math.min(width,height)-padding*2)/(2*radius)),Math.min(.025,galaxyZoom()),1.7);
+  view.mode=view.zoom>.66?'tactical':view.zoom>.26?'strategy':'galaxy';
+  focusPoint(body);
+}
+function updateOrbitPreview() {
+  const edit=ui.orbitEdit;
+  if(!edit) return;
+  const body=orbitalBody(edit);
+  const fleet=edit.fleet.map(at).filter(ship=>canOrbit(ship,body));
+  if(!body||!fleet.length) {closeOrbitSettings();return;}
+  edit.radius=Number($('patrolRadius').value);
+  $('patrolValue').value=number(edit.radius)+' u';
+  fitOrbitPreview(body,edit.radius);
+}
+function openOrbitSettings(body,append=false) {
+  if(!body) return;
+  const fleet=selectedShips().filter(ship=>canOrbit(ship,body));
+  if(!fleet.length) {toast(body.structure?'Escolha uma construção própria ou aliada e selecione suas naves.':'Selecione naves de combate para formar a patrulha.','warn');return;}
+  const bounds=patrolLimits(body);
+  const previous=fleet.find(ship=>ship.current?.type==='patrol'&&orbitalBody(ship.current)===body);
+  const range=$('patrolRadius');
+  range.min=bounds.min;range.max=bounds.max;range.value=clamp(previous?.current.radius??bounds.initial,bounds.min,bounds.max);
+  ui.orbitEdit={...(body.structure?{target:body.id}:{planet:body.id}),radius:Number(range.value),append,fleet:fleet.map(ship=>ship.id)};
+  $('orbitEditTitle').textContent=body.structure?'Órbita da construção':'Patrulha orbital';
+  const name=body.structure?BUILD[body.kind].name:known(human().id,body)>=2?body.name:'Sinal desconhecido';
+  $('orbitEditPlanet').textContent=name;
+  $('orbitEditor').hidden=false;
+  updateOrbitPreview();
+  range.focus({preventScroll:true});
+}
+function assignOrbitalPatrol(body,radius,append=false,ships=selectedShips()) {
+  if(!body) return;
+  const fleet=ships.filter(ship=>canOrbit(ship,body));
+  if(!fleet.length) return;
+  const {min,max,initial}=patrolLimits(body);
+  const orbit=clamp(Number.isFinite(radius)?radius:initial,min,max);
+  const patrolSpeed=Math.min(...fleet.map(unitSpeed))*.62;
+  const separation=Math.min(.32,29/orbit);
+  const target=body.structure?{target:body.id}:{planet:body.id};
+  for(const [index,ship] of fleet.entries()) {
+    command(ship,{type:'patrol',...target,radius:orbit,patrolSpeed,spacing:(index-(fleet.length-1)/2)*separation},append);
+  }
+  if(body.structure) {
+    if(body.owner!==human().id) inspectStructure(body);
+    else refreshHud(true);
+  } else keepSelectionFor(body);
+  toast('Órbita atribuída · raio de '+number(orbit)+' u.');
+}
+$('patrolRadius').addEventListener('input',updateOrbitPreview);
+$('orbitCancel').addEventListener('click',closeOrbitSettings);
+$('orbitEditor').addEventListener('submit',event=>{
+  event.preventDefault();
+  const edit=ui.orbitEdit;
+  if(!edit) return;
+  closeOrbitSettings();
+  assignOrbitalPatrol(orbitalBody(edit),edit.radius,edit.append||event.shiftKey,edit.fleet.map(at));
+});
+function movement(ships,point,type,append) {
+  const ordered=[...ships].sort((a,b)=>dist(a,point)-dist(b,point));
+  for(const [index,ship] of ordered.entries()) {
+    const ring=Math.sqrt(index)*24;
+    const angle=index*2.39996;
+    const goal=navigablePoint(point.x+Math.cos(angle)*ring,point.y+Math.sin(angle)*ring);
+    command(ship,{type,x:goal.x,y:goal.y},append);
+  }
+  ui.waypoints.push({x:point.x,y:point.y,time:renderTime});
+}
+function assignTradeRoute(ships,target,append,origin=null) {
+  let assigned=0;
+  for(const ship of ships.filter(unit=>UNIT[unit.kind].trade)) {
+    const home=origin||tradeOrigin(ship,target);
+    if(!canTradeRoute(ship.owner,home,target)||append&&!canQueueOrder(ship)) continue;
+    command(ship,{type:'trade',from:home.id,target:target.id},append);
+    assigned++;
+  }
+  if(assigned) toast('Rota comercial definida · suprimentos pagos nas duas chegadas.');
+  else toast('Escolha dois Centros Comerciais operacionais a pelo menos '+TRADE_MIN_DISTANCE+' u de distância, com origem própria.','warn');
+  return assigned>0;
+}
+function openPlanetExtraction(planet,position,append) {
+  if(!canMinePlanet(human().id,planet)||!selectedWorkers().length) return false;
+  keepSelectionFor(planet);
+  chooseResource(planet,position.x,position.y,append);
+  return true;
+}
+function orderAt(point,position,append,explicit=null) {
+  const p=human();
+  const chosen=selectedEntities();
+  const ships=chosen.filter(e=>!e.structure);
+  const bases=chosen.filter(e=>e.structure&&(e.kind==='base'||e.kind==='shipyard'||e.kind==='market'));
+  const hits=clickedEntities(point);
+  const targeted=hits[0];
+  const planet=clickedPlanet(point);
+  if(explicit==='ally') {
+    const request=ui.mode.ally;
+    const enemy=targeted&&opposed(p.id,targeted.owner)?targeted:null;
+    if(request.type==='attack'&&!enemy) {toast('Escolha uma nave ou instalação inimiga visível.','warn');return false;}
+    return sendAllyOrder(request.owner,request.type,point,request.label,enemy);
+  }
+  const meteor=(!explicit||explicit==='attackMove')?clickedMeteor(point):null;
+  if(meteor&&ships.length) return interceptMeteor(ships,meteor,append);
+  if(explicit==='attackMove'&&ships.length&&orderAttack(ships,targeted,append)) return true;
+  if(explicit==='move'||explicit==='attackMove') {
+    movement(ships,point,explicit,append);
+    return true;
+  }
+  if(explicit==='scanMode') {
+    if(!planet) return false;
+    keepSelectionFor(planet);assignScan(planet,append);
+    return true;
+  }
+  if(explicit==='orbitStructureMode') {
+    const structure=hits.find(entity=>entity.structure);
+    if(!structure||!ally(p.id,structure.owner)) {
+      toast('Escolha uma construção própria ou aliada.','warn');
+      return false;
+    }
+    if(structure.owner!==p.id) inspectStructure(structure);
+    openOrbitSettings(structure,append);
+    return true;
+  }
+  if(explicit==='patrolMode') {
+    if(!planet) return false;
+    keepSelectionFor(planet);openOrbitSettings(planet,append);
+    return true;
+  }
+  if(explicit==='rally'||!ships.length&&bases.length&&!explicit) {
+    if(!bases.length) return false;
+    if(planet&&bases.some(b=>b.kind==='base')&&known(p.id,planet)>=3) {
+      keepSelectionFor(planet);
+      chooseResource(planet,position.x,position.y,append,true);
+      return !ui.quick;
+    }
+    for(const base of bases) base.rally={type:'move',...navigablePoint(point.x,point.y)};
+    toast('Ponto de reunião atualizado.');
+    return true;
+  }
+  if(explicit==='trade') {
+    const market=hits.find(tradeCenter);
+    if(ui.mode.from===undefined) {
+      if(market?.owner!==p.id) {toast('Escolha um Centro Comercial próprio e pronto.','warn');return false;}
+      setMode({order:'trade',from:market.id,append},'Escolha o Centro Comercial de destino · Esc cancela');
+      return false;
+    }
+    const home=at(ui.mode.from);
+    if(!tradeCenter(home)) {
+      setMode({order:'trade'},'Escolha outro Centro Comercial próprio · Esc cancela');
+      return false;
+    }
+    if(!tradeDestination(p.id,market)) {toast('Escolha um Centro Comercial de destino próprio ou de um parceiro habilitado.','warn');return false;}
+    return assignTradeRoute(ships,market,append||ui.mode.append,home);
+  }
+  if(explicit==='repair') {
+    if(!targeted||!ally(p.id,targeted.owner)) return false;
+    for(const worker of ships.filter(ship=>ship.kind==='worker')) command(worker,{type:'repair',target:targeted.id},append);
+    return true;
+  }
+  if(explicit==='assimilate'||explicit==='intel') {
+    if(!targeted||!opposed(p.id,targeted.owner)) return false;
+    if(explicit==='assimilate'&&(targeted.structure||targeted.hp>targeted.maxHp*.30)) {
+      toast('A assimilação exige uma nave com 30% de casco ou menos.','warn');
+      return false;
+    }
+    if(explicit==='intel'&&!targeted.structure) return false;
+    const eligible=ships.filter(ship=>explicit==='intel'?UNIT[ship.kind].scan:UNIT[ship.kind].index>=4);
+    if(eligible[0]) command(eligible[0],{type:explicit,target:targeted.id},append);
+    return true;
+  }
+  const workers=ships.filter(ship=>ship.kind==='worker');
+  if(ships.length&&orderAttack(ships,targeted,append)) return true;
+  const market=hits.find(entity=>tradeDestination(p.id,entity));
+  if(market&&ships.some(ship=>UNIT[ship.kind].trade)) {
+    assignTradeRoute(ships,market,append);
+    return true;
+  }
+  if(targeted?.structure&&ally(p.id,targeted.owner)&&workers.length) {
+    if(targeted.build<1||targeted.hp<targeted.maxHp) {
+      const type=targeted.build<1?'build':'repair';
+      for(const unit of workers) command(unit,{type,target:targeted.id},append);
+      return true;
+    }
+    const loaded=workers.filter(unit=>unit.cargo>0);
+    if(loaded.length) {
+      for(const unit of loaded) {
+        const target=compatibleDock(targeted,p.id,unit.cargoType)?targeted.id:undefined;
+        command(unit,{type:'unload',target},append);
+      }
+      return true;
+    }
+  }
+  if(targeted?.structure&&ally(p.id,targeted.owner)&&ships.length) {
+    if(targeted.owner!==p.id) inspectStructure(targeted);
+    openOrbitSettings(targeted,append);
+    return true;
+  }
+  if(planet) {
+    if(openPlanetExtraction(planet,position,append)) return !ui.quick;
+    keepSelectionFor(planet);
+    if(ships.some(unit=>UNIT[unit.kind].scan)&&!hasOwnSurvey(p.id,planet)) {
+      assignScan(planet,append);
+      return true;
+    }
+    if(ships.some(unit=>UNIT[unit.kind].attack)) {
+      openOrbitSettings(planet,append);
+      return true;
+    }
+    if(workers.length) {
+      toast('Escaneie o planeta com uma sonda sua para liberar a extração.','warn');
+      return true;
+    }
+  }
+  if(ships.length) movement(ships,point,'move',append);
+  return true;
+}
+
+function mouseLocal(event,element=$('world')) {
+  const bounds=element.getBoundingClientRect();
+  return {x:event.clientX-bounds.left,y:event.clientY-bounds.top};
+}
+$('world').addEventListener('pointerdown',event=>{
+  if(!game||event.button>2) return;
+  if(ui.orbitEdit&&event.button!==1) closeOrbitSettings();
+  const pos=mouseLocal(event);
+  $('world').setPointerCapture(event.pointerId);
+  $('world').focus({preventScroll:true});
+  ui.drag={startX:pos.x,startY:pos.y,x:pos.x,y:pos.y,button:event.button,pan:event.button===1,
+    distance:0,shift:event.shiftKey};
+  ui.pointer=pos;
+  event.preventDefault();
+});
+$('world').addEventListener('pointermove',event=>{
+  if(!game) return;
+  const pos=mouseLocal(event);
+  ui.pointer=pos;
+  const drag=ui.drag;
+  if(!drag) return;
+  if(drag.pan) focusPoint({x:view.x-(pos.x-drag.x)/view.zoom,y:view.y-(pos.y-drag.y)/view.zoom});
+  drag.x=pos.x;drag.y=pos.y;
+  drag.distance=Math.hypot(drag.startX-pos.x,drag.startY-pos.y);
+});
+$('world').addEventListener('pointercancel',()=>{ui.drag=null;});
+$('world').addEventListener('pointerup',event=>{
+  const drag=ui.drag;
+  ui.drag=null;
+  if(!drag||drag.pan) return;
+  closeQuick();
+  const position=mouseLocal(event);
+  const point=screenToWorld(position.x,position.y);
+  const appendOrder=event.shiftKey||drag.shift;
+  if(drag.button===2) {
+    if(ui.mode?.build) {
+      setMode(null);
+      if(appendOrder) openPlanetExtraction(clickedPlanet(point),position,true);
+      refreshHud(true);return;
+    }
+    if(orderAt(point,position,appendOrder,ui.mode?.order)) setMode(null);
+    refreshHud(true);return;
+  }
+  if(drag.distance>6&&!ui.mode?.build&&!ui.mode?.order) {
+    const start=screenToWorld(drag.startX,drag.startY);
+    const x0=Math.min(start.x,point.x),x1=Math.max(start.x,point.x);
+    const y0=Math.min(start.y,point.y),y1=Math.max(start.y,point.y);
+    const matches=runtime.dynamicGrid.box(x0-465,y0-465,x1+465,y1+465).filter(unit=>{
+      if(!alive(unit)||unit.owner!==human().id||unit.structure) return false;
+      const {x,y}=renderShipPose(unit);
+      return x>=x0&&x<=x1&&y>=y0&&y<=y1;
+    });
+    setSelection(matches,{append:appendOrder});return;
+  }
+  if(ui.mode?.build) {
+    if(appendOrder&&openPlanetExtraction(clickedPlanet(point),position,true)) {
+      setMode(null);return;
+    }
+    const key=ui.mode.build;
+    const append=appendOrder||ui.mode.append;
+    const workers=selectedWorkers();
+    const placement=placeBuilding(human().id,key,point,workers,append);
+    if(placement) {
+      if(appendOrder) ui.mode.append=true;
+      else setMode(null);
+      if(BUILD[key].refines!==undefined&&!refineryNetwork().links.has(placement.id)) {
+        toast('Refinaria sem tubo. Ela precisa de um Posto próprio a até '+REFINERY_PIPE_RANGE+' u com uma saída livre.','warn');
+      } else toast('Construção posicionada · '+BUILD[key].name+'.');
+    } else if(append&&workers.length&&!workers.some(canQueueOrder)) {
+      toast('A fila das operárias está cheia. Aguarde uma ordem terminar.','warn');
+    } else toast('Escolha uma posição explorada e livre, com operárias e recursos disponíveis.','warn');
+    refreshHud(true);return;
+  }
+  if(ui.mode?.order) {
+    if(orderAt(point,position,appendOrder,ui.mode.order)) setMode(null);
+    refreshHud(true);return;
+  }
+  const entity=clickedEntities(point).find(entity=>entity.owner===human().id||entity.structure);
+  if(entity) {
+    setMode(null);
+    if(entity.owner===human().id) setSelection([entity],{append:appendOrder});
+    else inspectStructure(entity);
+    return;
+  }
+  const meteor=clickedMeteor(point);
+  if(meteor) {setMode(null);inspectMeteor(meteor);return;}
+  const planet=clickedPlanet(point);
+  if(planet) {
+    setMode(null);
+    if(!appendOrder||!openPlanetExtraction(planet,position,true)) keepSelectionFor(planet);
+    return;
+  }
+  if(!appendOrder) {setMode(null);setSelection([]);}
+});
+$('world').addEventListener('contextmenu',event=>event.preventDefault());
+$('world').addEventListener('dblclick',event=>{
+  if(!game||ui.mode) return;
+  const pos=mouseLocal(event),point=screenToWorld(pos.x,pos.y);
+  const entity=clickedEntities(point).find(e=>e.owner===human().id&&!e.structure);
+  if(!entity) return;
+  const [x0,y0,x1,y1]=viewBounds();
+  const matches=runtime.dynamicGrid.box(x0,y0,x1,y1).filter(u=>alive(u)&&!u.structure&&u.kind===entity.kind&&u.owner===entity.owner&&
+    u.x>=x0&&u.x<=x1&&u.y>=y0&&u.y<=y1);
+  setSelection(matches);
+});
+$('world').addEventListener('wheel',event=>{
+  if(!game) return;
+  event.preventDefault();
+  const pos=mouseLocal(event);
+  const before=screenToWorld(pos.x,pos.y);
+  const zoom=clamp(view.zoom*Math.exp(-event.deltaY*.00125),Math.min(.025,galaxyZoom()),1.7);
+  view.zoom=view.goal=zoom;
+  view.mode=zoom>.66?'tactical':zoom>.26?'strategy':'galaxy';
+  const after=screenToWorld(pos.x,pos.y);
+  focusPoint({x:view.x+before.x-after.x,y:view.y+before.y-after.y});
+  refreshHud(true);
+},{passive:false});
+
+function miniPoint(event) {
+  const position=mouseLocal(event,$('mini')), layout=miniLayout();
+  return {x:clamp((position.x-layout.x)/layout.d,0,1)*game.size,y:clamp((position.y-layout.y)/layout.d,0,1)*game.size};
+}
+$('mini').addEventListener('pointerdown',event=>{
+  if(!game) return;
+  const point=miniPoint(event);
+  const meteor=clickedMeteor(point,6*game.size/miniLayout().d);
+  if(meteor&&!ui.mode) {
+    if(event.button===2) interceptMeteor(selectedShips(),meteor,event.shiftKey);
+    else {focusPoint(meteor);inspectMeteor(meteor);}
+    return;
+  }
+  if(event.button===2||ui.mode?.order) {
+    if(orderAt(point,{x:worldWidth*.5,y:worldHeight*.55},event.shiftKey,ui.mode?.order)) setMode(null);
+  } else focusPoint(point);
+});
+$('mini').addEventListener('pointermove',event=>{
+  if(game&&(event.buttons&1)&&!ui.mode) focusPoint(miniPoint(event));
+});
+$('mini').addEventListener('contextmenu',event=>event.preventDefault());
+function selectIdleShips(ships,emptyMessage) {
+  if(!ships.length) {toast(emptyMessage);return;}
+  setMode(null);setSelection(ships);
+  const point=worldToScreen(ships[0]);
+  if(point.x<28||point.y<28||point.x>worldWidth-28||point.y>worldHeight-28) focusPoint(ships[0]);
+}
+function selectIdle() {selectIdleShips(idleWorkers(human().id),'Nenhuma nave de extração ociosa.');}
+function togglePause() {ui.paused=!ui.paused;refreshHud(true);}
+function toggleRoutes() {ui.routes=!ui.routes;refreshHud(true);}
+function focusBase() {focusPoint(firstBase()||human());}
+function recallGroup(index,append=false) {
+  const group=controlGroup(index);
+  if(!group.length) return;
+  const time=performance.now();
+  const repeated=ui.lastGroup?.index===index&&time-ui.lastGroup.time<450;
+  ui.lastGroup={index,time};
+  closeQuick();setMode(null);
+  setSelection(group,{append});
+  if(repeated) focusPoint({x:sum(group.map(e=>e.x))/group.length,y:sum(group.map(e=>e.y))/group.length});
+}
+$('controlGroups').addEventListener('click',event=>{
+  const button=event.target.closest('[data-group]');
+  if(button) recallGroup(button.dataset.group,event.shiftKey);
+});
+$('homeCam').addEventListener('click',focusBase);
+$('idle').addEventListener('click',selectIdle);
+$('idleScouts').addEventListener('click',()=>selectIdleShips(idleScouts(human().id),'Nenhuma sonda ou nave científica ociosa.'));
+$('toggleBottomHud').addEventListener('click',()=>setBottomHud(!$('bottomHud').hidden));
+$('routes').addEventListener('click',toggleRoutes);
+$('pause').addEventListener('click',togglePause);
+$('mute').addEventListener('click',()=>{
+  prefs.sound=!prefs.sound;savePrefs();
+  if(prefs.sound) {unlockAudio();playSound('info');}
+  refreshHud(true);
+});
+document.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>setViewMode(button.dataset.zoom)));
+document.addEventListener('keydown',event=>{
+  if(!game||$('operation').hidden||$('modal').open||$('researchPanel').open) return;
+  const code=event.code;
+  if(code==='Escape'&&ui.orbitEdit) {closeOrbitSettings();event.preventDefault();return;}
+  if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName)) return;
+  if(code==='Space'&&!event.ctrlKey&&!event.metaKey&&!event.altKey) {
+    event.preventDefault();
+    if(!event.repeat) focusBase();
+    return;
+  }
+  if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(code)) {
+    ui.keys.add(code);event.preventDefault();return;
+  }
+  if(event.repeat) return;
+  if(/^Digit[1-9]$/.test(code)) {
+    event.preventDefault();
+    const index=code.slice(-1);
+    if(event.ctrlKey) {
+      game.groups[index]=selectedEntities().map(e=>e.id);
+      ui.lastGroup=null;
+      toast('Grupo '+index+(game.groups[index].length?' salvo.':' liberado.'));
+      refreshHud(true);
+    } else recallGroup(index,event.shiftKey);
+    return;
+  }
+  const actions={KeyI:selectIdle,KeyL:toggleRoutes,KeyP:togglePause,
+    KeyM:()=>executeCommand('move',event),KeyX:()=>executeCommand('stop',event),KeyF:()=>executeCommand('attackMove',event)};
+  if(actions[code]) {actions[code]();event.preventDefault();}
+  if(code==='Escape') {
+    if(ui.quick) closeQuick();
+    else if(ui.mode) {setMode(null);refreshHud(true);}
+    else if(ui.drawer) hideDrawer();
+    else gameMenu();
+    event.preventDefault();
+  }
+});
+window.addEventListener('keyup',event=>ui.keys.delete(event.code));
+window.addEventListener('blur',()=>ui.keys.clear());
+function updateCamera(dt) {
+  const pressed=(...codes)=>codes.some(code=>ui.keys.has(code));
+  const x=Number(pressed('ArrowRight','KeyD'))-Number(pressed('ArrowLeft','KeyA'));
+  const y=Number(pressed('ArrowDown','KeyS'))-Number(pressed('ArrowUp','KeyW'));
+  if(x||y) {
+    const scale=510*dt/view.zoom/Math.max(1,Math.hypot(x,y));
+    focusPoint({x:view.x+x*scale,y:view.y+y*scale});
+  }
+  if(Math.abs(view.zoom-view.goal)>.0001) {
+    view.zoom+=(view.goal-view.zoom)*(prefs.motion?Math.min(1,dt*9):1);
+    ui.miniDirty=true;
+  }
+}

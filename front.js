@@ -1,0 +1,223 @@
+const originalHtml='<!doctype html>\n'+document.documentElement.outerHTML;
+const storage = {
+  get(key) { try {return localStorage.getItem(key);} catch {return null;} },
+  set(key,value) { try {localStorage.setItem(key,value);return true;} catch {return false;} }
+};
+let prefs={sound:true,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,theme:true};
+try {Object.assign(prefs,JSON.parse(storage.get('meridiano-prefs')||'{}'));} catch {}
+let lobby={...DEFAULTS};
+let slots=defaultSlots();
+let currentPage='home';
+
+function defaultSlots() {
+  return range(8,i=>({id:i,name:i===0?'Comandante':i===1?'Capitã Vey':i===2?'Almirante Korr':'Comando '+String(i+1).padStart(2,'0'),
+    control:i===0?'human':i<=2?'ai':'closed',civ:i===0?0:i===1?3:i===2?1:-1,color:COLORS[i],customColor:false,team:0,difficulty:1}));
+}
+function selectOptions(choices,value) {
+  return choices.map(([key,label])=>'<option value="'+safe(key)+'"'+(String(key)===String(value)?' selected':'')+'>'+safe(label)+'</option>').join('');
+}
+function showPage(page) {
+  currentPage=page;
+  $('front').hidden=false;$('operation').hidden=true;
+  $('home').hidden=page!=='home';$('lobby').hidden=page!=='lobby';$('library').hidden=!['guide','civs','tech','settings','campaign','load','exit'].includes(page);
+  $('continueGame').disabled=!storage.get(SAVE_KEY)&&!game;
+  if(page==='lobby') renderLobby();
+  if(!$('library').hidden) showLibrary(page);
+  window.scrollTo(0,0);
+}
+function renderSlots() {
+  $('slots').innerHTML=slots.map(slot=>{
+    const closed=slot.control==='closed';
+    const choices=slot.id===0?[['human','Humano']]:[['ai','IA'],['closed','Fechada']];
+    const data=' data-slot="'+slot.id+'"';
+    const off=closed?' disabled':'';
+    return '<div class="slot'+(closed?' closed':'')+'"><button class="slot-toggle" '+data+' data-toggle title="'+
+      (closed?'Ativar':'Fechar')+' posição '+(slot.id+1)+'"'+(slot.id===0?' disabled':'')+'>'+(closed?'+':'−')+
+      '</button><input aria-label="Nome da posição '+(slot.id+1)+'"'+data+' data-field="name" maxlength="22" value="'+safe(slot.name)+'"'+off+'>'+
+      '<select aria-label="Controlador da posição '+(slot.id+1)+'"'+data+' data-field="control"'+(slot.id===0?' disabled':'')+'>'+selectOptions(choices,slot.control)+'</select>'+
+      '<select aria-label="Civilização da posição '+(slot.id+1)+'"'+data+' data-field="civ"'+off+'>'+selectOptions([[-1,'Aleatória'],...CIVS.map((c,i)=>[i,c.people])],slot.civ)+'</select>'+
+      '<input type="color" aria-label="Cor da posição '+(slot.id+1)+'"'+data+' data-field="color" value="'+slot.color+'"'+off+'>'+
+      '<label class="team-color" style="--team-color:'+TEAMS[slot.team].color+'"><span aria-hidden="true"></span>'+
+      '<select aria-label="Equipe da posição '+(slot.id+1)+'"'+data+' data-field="team"'+off+'>'+selectOptions(TEAMS.map((team,i)=>[i,team.name]),slot.team)+'</select></label>'+
+      '<select aria-label="Dificuldade da posição '+(slot.id+1)+'"'+data+' data-field="difficulty"'+(closed||slot.id===0?' disabled':'')+'>'+selectOptions(DIFFICULTIES.map((d,i)=>[i,d]),slot.difficulty)+'</select></div>';
+  }).join('');
+  $('playerCount').textContent=slots.filter(s=>s.control!=='closed').length+' / 8 ATIVAS';
+}
+function fields() {
+  const options=[
+    ['map','Tipo de mapa',MAPS.map(([id,name])=>[id,name])],
+    ['size','Tamanho',WORLD.map(([name,size],index)=>[index,name+' · '+number(size)])],
+    ['density','Densidade planetária',[[.72,'Baixa'],[1,'Normal'],[1.3,'Alta']]],
+    ['deposits','Reservas planetárias',[[.60,'Escassas'],[1,'Padrão'],[1.65,'Abundantes']]],
+    ['initial','Recursos iniciais',[[.55,'Reduzidos'],[1,'Padrão'],[2.35,'Abundantes']]],
+    ['stage','Estágio inicial',range(4,i=>[i+1,'Estágio '+(i+1)])],
+    ['maxStage','Estágio máximo',range(4,i=>[i+1,'Estágio '+(i+1)])],
+    ['pop','Teto populacional',[50,100,150,200,300,500,1000].map(n=>[n,number(n)])],
+    ['speed','Velocidade',[[.7,'Lenta'],[1,'Normal'],[1.5,'Rápida'],[2,'Muito rápida']]],
+    ['difficulty','Dificuldade padrão',DIFFICULTIES.map((d,i)=>[i,d])],
+    ['victory','Condição de vitória',[['conquest','Conquista'],['economy','Supremacia econômica'],['science','Supremacia científica'],['sandbox','Livre']]],
+    ['visibility','Névoa de guerra',[['hidden','Mapa oculto'],['explored','Mapa explorado'],['full','Mapa totalmente revelado']]],
+    ['peace','Tratado de paz',[[0,'Sem tratado'],[3,'3 minutos'],[8,'8 minutos'],[15,'15 minutos']]],
+    ['grouped','Posições iniciais',[[1,'Agrupadas por equipe'],[0,'Aleatórias']]]
+  ];
+  return options.map(([key,label,items])=>'<div class="field"><label for="opt-'+key+'">'+label+'</label><select id="opt-'+key+
+    '" data-key="'+key+'">'+selectOptions(items,key==='grouped'?Number(lobby[key]):lobby[key])+'</select></div>').join('')+
+    '<div class="field"><label for="opt-seed">Semente procedural</label><input id="opt-seed" data-key="seed" maxlength="48" value="'+
+    safe(lobby.seed)+'" placeholder="Automática"></div>';
+}
+function renderLobby() {
+  renderSlots();
+  $('options').innerHTML='<div class="fields">'+fields()+'</div>'+
+    '<div id="popNote" class="population-note" '+(lobby.pop<500?'hidden':'')+'>Limites a partir de 500 podem reduzir o desempenho.</div>'+
+    '<div class="toggles">'+[['locked','Equipes bloqueadas'],['diplomacy','Diplomacia em partida'],['vision','Visão compartilhada'],
+      ['sharedWin','Vitória compartilhada'],['commerce','Comércio entre aliados'],['events','Eventos aleatórios'],['meteors','Meteoros']].map(([key,label])=>
+      '<label><input type="checkbox" id="opt-'+key+'" data-key="'+key+'"'+(lobby[key]?' checked':'')+'>'+label+'</label>').join('')+'</div>';
+  drawPreviewMap();
+}
+function showLibrary(page) {
+  const headings={
+    guide:['Manual do comandante','Controles e ordens durante a partida.'],civs:['Civilizações','Cinco estilos de jogo e frotas com silhuetas próprias.'],
+    tech:['Árvore tecnológica','Pesquisas disponíveis em estações, instalações especializadas e institutos.'],
+    settings:['Configurações','Preferências de movimento, áudio e detalhes da interface.'],
+    campaign:['Campanha','Três operações independentes contra a inteligência artificial.'],
+    load:['Carregar partida','Retome a partida salva no navegador ou importe um arquivo de salvamento.'],
+    exit:['Sessão encerrada','Se você salvou sua partida, pode retomá-la pelo menu principal.']
+  };
+  const [title,intro]=headings[page];
+  $('libraryTitle').textContent=title;$('libraryIntro').textContent=intro;
+  let contents='';
+  if(page==='guide') {
+    const cards=[
+      ['Seleção e ordens',['Clique nas unidades ou arraste para selecionar um grupo. Shift acrescenta unidades e cria filas de ordens.','Clique direito para mover, atacar, construir ou atribuir coleta conforme o alvo.','Ao posicionar uma construção, segure Shift e clique em vários pontos para criar uma fila. Clique sem Shift para posicionar a última ou pressione Esc para sair.','Ctrl + 1–9 grava um grupo acima do painel inferior. Clique no grupo ou pressione seu número para selecionar. Duas vezes centraliza a câmera.']],
+      ['Mineração orbital',['Selecione operárias, clique com o botão direito em um planeta escaneado e escolha um recurso.',
+        'Use uma sonda sua para liberar a extração, inclusive em planetas mapeados por aliados ou inimigos. Os planetas que você escanear ficam reservados às suas operárias.',
+        'Para extrair depois de construir, segure Shift ao clicar no planeta e escolha o recurso. A extração entra depois das ordens que já estão na fila.',
+        'Comece pelo Posto de Extração e pela Refinaria de Ligas. Operárias descarregam os minerais no Posto. Reserve ligas para construir refinarias de cristais e raros.',
+        'Cada Posto tem '+EXTRACTION_PIPE_LIMIT+' tubos. Construa refinarias próprias a até '+REFINERY_PIPE_RANGE+' u do Posto. Cada uma libera '+REFINERY_RATE+' unidades por segundo do seu mineral. Refinarias iguais trabalham em paralelo.',
+        'Suprimentos entram no estoque assim que são descarregados. Cada Centro Biológico operacional também cultiva '+BIO_SUPPLIES_PER_MINUTE+' suprimentos por minuto.',
+        'A barra superior mostra os suprimentos consumidos pela frota por minuto. Sem suprimentos, apenas as operárias continuam em serviço. As demais naves retomam suas ordens após o reabastecimento.',
+        'Use Rotas ou L para acompanhar as operárias e Extração ociosa ou I para selecioná-las.']],
+      ['Comércio',['A partir do estágio II, construa um Centro Comercial para treinar a Nova, a nave mercante de cada civilização.',
+        'Abra Comprar e vender para trocar suprimentos por ligas, cristais ou raros em lotes de '+MARKET_LOT+'. A cotação muda a cada troca.',
+        'Com a Nova selecionada, use Definir rota comercial para marcar a origem própria e o destino. O clique direito em um Centro Comercial também usa a origem própria mais próxima.',
+        'O destino pode ser próprio ou aliado, a pelo menos '+TRADE_MIN_DISTANCE+' u. Quanto mais distantes os Centros, mais suprimentos a Nova rende na ida e na volta. Veja a distância e o pagamento no painel da nave.']],
+      ['Exploração',['Sondas e naves científicas descobrem planetas. A ordem Escanear revela as reservas. Uma sonda em órbita leva 5 min. A segunda acelera a leitura em 10%, e cada sonda extra dá um bônus menor. O progresso aparece no painel e no planeta.','Use Somente explorar para revelar regiões sem escanear. Escanear automaticamente dá prioridade a planetas já descobertos que ainda não tiveram suas reservas reveladas.','O botão Sondas ociosas seleciona sondas e naves científicas sem ordens e com a automação desligada.','No mapa, o marcador âmbar indica um planeta pendente e o verde indica um planeta escaneado. Acompanhe as descobertas no Registro.']],
+      ['Câmera',['WASD / setas movem a câmera. Arraste com botão do meio para percorrer o mapa.','Use a roda ou os botões Tática, Estratégica e Galáctica para ajustar o zoom.','Clique no minimapa para mover a câmera, ou clique direito para enviar a seleção. Espaço centraliza a base.']],
+      ['Combate e manutenção',['F ordena avanço com ataque. X interrompe ordens. M inicia movimento, P pausa.','Construa estaleiros para produzir navios pesados. Operárias podem reparar estruturas aliadas.','Selecione naves armadas e clique com o botão direito no meteoro para interceptá-lo. Pequenos, médios e grandes destroem respectivamente 5%, 12% e 25% das reservas restantes de um planeta.','Use Patrulhar planeta para defender uma órbita ou Orbitar construção para acompanhar uma instalação própria ou aliada. Ajuste o raio e confira a prévia no mapa.','Pesquise Propulsão de dobra a partir do estágio II. Camuflagem, assimilação e espionagem exigem pesquisas próprias.']],
+      ['Equipes e vitórias',['O painel Diplomacia contém trocas, pedidos de ajuda e alianças, quando habilitadas.','Conquista elimina as forças rivais. Vitória econômica exige 12.500 unidades entregues. Vitória científica exige o estágio máximo, seis pesquisas e seis planetas escaneados.','A Estação de Comando pesquisa estágios e economia. Construa o Instituto de Pesquisa a partir do estágio I para pesquisar escaneamento, sensores e propulsão. Clique em um quadrado da fila para cancelar a tarefa.','Esc abre o menu com opções de salvamento local e exportação.']]
+    ];
+    contents=cards.map(([title,items])=>'<article class="pane"><h3>'+title+'</h3><ul>'+items.map(item=>'<li>'+item+'</li>').join('')+'</ul></article>').join('');
+  } else if(page==='civs') {
+    contents=CIVS.map((c,i)=>'<article class="pane"><canvas class="civ-icon" data-civ-icon="'+i+'" width="64" height="64"></canvas>'+
+      '<div class="overline" style="color:'+c.theme+'">'+c.people+'</div><h3>'+c.name+'</h3><p>'+c.note+'</p><p>'+c.detail+'</p><ul>'+
+      c.hulls.slice(1).map(name=>'<li>'+name+'</li>').join('')+'</ul><p>'+c.tech.map(t=>TECH[t].name).join(' · ')+'</p></article>').join('');
+  } else if(page==='tech') {
+    contents=Object.entries(TECH).map(([key,tech])=>'<article class="pane"><div class="overline">'+(key==='age'?'PROGRESSÃO':'ESTÁGIO '+tech.stage)+'</div><h3>'+tech.name+
+      '</h3><p>'+tech.description+'</p><p>'+costText(tech.cost)+'</p></article>').join('');
+  } else if(page==='settings') {
+    contents='<article class="pane"><h3>Preferências</h3><div class="toggles">'+[['sound','Efeitos sonoros'],['motion','Animações do fundo e da câmera'],
+      ['theme','Cores da civilização no painel']].map(([key,label])=>'<label><input type="checkbox" data-pref="'+key+'"'+(prefs[key]?' checked':'')+'>'+label+'</label>').join('')+'</div></article>';
+  } else if(page==='campaign') {
+    contents=CAMPAIGNS.map((mission,i)=>'<article class="pane mission-card"><h3>'+mission.name+'</h3><p>'+mission.desc+
+      '</p><button class="secondary" data-mission="'+i+'">Jogar operação <span aria-hidden="true">→</span></button></article>').join('');
+  } else if(page==='load') {
+    contents='<article class="pane"><h3>Salvamento local</h3><p>Use o último salvamento deste navegador.</p><button class="secondary continue-game"'+
+      (!storage.get(SAVE_KEY)&&!game?' disabled':'')+'>Retomar partida</button></article><article class="pane"><h3>Importação</h3>'+
+      '<p>Escolha um arquivo de partida exportado em JSON.</p><button class="secondary" data-import>Importar salvamento</button></article>';
+  }
+  $('libraryContent').className='library-grid';
+  $('libraryContent').innerHTML=contents;
+  for(const element of $('libraryContent').querySelectorAll('[data-civ-icon]')) {
+    const ctx=element.getContext('2d');ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(shipSprite(Number(element.dataset.civIcon),'heavy'),0,0,64,64);
+  }
+}
+function launchGame(missionIndex=null) {
+  unlockAudio();
+  let options={...lobby};
+  let roster=slots.map(slot=>({...slot,name:slot.name.trim()||'Comando '+(slot.id+1)}));
+  let mission=null;
+  if(missionIndex!==null) {
+    mission=CAMPAIGNS[missionIndex];
+    options={...DEFAULTS,size:mission.size,map:mission.map,seed:mission.seed,
+      peace:mission.goal==='conquest'?3:8,victory:mission.goal,visibility:'hidden'};
+    roster=defaultSlots();
+    if(mission.goal==='scan') roster[2].control='closed';
+  }
+  if(!options.seed.trim()) options.seed=(Date.now().toString(36)+'-'+Math.floor(Math.random()*1e8).toString(36)).toUpperCase();
+  const active=roster.filter(row=>row.control!=='closed');
+  const host=active.find(row=>row.control==='human');
+  if(options.victory==='conquest'&&active.every(row=>row===host||host.team>0&&row.team===host.team)) options.victory='sandbox';
+  createGame(options,roster,mission);
+  openOperation(false);
+}
+function downloadBlob(content,mime,name) {
+  const blob=new Blob([content],{type:mime});
+  const url=URL.createObjectURL(blob);
+  const link=Object.assign(document.createElement('a'),{href:url,download:name});
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1200);
+}
+const library=document.querySelector('#library');
+document.addEventListener('click',event=>{
+  const button=event.target.closest('button');
+  if(!button) return;
+  if(button.dataset.page) showPage(button.dataset.page);
+  if(button.classList.contains('download-game')) downloadBlob(originalHtml,'text/html;charset=utf-8','star-trek-empires.html');
+  if(button.classList.contains('continue-game')) {
+    unlockAudio();
+    if(game) {openOperation(true);return;}
+    const content=storage.get(SAVE_KEY);
+    if(content) loadSnapshot(content);
+  }
+  if(button.hasAttribute('data-import')) $('importSave').click();
+  if(button.hasAttribute('data-mission')) launchGame(Number(button.dataset.mission));
+  if(button.hasAttribute('data-toggle')) {
+    const slot=slots[Number(button.dataset.slot)];
+    slot.control=slot.control==='closed'?'ai':'closed';
+    renderSlots();drawPreviewMap();
+  }
+});
+$('launch').addEventListener('click',()=>launchGame());
+$('lobby').addEventListener('change',event=>{
+  const el=event.target;
+  if(el.dataset.field) {
+    const p=slots[Number(el.dataset.slot)],field=el.dataset.field;
+    p[field]=typeof p[field]==='number'?Number(el.value):el.value;
+    if(field==='control') renderSlots();
+    if(field==='color') p.customColor=true;
+    if(field==='civ'&&!p.customColor) {
+      p.color=p.civ===FERENGI?CIVS[FERENGI].theme:COLORS[p.id];
+      $('slots').querySelector('[data-field="color"][data-slot="'+p.id+'"]').value=p.color;
+    }
+    if(field==='team') el.closest('.team-color').style.setProperty('--team-color',TEAMS[p.team].color);
+    if(['civ','color','team','control'].includes(field)) drawPreviewMap();
+    return;
+  }
+  if(!el.dataset.key) return;
+  const key=el.dataset.key;
+  lobby[key]=el.type==='checkbox'?el.checked:typeof lobby[key]==='number'?Number(el.value):el.value;
+  if(key==='grouped') lobby[key]=Boolean(Number(el.value));
+  if(key==='stage'&&lobby.maxStage<lobby.stage) {
+    lobby.maxStage=lobby.stage;$('opt-maxStage').value=lobby.maxStage;
+  }
+  if(key==='maxStage'&&lobby.stage>lobby.maxStage) {
+    lobby.stage=lobby.maxStage;$('opt-stage').value=lobby.stage;
+  }
+  if(key==='pop') $('popNote').hidden=lobby.pop<500;
+  if(key==='difficulty') {for(const p of slots) if(p.id!==0) p.difficulty=lobby.difficulty;renderSlots();}
+  if(['map','size','density','seed','deposits','grouped'].includes(key)) drawPreviewMap();
+});
+library.addEventListener('change',event=>{
+  const field=event.target.dataset.pref;
+  if(field) {prefs[field]=event.target.checked;savePrefs();}
+});
+$('importSave').addEventListener('change',async event=>{
+  const file=event.target.files[0];
+  if(file) {
+    try {loadSnapshot(await file.text());}
+    catch {showNoticeDialog('Falha ao carregar','O navegador não conseguiu ler esse arquivo.');}
+  }
+  event.target.value='';
+});
+function savePrefs() {storage.set('meridiano-prefs',JSON.stringify(prefs));}

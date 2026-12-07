@@ -1,0 +1,967 @@
+const shipCache=new Map();
+const canvas = (width,height=width) => Object.assign(document.createElement('canvas'),{width,height});
+const zoomLevels={tactical:1.05,strategy:.48,galaxy:.12};
+let view={x:0,y:0,zoom:1,mode:'tactical',goal:1};
+let renderTime=0;
+let shipBlend=1;
+let worldWidth=0,worldHeight=0;
+let landingBase=null, landingW=0, landingH=0;
+let miniAt=0, pixelRatio=1;
+const worldCtx=$('world').getContext('2d',{alpha:false});
+const miniCtx=$('mini').getContext('2d',{alpha:false});
+const galaxyCtx=$('galaxy').getContext('2d',{alpha:false});
+const STAR_TILE={width:2300,height:1600};
+const starColors=['#b7d2f1','#8cc9fa','#ffdbb6','#d4d2ff','#f2f8ff'];
+const starSprites=new Map();
+const fixedStars=range(3,layer=>{
+  const random=seeded(22+layer*23451);
+  const movement=[{x:-.32,y:.09},{x:-.77,y:.27},{x:-1.65,y:.51}][layer];
+  const parallax=[.027,.061,.111][layer];
+  const stars=range([690,400,158][layer],()=>{
+    const x=random()*STAR_TILE.width,y=random()*STAR_TILE.height;
+    const size=random(),phase=random()*TAU;
+    const tint=Math.floor(random()*starColors.length);
+    const form=layer===0?0:layer===2&&size>.77?2:1;
+    return {x,y,size,phase,tint,form};
+  });
+  return {movement,parallax,stars};
+});
+const eventColors={fog:'#0b121e',memory:'#1a2d44'};
+const rgb = hex => [1,3,5].map(index=>parseInt(hex.slice(index,index+2),16));
+function resetCanvas(element,context,limit=2) {
+  const ratio=Math.min(window.devicePixelRatio||1,limit);
+  const w=element.clientWidth,h=element.clientHeight;
+  if(element.width!==Math.round(w*ratio)||element.height!==Math.round(h*ratio)) {
+    element.width=Math.round(w*ratio);element.height=Math.round(h*ratio);
+  }
+  context.setTransform(ratio,0,0,ratio,0,0);
+  return [w,h,ratio];
+}
+function circle(ctx,x,y,r) {ctx.beginPath();ctx.arc(x,y,Math.max(0,r),0,TAU);}
+function fract(value){return value-Math.floor(value);}
+function cellNoise(x,y,seed) {
+  let n=Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(seed|0,69069);
+  n=Math.imul(n^(n>>>13),1274126177);
+  return ((n^(n>>>16))>>>0)/4294967295;
+}
+function noise(x,y,seed,wrap=0) {
+  const ix=Math.floor(x),iy=Math.floor(y);
+  const fx=x-ix,fy=y-iy;
+  const a=fx*fx*(3-2*fx), b=fy*fy*(3-2*fy);
+  const x1=wrap?((ix%wrap)+wrap)%wrap:ix, x2=wrap?(x1+1)%wrap:ix+1;
+  const c=cellNoise(x1,iy,seed)*(1-a)+cellNoise(x2,iy,seed)*a;
+  const d=cellNoise(x1,iy+1,seed)*(1-a)+cellNoise(x2,iy+1,seed)*a;
+  return c*(1-b)+d*b;
+}
+function field(x,y,seed) {
+  return noise(x,y,seed)*.52+noise(x*2.03,y*2.03,seed+24)*.25+
+    noise(x*5.9,y*5.9,seed+57)*.15+noise(x*12.6,y*12.6,seed+117)*.08;
+}
+
+function landingSky(width,height) {
+  const image=canvas(width,height);
+  const ctx=image.getContext('2d');
+  ctx.fillStyle='#080d19';ctx.fillRect(0,0,width,height);
+  const random=seeded(5710152);
+  const small=canvas(320,Math.max(145,Math.round(height/width*320)));
+  const surface=small.getContext('2d');
+  const pixels=surface.createImageData(small.width,small.height);
+  const centerX=width*.713,centerY=height*.455;
+  const diameter=Math.min(width*.52,height*.9);
+  const rotate=-.29, co=Math.cos(rotate), si=Math.sin(rotate);
+  for(let y=0;y<small.height;y++) for(let x=0;x<small.width;x++) {
+    const sx=(x/small.width*width-centerX)/(diameter*.58),sy=(y/small.height*height-centerY)/(diameter*.58);
+    const rx=sx*co+sy*si,ry=(sy*co-sx*si)*1.62;
+    const radius=Math.hypot(rx,ry), angle=Math.atan2(ry,rx);
+    const turbulence=field(rx*3.9+11,ry*3.9+13,918);
+    const channels=.53+.47*Math.sin(angle*3.0-radius*8.0+turbulence*2.2);
+    const glow=Math.exp(-radius*radius*1.15)*Math.pow(channels,2)*(turbulence*.65+.15)*.82;
+    const halo=Math.exp(-radius*radius*.86)*(.1+turbulence*.15);
+    const core=Math.exp(-radius*radius*22)*(.52+turbulence*.28);
+    const cloud=Math.max(0,turbulence-.39)*Math.max(0,1-radius*.55);
+    const purple=.5+.5*Math.sin(angle+radius*2);
+    const i=(y*small.width+x)*4;
+    pixels.data[i]=7+glow*(64+purple*38)+cloud*28+core*153+halo*30;
+    pixels.data[i+1]=12+glow*(124-purple*37)+cloud*40+core*177+halo*45;
+    pixels.data[i+2]=25+glow*157+cloud*96+core*202+halo*46;
+    pixels.data[i+3]=255;
+  }
+  surface.putImageData(pixels,0,0);
+  ctx.drawImage(small,0,0,width,height);
+  const pool=['#80c9e4','#b4caf5','#c2b4ed','#87e6e2','#f2d4cd','#eff8ff'];
+  for(let i=0;i<7600;i++) {
+    let sx=random()*width,sy=random()*height;
+    let strength=random();
+    if(i>1000) {
+      const radius=Math.pow(random(),.92)*1.2;
+      const angle=(i%3)*TAU/3+radius*2.66+(random()-.5)*(.15+radius*.86);
+      const x=Math.cos(angle)*radius, y=Math.sin(angle)*radius*.62;
+      sx=centerX+(x*co-y*si)*diameter*.57;
+      sy=centerY+(x*si+y*co)*diameter*.57;
+      strength*=.84+Math.exp(-radius*3)*.28;
+    }
+    ctx.fillStyle=pool[i%pool.length];
+    ctx.globalAlpha=.06+strength*.55;
+    const size=strength>.90?1.45:strength>.59?.95:.6;
+    ctx.fillRect(sx,sy,size,size);
+    if(i%247===0) {
+      ctx.globalAlpha=.21;
+      ctx.fillRect(sx-3,sy+.34,8,.65);
+      ctx.fillRect(sx+.34,sy-3,.65,8);
+    }
+  }
+  ctx.globalAlpha=1;
+  ctx.strokeStyle='#7bb7d02a';ctx.lineWidth=1;
+  for(const multiplier of [.55,.73,.91,1.08]) {
+    ctx.beginPath();
+    ctx.ellipse(centerX,centerY,diameter*.56*multiplier,diameter*.39*multiplier,rotate,0,TAU);
+    ctx.stroke();
+  }
+  ctx.strokeStyle='#89bcd224';ctx.setLineDash([1,8]);
+  ctx.beginPath();ctx.moveTo(centerX-diameter*.65,centerY);ctx.lineTo(centerX+diameter*.59,centerY);
+  ctx.moveTo(centerX,centerY-diameter*.49);ctx.lineTo(centerX,centerY+diameter*.47);ctx.stroke();ctx.setLineDash([]);
+  const bright=[[.61,.30],[.85,.22],[.86,.60],[.68,.68],[.93,.40]];
+  for(const [x0,y0] of bright) {
+    const x=x0*width,y=y0*height;
+    const blur=ctx.createRadialGradient(x,y,0,x,y,13);blur.addColorStop(0,'#8af4ff69');blur.addColorStop(1,'#8af4ff00');
+    ctx.fillStyle=blur;ctx.fillRect(x-13,y-13,26,26);ctx.fillStyle='#e5fbfd';ctx.fillRect(x-1,y-1,2,2);
+    ctx.strokeStyle='#8df3ea8f';ctx.strokeRect(x-4.5,y-4.5,9,9);
+    ctx.beginPath();ctx.moveTo(x+6,y-6);ctx.lineTo(x+15,y-15);ctx.lineTo(x+35,y-15);ctx.stroke();
+  }
+  return image;
+}
+function drawLanding() {
+  const [width,height]=resetCanvas($('galaxy'),galaxyCtx,1.25);
+  if(!width||!height) return;
+  if(width!==landingW||height!==landingH) {
+    landingBase=landingSky(width,height);landingW=width;landingH=height;
+  }
+  galaxyCtx.drawImage(landingBase,0,0,width,height);
+  const t=prefs.motion?renderTime:0;
+  drawStars(galaxyCtx,width,height,t*.28,0,0,.45);
+  if(prefs.motion) {
+    for(let i=0;i<2;i++) {
+      const fraction=fract(t*.018+i*.46);
+      const x=width*(.46+fraction*.49),y=height*(.81-i*.50-fraction*.16);
+      galaxyCtx.strokeStyle='#7fecf77a';galaxyCtx.beginPath();galaxyCtx.moveTo(x-29,y+8);
+      galaxyCtx.lineTo(x,y);galaxyCtx.stroke();
+      galaxyCtx.save();galaxyCtx.translate(x,y);galaxyCtx.rotate(-.27);
+      galaxyCtx.imageSmoothingEnabled=false;galaxyCtx.drawImage(shipSprite(i,'scout'),-8,-8,16,16);galaxyCtx.restore();
+    }
+  }
+}
+function starSprite(form,tint) {
+  const key=form*starColors.length+tint;
+  if(starSprites.has(key)) return starSprites.get(key);
+  const size=[5,11,19][form],star=canvas(size),ctx=star.getContext('2d');
+  const center=Math.floor(size/2),radius=center+.3;
+  const hex=starColors[tint];
+  for(let y=-center;y<=center;y++) for(let x=-center;x<=center;x++) {
+    const distance=Math.hypot(x,y);
+    if(distance>radius) continue;
+    let brightness=(1-distance/radius)**3*(form===0?.58:.65);
+    if(form===2&&(x===0||y===0)) brightness=Math.max(brightness,.62*(1-distance/radius)**1.35);
+    if(form===2&&Math.abs(x)===Math.abs(y)&&distance<5) brightness=Math.max(brightness,.26*(1-distance/5));
+    if(distance<.2) brightness=.99;
+    if(brightness<.022) continue;
+    ctx.fillStyle=hex+Math.round(brightness*255).toString(16).padStart(2,'0');
+    ctx.fillRect(center+x,center+y,1,1);
+  }
+  starSprites.set(key,star);
+  return star;
+}
+function drawStars(ctx,width,height,t,cameraX,cameraY,scale=1) {
+  const {width:tileW,height:tileH}=STAR_TILE;
+  ctx.save();
+  ctx.imageSmoothingEnabled=true;
+  for(const {movement,parallax,stars} of fixedStars) {
+    const offsetX=movement.x*t-cameraX*parallax;
+    const offsetY=movement.y*t-cameraY*parallax;
+    for(const {x,y,size,phase,tint,form} of stars) {
+      const directionX=fract((x+offsetX)/tileW)*tileW;
+      const directionY=fract((y+offsetY)/tileH)*tileH;
+      const sprite=starSprite(form,tint);
+      const side=[2.9,6.4,13.5][form]*(.70+size*.52);
+      const half=side/2;
+      ctx.globalAlpha=(.25+size*.47)*(.87+.13*Math.sin(t*(.41+size*.64)+phase))*scale;
+      for(let drawX=directionX-tileW;drawX<width+half;drawX+=tileW) {
+        if(drawX<-half) continue;
+        for(let drawY=directionY-tileH;drawY<height+half;drawY+=tileH) {
+          if(drawY>=-half) ctx.drawImage(sprite,drawX-half,drawY-half,side,side);
+        }
+      }
+    }
+  }
+  ctx.restore();
+}
+function shipSprite(civ,kind,structure=false) {
+  const key=civ+':'+kind;
+  if(shipCache.has(key)) return shipCache.get(key);
+  const commandStation=structure&&kind==='base';
+  const sprite=canvas(commandStation?64:40),ctx=sprite.getContext('2d');
+  const [shadow,mid,light,edge]=CIVS[civ].hull;
+  const glow=CIVS[civ].engine;
+  const mark=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
+  const polygon=(points,color)=>{ctx.fillStyle=color;ctx.beginPath();for(const [x,y] of points) ctx.lineTo(x,y);ctx.closePath();ctx.fill();};
+  const hull=UNIT[kind]?.index??0;
+  const heavy=hull>=5;
+  const resource=structure?BUILD[kind]?.refines:undefined;
+  const art=structure?FACILITY_ART[resource===undefined?kind:'refinery']:HULL_ART[kind];
+  if(commandStation) {
+    paintCommandStation(ctx,civ);
+  } else if(civ===FERENGI&&!structure&&UNIT[kind]) {
+    paintFerengiShip(ctx,kind);
+  } else if(art) {
+    paintRoleSprite(ctx,art,civ,resource===undefined?art.color:RES[resource].color);
+  } else if(civ===0) {
+    const width=heavy?13:11;
+    for(const side of [-1,1]) {
+      mark(5,20+side*width-2,heavy?22:16,5,shadow);
+      mark(7,20+side*width-1,heavy?18:13,3,light);
+      mark(6,20+side*width-1,4,2,glow);
+      mark(11,side<0?20-width:20,4,width,mid);
+    }
+    mark(8,17,24,6,shadow);
+    ctx.fillStyle=mid;ctx.beginPath();ctx.ellipse(26,20,heavy?10:8,heavy?11:8,0,0,TAU);ctx.fill();
+    ctx.fillStyle=light;ctx.beginPath();ctx.ellipse(26,20,heavy?8:6,heavy?9:6,0,0,TAU);ctx.fill();
+    mark(22,18,8,4,edge);mark(25,19,4,2,glow);mark(5,19,4,2,glow);
+  } else if(civ===1) {
+    const w=heavy?16:13;
+    polygon([[4,20-w],[18,13],[24,17],[35,17],[38,20],[35,23],[24,23],[18,27],[4,20+w],[9,24],[9,16]],shadow);
+    polygon([[5,20-w],[18,14],[24,18],[35,18],[35,22],[24,22],[18,26],[5,20+w],[10,23],[10,17]],mid);
+    for(const side of [-1,1]) {
+      mark(7,20+side*(w-3),5,2,glow);mark(12,20+side*5,7,2,light);
+    }
+    mark(14,18,12,4,edge);mark(30,19,5,2,glow);
+  } else if(civ===2) {
+    const extent=heavy?29:21;
+    const left=20-Math.floor(extent/2), top=left;
+    if(hull===5) {ctx.fillStyle=mid;circle(ctx,20,20,14);ctx.fill();}
+    else {
+      mark(left,top,extent,extent,shadow);mark(left+2,top+2,extent-4,extent-4,mid);
+    }
+    for(let y=top+2;y<top+extent-3;y+=5) for(let x=left+2;x<left+extent-3;x+=5) {
+      if(hull===5&&Math.hypot(x-20,y-20)>11) continue;
+      mark(x,y,3,3,(x+y)%4===0?glow:(x+y)%3===0?light:shadow);
+    }
+    mark(left+extent-5,15,3,10,light);mark(left,18,2,4,glow);
+  } else {
+    const w=heavy?16:12;
+    polygon([[4,20-w],[14,20-w],[26,12],[34,13],[38,20],[34,27],[26,28],[14,20+w],[4,20+w],[11,24],[19,20],[11,16]],shadow);
+    polygon([[7,21-w],[14,21-w],[26,14],[33,15],[36,20],[33,25],[26,26],[14,19+w],[7,19+w],[15,24],[22,20],[15,16]],mid);
+    for(const side of [-1,1]) {
+      mark(11,20+side*(w-2),5,2,light);mark(22,20+side*5,6,2,glow);
+    }
+    mark(24,18,8,4,edge);mark(30,19,4,2,glow);
+  }
+  shipCache.set(key,sprite);return sprite;
+}
+function drawPreviewMap() {
+  const element=$('setupMap'),ctx=element.getContext('2d');
+  const sampleSlots=slots.filter(s=>s.control!=='closed');
+  const previewConfig={...lobby,seed:lobby.seed||lobby.map+'-'+lobby.size};
+  const sample=generateGalaxy(previewConfig,sampleSlots);
+  ctx.fillStyle='#091423';ctx.fillRect(0,0,element.width,element.height);
+  const scale=element.height/sample.size;
+  ctx.fillStyle='#19334b';
+  for(let i=0;i<element.width;i+=22) ctx.fillRect(i,0,1,element.height);
+  for(let i=0;i<element.height;i+=22) ctx.fillRect(0,i,element.width,1);
+  for(const p of sample.planets) {
+    const slot=sampleSlots.find(player=>player.id===p.startFor);
+    ctx.fillStyle=slot?(slot.team?TEAMS[slot.team].color:slot.color):p.color+'b7';
+    ctx.fillRect(115+p.x*scale*1.55,p.y*scale, sample.planets.length>200?1:2,sample.planets.length>200?1:2);
+  }
+  $('profileTitle').textContent=MAPS.find(item=>item[0]===lobby.map)[1];
+  $('profileDetail').textContent=number(sample.size)+' × '+number(sample.size)+'  ·  '+sample.planets.length+' planetas na prévia';
+}
+
+function renderShipPose(entity) {
+  const previous=entity.structure?null:runtime.shipPoses.get(entity.id);
+  if(!previous||shipBlend===1) return entity;
+  return {
+    x:previous.x+(entity.x-previous.x)*shipBlend,
+    y:previous.y+(entity.y-previous.y)*shipBlend,
+    angle:previous.angle+turnDelta(previous.angle,entity.angle)*shipBlend
+  };
+}
+function worldToScreen(point) {
+  return {x:(point.x-view.x)*view.zoom+worldWidth/2,y:(point.y-view.y)*view.zoom+worldHeight/2};
+}
+function screenToWorld(x,y) {
+  return {x:clamp((x-worldWidth/2)/view.zoom+view.x,0,game.size),y:clamp((y-worldHeight/2)/view.zoom+view.y,0,game.size)};
+}
+function viewBounds() {
+  return [view.x-worldWidth/2/view.zoom,view.y-worldHeight/2/view.zoom,
+    view.x+worldWidth/2/view.zoom,view.y+worldHeight/2/view.zoom];
+}
+function drawWorld() {
+  const ctx=worldCtx;
+  [worldWidth,worldHeight,pixelRatio]=resetCanvas($('world'),ctx,1.75);
+  if(!worldWidth||!worldHeight) return;
+  const t=prefs.motion?renderTime:0;
+  ctx.fillStyle='#080e1a';ctx.fillRect(0,0,worldWidth,worldHeight);
+  const haze=ctx.createRadialGradient(worldWidth*.72,worldHeight*.18,0,worldWidth*.72,worldHeight*.18,worldWidth*.79);
+  haze.addColorStop(0,'#222c5480');haze.addColorStop(.54,'#1629432c');haze.addColorStop(1,'#16214000');
+  ctx.fillStyle=haze;ctx.fillRect(0,0,worldWidth,worldHeight);
+  drawStars(ctx,worldWidth,worldHeight,t,view.x,view.y,1);
+  const p=human();
+  const [left,top,right,bottom]=viewBounds();
+  const thin=view.zoom<.30;
+  ctx.save();
+  ctx.translate(worldWidth/2-view.x*view.zoom,worldHeight/2-view.y*view.zoom);
+  ctx.scale(view.zoom,view.zoom);
+  drawFog(ctx,p.id,left,top,right,bottom);
+  drawCoordinates(ctx,left,top,right,bottom);
+  const seen=runtime.staticGrid.box(Math.max(0,left-310),Math.max(0,top-310),Math.min(game.size,right+310),Math.min(game.size,bottom+310));
+  const ships=runtime.dynamicGrid.box(Math.max(0,left-465),Math.max(0,top-465),Math.min(game.size,right+465),Math.min(game.size,bottom+465)).filter(entity=>{
+    if(!alive(entity)) return false;
+    const {x,y}=renderShipPose(entity);
+    return x>=left-136&&x<=right+136&&y>=top-136&&y<=bottom+136&&visibleEntity(p.id,entity);
+  });
+  const surveys=visibleSurveys(p.id);
+  const attackTargets=attackAssignments(p.id);
+  if(ui.routes) drawLogistics(ctx,seen,p.id);
+  drawRefineryPipes(ctx,p.id,[left,top,right,bottom],t);
+  for(const planet of seen) {
+    const level=known(p.id,planet);
+    if(level) drawPlanet(ctx,planet,level,thin,t,surveys.get(planet.id));
+  }
+  drawDefenseOrbits(ctx,p.id,[left,top,right,bottom]);
+  drawOrbitPreview(ctx);
+  if(!thin) {
+    drawExtraction(ctx,ships);
+    for(const {planet,ships} of surveys.values()) {
+      for(const ship of ships) drawSurveyBeam(ctx,{ship,planet});
+    }
+  }
+  drawOrderPaths(ctx,ships);
+  drawEntities(ctx,ships,thin,t,attackTargets);
+  drawMeteors(ctx,thin,[left,top,right,bottom]);
+  if(!thin) drawBattle(ctx);
+  drawMarkers(ctx,thin);
+  drawConstructionGhost(ctx);
+  ctx.restore();
+  if(ui.drag&&ui.drag.distance>5&&ui.drag.button===0&&!ui.drag.pan) {
+    const {startX,startY,x,y}=ui.drag;
+    ctx.fillStyle='#79eeee25';ctx.strokeStyle='#8ef2e9ba';ctx.lineWidth=1;
+    ctx.fillRect(startX,startY,x-startX,y-startY);ctx.strokeRect(startX+.5,startY+.5,x-startX,y-startY);
+  }
+  if(!$('bottomHud').hidden&&(game.time>=miniAt||ui.miniDirty||ui.paused&&renderTime%1<.025)) {
+    miniAt=game.time+(game.meteors.length ? .11 : .37);ui.miniDirty=false;drawMini(attackTargets);
+  }
+}
+function drawDefenseOrbits(ctx,viewer,[left,top,right,bottom]) {
+  const rings=new Set();
+  ctx.lineWidth=1.3/view.zoom;
+  ctx.setLineDash([7/view.zoom,5/view.zoom]);
+  for(const unit of game.units) {
+    const order=unit.current;
+    if(!alive(unit)||order?.type!=='patrol'||!ally(viewer,unit.owner)) continue;
+    const body=orbitalBody(order);
+    if(!canOrbit(unit,body)) continue;
+    const inspected=body.structure?ui.inspectedStructure===body.id:ui.planet===body.id;
+    if(!ui.routes&&!inspected&&!ui.selected.has(unit.id)) continue;
+    if(body.structure?!visibleEntity(viewer,body):known(viewer,body)===0) continue;
+    const radius=order.radius??patrolLimits(body).initial;
+    if(body.x+radius<left||body.x-radius>right||body.y+radius<top||body.y-radius>bottom) continue;
+    const key=(body.structure?'s':'p')+body.id+':'+radius+':'+unit.owner;
+    if(rings.has(key)) continue;
+    rings.add(key);
+    ctx.strokeStyle=faction(unit.owner).color+'a6';
+    circle(ctx,body.x,body.y,radius);ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}
+function drawOrbitPreview(ctx) {
+  const edit=ui.orbitEdit;
+  const body=orbitalBody(edit);
+  if(!body) return;
+  const zoom=1/view.zoom;
+  const {x,y}=body;
+  ctx.save();
+  circle(ctx,x,y,edit.radius);
+  ctx.lineWidth=5*zoom;ctx.strokeStyle='#12222cd9';ctx.stroke();
+  ctx.lineWidth=2*zoom;ctx.strokeStyle='#f5d89a';ctx.setLineDash([6*zoom,4*zoom]);ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+edit.radius,y);ctx.strokeStyle='#f5d89a9b';ctx.lineWidth=zoom;ctx.stroke();
+  for(const angle of [0,Math.PI/2,Math.PI,Math.PI*1.5]) {
+    ctx.fillStyle='#ffe8ab';
+    ctx.fillRect(x+Math.cos(angle)*edit.radius-2*zoom,y+Math.sin(angle)*edit.radius-2*zoom,4*zoom,4*zoom);
+  }
+  ctx.restore();
+}
+function drawCoordinates(ctx,left,top,right,bottom) {
+  const spacing=view.zoom>.3?384:1024;
+  ctx.strokeStyle='#7391ae17';ctx.lineWidth=1/view.zoom;ctx.beginPath();
+  for(let i=Math.floor(Math.max(0,left)/spacing)*spacing;i<Math.min(game.size,right);i+=spacing) {
+    ctx.moveTo(i,Math.max(0,top));ctx.lineTo(i,Math.min(game.size,bottom));
+  }
+  for(let i=Math.floor(Math.max(0,top)/spacing)*spacing;i<Math.min(game.size,bottom);i+=spacing) {
+    ctx.moveTo(Math.max(0,left),i);ctx.lineTo(Math.min(game.size,right),i);
+  }
+  ctx.stroke();
+  ctx.strokeStyle='#59859c65';ctx.strokeRect(0,0,game.size,game.size);
+}
+function drawFog(ctx,owner,left,top,right,bottom) {
+  if(game.config.visibility==='full') return;
+  const n=game.fogCells;
+  const x0=clamp(Math.floor(left/FOG_SIZE),0,n), x1=clamp(Math.ceil(right/FOG_SIZE),0,n);
+  const y0=clamp(Math.floor(top/FOG_SIZE),0,n), y1=clamp(Math.ceil(bottom/FOG_SIZE),0,n);
+  for(let y=y0;y<y1;y++) {
+    let x=x0;
+    while(x<x1) {
+      const level=fogCell(owner,y*n+x);
+      let end=x+1;
+      while(end<x1&&fogCell(owner,y*n+end)===level) end++;
+      ctx.fillStyle=level===0?'#060a14aa':level===1?'#080e1b54':'#273f4315';
+      ctx.fillRect(x*FOG_SIZE,y*FOG_SIZE,(end-x)*FOG_SIZE+.4,FOG_SIZE+.4);
+      x=end;
+    }
+  }
+}
+function visibleSurveys(owner) {
+  const scans=new Map();
+  for(const ship of game.units) {
+    if(!activeScanner(ship)||!visibleEntity(owner,ship)||
+      !(ship.owner===owner||game.config.vision&&ally(owner,ship.owner))) continue;
+    const planet=planetAt(ship.current.planet);
+    if(!planet||known(owner,planet)===0||hasOwnSurvey(owner,planet)) continue;
+    if(!scans.has(planet.id)) scans.set(planet.id,{planet,progress:0,ships:[]});
+    const survey=scans.get(planet.id);
+    const progress=scanProgress(ship,planet);
+    if(ship.owner===owner) survey.ownProgress=Math.max(survey.ownProgress||0,progress);
+    survey.progress=Math.max(survey.progress,progress);
+    survey.ships.push(ship);
+  }
+  return scans;
+}
+
+function drawPlanet(ctx,p,level,thin,t,survey) {
+  const selected=ui.planet===p.id;
+  const ownScan=hasOwnSurvey(human().id,p);
+  const type=PLANETS[p.type];
+  const radius=p.r;
+  const depleted=level>=3&&planetDepletion(p);
+  const label=(text,color,y)=> {
+    ctx.font='600 '+(11/view.zoom)+'px '+ 'system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.lineWidth=3.2/view.zoom;ctx.strokeStyle='#080f1b';ctx.strokeText(text,p.x,y);ctx.fillStyle=color;ctx.fillText(text,p.x,y);
+  };
+  if(thin) {
+    const size=Math.max(4.6/view.zoom,radius*.66);
+    if(level>=3) {
+      ctx.fillStyle=type.air;circle(ctx,p.x,p.y,size);ctx.fill();
+    } else if(level>=2) {
+      ctx.strokeStyle=type.air;ctx.lineWidth=1/view.zoom;
+      circle(ctx,p.x,p.y,size*.73);ctx.stroke();
+    } else {
+      ctx.fillStyle='#74859f';circle(ctx,p.x,p.y,size*.44);ctx.fill();
+    }
+    ctx.strokeStyle=survey?'#a8eaff':selected?'#c8fffc':ownScan?'#77d9bc':level>=2?'#dac092':'#64778c';
+    ctx.lineWidth=1.1/view.zoom;
+    if(level>=2&&!ownScan&&!survey) ctx.setLineDash([1.6/view.zoom,2.2/view.zoom]);
+    circle(ctx,p.x,p.y,size+2.4/view.zoom);ctx.stroke();ctx.setLineDash([]);
+    if(depleted) drawDepletionBadge(ctx,p.x-size-4/view.zoom,p.y-size-4/view.zoom,.72);
+    if(selected||ui.routes&&p.assigned.length) label(level===1?'Sinal desconhecido':p.name,'#dfebff',p.y+size+10/view.zoom);
+    return;
+  }
+  const rgbColor=level>1?type.air:'#7889a6';
+  const aura=ctx.createRadialGradient(p.x,p.y,radius*.79,p.x,p.y,radius*1.43);
+  aura.addColorStop(0,rgbColor+'19');aura.addColorStop(.63,rgbColor+'11');aura.addColorStop(1,rgbColor+'00');
+  ctx.fillStyle=aura;ctx.fillRect(p.x-radius*1.44,p.y-radius*1.44,radius*2.88,radius*2.88);
+  if(p.influence!==null&&level>1) {
+    ctx.strokeStyle=faction(p.influence).color+'73';ctx.lineWidth=1.3/view.zoom;
+    circle(ctx,p.x,p.y,radius*1.43);ctx.stroke();
+  }
+  if(level>1) {
+    const moons=planetAppearance(p).moons;
+    const visibleMoons=moons.map(moon=>({moon,...moonPosition(p,moon,game.time)}));
+    for(const place of visibleMoons) {
+      if(selected) drawMoonOrbit(ctx,p,place.moon);
+      if(!place.inFront) drawPlanetoid(ctx,place.moon,place.x,place.y);
+    }
+    if(p.rings) {
+      ctx.strokeStyle=type.air+'48';ctx.lineWidth=4.2;
+      ctx.beginPath();ctx.ellipse(p.x,p.y,radius*1.64,radius*.41,-.33,Math.PI,TAU);ctx.stroke();
+    }
+    drawPlanetoid(ctx,p,p.x,p.y);
+    if(p.rings) {
+      ctx.strokeStyle=type.air+'8f';ctx.lineWidth=3.4;
+      ctx.beginPath();ctx.ellipse(p.x,p.y,radius*1.64,radius*.41,-.33,0,Math.PI);ctx.stroke();
+    }
+    for(const place of visibleMoons) if(place.inFront) drawPlanetoid(ctx,place.moon,place.x,place.y);
+  } else {
+    ctx.fillStyle='#152038';circle(ctx,p.x,p.y,radius);ctx.fill();
+    ctx.lineWidth=1.8;ctx.strokeStyle='#64759299';ctx.setLineDash([6,7]);ctx.stroke();ctx.setLineDash([]);
+    label('?','#a7bad3',p.y);
+  }
+  if(selected||ui.routes) {
+    const n=Math.min(8,Math.max(1,Math.ceil(p.assigned.length/p.capacity)));
+    for(let i=0;i<n;i++) {
+      ctx.strokeStyle=i===0&&selected?'#abf5e6ba':'#569aaf66';ctx.lineWidth=1/view.zoom;
+      ctx.setLineDash(i===0&&selected?[]:[4/view.zoom,6/view.zoom]);ctx.lineDashOffset=-t*5;
+      circle(ctx,p.x,p.y,radius+32+19*i);ctx.stroke();
+    }
+    ctx.setLineDash([]);ctx.lineDashOffset=0;
+    if(selected||level>1) label(level===1?'Sinal desconhecido':p.name,'#ddecf8',p.y+radius+48/view.zoom);
+    if(ui.routes&&level>=3) {
+      label(p.assigned.length+' operárias · '+Math.round(extractionEfficiency(p)*100)+'%',extractionEfficiency(p)<.72?'#f1ab89':'#a6e8e3',p.y+radius+63/view.zoom);
+    }
+  }
+  if(p.pulse>game.time) {
+    const sweep=.15+.85*fract(t*1.3);
+    ctx.strokeStyle='#9df6ff'+Math.round(155*(1-sweep)+25).toString(16).padStart(2,'0');ctx.lineWidth=2/view.zoom;
+    circle(ctx,p.x,p.y,radius*(1+sweep*.87));ctx.stroke();
+  }
+  if(survey) drawPlanetSurvey(ctx,p,survey.ownProgress??survey.progress);
+  if(level>=2) drawSurveyBadge(ctx,p.x+p.r*.83,p.y-p.r*.85,ownScan,Boolean(survey));
+  if(depleted) drawDepletionBadge(ctx,p.x-radius*.83,p.y-radius*.85);
+  const finished=runtime.scanFlashes.get(p.id);
+  if(prefs.motion&&ownScan&&finished!==undefined&&game.time-finished<1.25) {
+    const amount=(game.time-finished)/1.25;
+    ctx.strokeStyle='rgba(134,255,217,'+(.72*(1-amount))+')';ctx.lineWidth=(2.1-amount)/view.zoom;
+    circle(ctx,p.x,p.y,radius*(1.04+.54*amount));ctx.stroke();
+  }
+  if(p.impactAt!==undefined&&game.time-p.impactAt<1.4) {
+    const progress=clamp((game.time-p.impactAt)/1.4,0,1);
+    ctx.strokeStyle='rgba(255,161,117,'+(.78*(1-progress))+')';ctx.lineWidth=2.5/view.zoom;
+    circle(ctx,p.x,p.y,radius*(1.08+(prefs.motion?progress*.72:0)));ctx.stroke();
+  }
+}
+function drawDepletionBadge(ctx,x,y,scale=1) {
+  const unit=scale/view.zoom;
+  ctx.save();ctx.translate(x,y);ctx.scale(unit,unit);
+  ctx.fillStyle='#241e28';ctx.fillRect(-8,-8,16,16);
+  ctx.strokeStyle='#f4ac80';ctx.lineWidth=1;
+  ctx.strokeRect(-7.5,-7.5,15,15);
+  ctx.beginPath();
+  ctx.moveTo(-5,-1);ctx.lineTo(-3,-4);ctx.lineTo(3,-4);ctx.lineTo(5,-1);ctx.lineTo(5,4);
+  ctx.lineTo(-5,4);ctx.closePath();
+  ctx.moveTo(-5,-1);ctx.lineTo(5,-1);
+  ctx.stroke();
+  ctx.strokeStyle='#241e28';ctx.lineWidth=3;
+  ctx.beginPath();ctx.moveTo(-5,5);ctx.lineTo(5,-5);ctx.stroke();
+  ctx.strokeStyle='#ffc7a1';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.restore();
+}
+function drawSurveyBadge(ctx,x,y,scanned,active) {
+  const unit=1/view.zoom;
+  ctx.save();ctx.translate(x,y);ctx.scale(unit,unit);
+  ctx.fillStyle='#101d2c';ctx.fillRect(-8,-8,16,16);
+  ctx.strokeStyle=active?'#a3ebff':scanned?'#8de5bf':'#e4c586';
+  ctx.lineWidth=1;
+  if(!scanned&&!active) ctx.setLineDash([2,2]);
+  ctx.strokeRect(-7.5,-7.5,15,15);ctx.setLineDash([]);
+  if(scanned) {
+    ctx.beginPath();ctx.moveTo(-4,.2);ctx.lineTo(-1,3.1);ctx.lineTo(4,-3.1);ctx.stroke();
+  } else if(active) {
+    circle(ctx,0,0,3.1);ctx.stroke();
+  } else {
+    ctx.beginPath();ctx.moveTo(-3.2,0);ctx.lineTo(3.2,0);ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawPlanetSurvey(ctx,p,progress) {
+  const {x,y,r}=p;
+  const angle=prefs.motion?game.time*.94:-Math.PI/3;
+  ctx.save();
+  circle(ctx,x,y,r);ctx.clip();
+  if(prefs.motion) {
+    const sweep=1-2*fract(game.time*.60);
+    const bar=y+sweep*r;
+    const light=ctx.createLinearGradient(0,bar-r*.30,0,bar+r*.14);
+    light.addColorStop(0,'#73d6ff00');light.addColorStop(.72,'#75d9ff48');light.addColorStop(1,'#75d9ff00');
+    ctx.fillStyle=light;ctx.fillRect(x-r,bar-r*.30,2*r,r*.44);
+    ctx.strokeStyle='#a9ecffb5';ctx.lineWidth=1/view.zoom;
+    ctx.beginPath();ctx.moveTo(x-r,bar);ctx.lineTo(x+r,bar);ctx.stroke();
+  }
+  ctx.restore();
+  const orbit=r+9/view.zoom;
+  ctx.lineWidth=1.35/view.zoom;ctx.strokeStyle='#6ea6c46d';
+  ctx.setLineDash([2/view.zoom,4/view.zoom]);circle(ctx,x,y,orbit);ctx.stroke();ctx.setLineDash([]);
+  ctx.lineWidth=2.1/view.zoom;ctx.strokeStyle='#9fe7ff';
+  ctx.beginPath();ctx.arc(x,y,orbit,-Math.PI/2,-Math.PI/2+TAU*progress);ctx.stroke();
+  ctx.lineWidth=1.55/view.zoom;ctx.strokeStyle='#cefbffdc';
+  ctx.beginPath();ctx.arc(x,y,orbit+4/view.zoom,angle,angle+.60);ctx.stroke();
+}
+function drawSurveyBeam(ctx,{ship,planet}) {
+  const {x,y}=renderShipPose(ship);
+  const angle=Math.atan2(y-planet.y,x-planet.x);
+  const span=.32;
+  const reach=planet.r*.91;
+  const edgeA={x:planet.x+Math.cos(angle-span)*reach,y:planet.y+Math.sin(angle-span)*reach};
+  const edgeB={x:planet.x+Math.cos(angle+span)*reach,y:planet.y+Math.sin(angle+span)*reach};
+  const end={x:planet.x+Math.cos(angle)*reach,y:planet.y+Math.sin(angle)*reach};
+  ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(edgeA.x,edgeA.y);ctx.lineTo(edgeB.x,edgeB.y);ctx.closePath();
+  ctx.fillStyle='#6fbcff25';ctx.fill();
+  ctx.lineWidth=1/view.zoom;ctx.strokeStyle='#90ceffb8';ctx.setLineDash([3/view.zoom,5/view.zoom]);
+  ctx.lineDashOffset=prefs.motion?-game.time*11:0;
+  ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(end.x,end.y);ctx.stroke();
+  ctx.setLineDash([]);ctx.lineDashOffset=0;
+}
+function drawLogistics(ctx,planets,owner) {
+  const seenRoutes=new Set();
+  ctx.lineWidth=1.25/view.zoom;
+  ctx.setLineDash([7/view.zoom,8/view.zoom]);
+  ctx.lineDashOffset=-(prefs.motion?renderTime:0)*9/view.zoom;
+  for(const planet of planets) {
+    if(known(owner,planet)<3) continue;
+    for(const id of planet.assigned) {
+      const unit=at(id);
+      if(!alive(unit)||!ally(owner,unit.owner)) continue;
+      const r=unit.current.resource==='auto'?(unit.cargoType??unit.current.selected):unit.current.resource;
+      if(r===null||r===undefined) continue;
+      const drop=at(unit.drop);
+      const map=ui.routeCache;
+      const key=planet.id+':'+unit.owner+':'+r;
+      let item=map.get(key);
+      if(!item||item.until<game.time||item.layout!==runtime.layoutVersion) {
+        const pick=bestDrop(unit.owner,r,planet);
+        item={station:pick?.building.id ?? null,length:pick?.distance??0,until:game.time+4,layout:runtime.layoutVersion};
+        map.set(key,item);
+      }
+      const station=alive(drop)?drop:at(item.station);
+      if(!alive(station)) continue;
+      const route=planet.id+'-'+station.id;
+      if(seenRoutes.has(route)) continue;
+      seenRoutes.add(route);
+      const pathKey='path:'+route;
+      let shipping=map.get(pathKey);
+      if(!shipping) {
+        const angle=Math.atan2(station.y-planet.y,station.x-planet.x);
+        const origin={x:planet.x+Math.cos(angle)*(planet.r+32),y:planet.y+Math.sin(angle)*(planet.r+32)};
+        const path=routePath(origin,station);
+        const length=path.reduce((length,point,index)=>length+dist(point,index===0?origin:path[index-1]),0);
+        shipping={path,length};map.set(pathKey,shipping);
+      }
+      ctx.strokeStyle=shipping.length>1500?'#d8a07486':'#79e9e98a';
+      ctx.beginPath();ctx.moveTo(planet.x,planet.y);
+      for(const point of shipping.path) ctx.lineTo(point.x,point.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle='#97e2e9';ctx.fillRect(station.x-3/view.zoom,station.y-3/view.zoom,6/view.zoom,6/view.zoom);
+      ctx.setLineDash([7/view.zoom,8/view.zoom]);
+    }
+  }
+  ctx.setLineDash([3/view.zoom,6/view.zoom]);
+  ctx.strokeStyle='#ffc76ab8';ctx.fillStyle='#ffd98d';
+  for(const unit of game.units) {
+    const order=unit.current;
+    if(!alive(unit)||order?.type!=='trade'||(unit.owner!==owner&&!(game.config.vision&&ally(owner,unit.owner)))) continue;
+    const home=at(order.from), target=at(order.target);
+    if(!canTradeRoute(unit.owner,home,target)) continue;
+    const key='trade:'+Math.min(home.id,target.id)+':'+Math.max(home.id,target.id);
+    if(seenRoutes.has(key)) continue;
+    seenRoutes.add(key);
+    let route=ui.routeCache.get(key);
+    if(!route) {route={origin:home,path:routePath(home,target)};ui.routeCache.set(key,route);}
+    ctx.beginPath();ctx.moveTo(route.origin.x,route.origin.y);
+    for(const point of route.path) ctx.lineTo(point.x,point.y);
+    ctx.stroke();
+    for(const port of [home,target]) ctx.fillRect(port.x-2.5/view.zoom,port.y-2.5/view.zoom,5/view.zoom,5/view.zoom);
+  }
+  ctx.setLineDash([]);ctx.lineDashOffset=0;
+}
+function drawOrderPaths(ctx,entities) {
+  const ordered=entities.filter(entity=>ui.selected.has(entity.id)&&entity.queue?.length&&entity.current).slice(0,8);
+  for(const unit of ordered) {
+    const positions=[unit.current,...unit.queue].map(order=>order.planet!==undefined?planetAt(order.planet):
+      order.target?at(order.target):Number.isFinite(order.x)?order:null).filter(point=>point&&
+      (point.owner===undefined||visibleEntity(human().id,point)));
+    if(!positions.length) continue;
+    ctx.strokeStyle='#92b8ed91';ctx.lineWidth=1/view.zoom;ctx.setLineDash([3/view.zoom,5/view.zoom]);
+    const pose=renderShipPose(unit);
+    ctx.beginPath();ctx.moveTo(pose.x,pose.y);
+    for(const point of positions) ctx.lineTo(point.x,point.y);
+    ctx.stroke();ctx.setLineDash([]);
+    for(const point of positions) {
+      circle(ctx,point.x,point.y,3.1/view.zoom);ctx.stroke();
+    }
+  }
+}
+function drawExtraction(ctx,entities) {
+  for(const unit of entities) {
+    if(unit.mode!=='orbit'||unit.current?.type!=='gather') continue;
+    const planet=planetAt(unit.current.planet);
+    const resource=unit.cargoType;
+    if(!planet||resource===null) continue;
+    const pose=renderShipPose(unit);
+    const angle=Math.atan2(pose.y-planet.y,pose.x-planet.x);
+    const x=planet.x+Math.cos(angle)*planet.r*.90,y=planet.y+Math.sin(angle)*planet.r*.90;
+    const color=RES[resource].color;
+    ctx.beginPath();ctx.moveTo(pose.x,pose.y);ctx.lineTo(x,y);
+    ctx.lineWidth=6;ctx.strokeStyle=color+'25';ctx.stroke();ctx.lineWidth=1;ctx.strokeStyle=color+'cd';ctx.stroke();
+    for(let i=0;i<3;i++) {
+      const progress=fract(game.time*2.8+i/3+unit.id*.31);
+      ctx.fillStyle=color;
+      const jitter=Math.sin(i*9+game.time*8)*4;
+      ctx.fillRect(x+(pose.x-x)*progress+jitter,y+(pose.y-y)*progress-jitter,1.9,1.9);
+    }
+  }
+}
+function drawEngagementMarker(ctx,entity,x,y,relation,target,inspected,thin) {
+  const step=1/view.zoom;
+  const radius=thin?(entity.structure?13:10)*step:Math.max(13*step,entity.r*(entity.structure?1.21:1.43));
+  const color=target?(target.active?'#ff909a':'#ffcc99'):RELATION_COLORS[relation];
+  if(!color) return;
+  ctx.save();
+  ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=(target?.active?2:1.2)*step;
+  if(target||inspected) {
+    const arm=Math.min(radius*.48,10*step);
+    if(target&&!target.active) ctx.setLineDash([2.8*step,2*step]);
+    ctx.beginPath();
+    for(const sx of [-1,1]) for(const sy of [-1,1]) {
+      ctx.moveTo(x+sx*(radius-arm),y+sy*radius);
+      ctx.lineTo(x+sx*radius,y+sy*radius);
+      ctx.lineTo(x+sx*radius,y+sy*(radius-arm));
+    }
+    ctx.stroke();ctx.setLineDash([]);
+  } else if(entity.structure&&relation!=='neutral') {
+    const size=3*step;
+    const cx=x+radius*.65,cy=y-radius*.65;
+    ctx.beginPath();
+    if(relation==='ally') {
+      ctx.moveTo(cx,cy-size);ctx.lineTo(cx+size,cy);ctx.lineTo(cx,cy+size);ctx.lineTo(cx-size,cy);ctx.closePath();
+    } else {
+      ctx.moveTo(cx-size,cy-size);ctx.lineTo(cx+size,cy+size);ctx.moveTo(cx+size,cy-size);ctx.lineTo(cx-size,cy+size);
+    }
+    ctx.stroke();
+  }
+  if(target) {
+    const label=target.active?'ALVO':'NA FILA';
+    ctx.textAlign='center';ctx.textBaseline='bottom';ctx.font='700 '+10*step+'px monospace';
+    ctx.lineWidth=3*step;ctx.strokeStyle='#0b121e';ctx.strokeText(label,x,y-radius-10*step);ctx.fillText(label,x,y-radius-10*step);
+  }
+  ctx.restore();
+}
+function drawEntities(ctx,entities,thin,t,attackTargets) {
+  for(const e of entities) {
+    const {x,y,angle}=renderShipPose(e);
+    const p=faction(e.owner),color=p.color;
+    const selected=ui.selected.has(e.id);
+    const inspected=ui.inspectedStructure===e.id;
+    const target=attackTargets.get(e.id);
+    const operating=e.structure||shipOperational(e);
+    const visibility=e.cloak?.35:operating?1:.5;
+    ctx.globalAlpha=visibility*(e.structure&&e.build<1?.65:1);
+    if(thin) {
+      const radius=2.4/view.zoom;
+      ctx.fillStyle=color;
+      if(e.structure) {
+        const size=15/view.zoom;
+        ctx.imageSmoothingEnabled=false;
+        ctx.drawImage(structureMarkerSprite(e.kind,color),x-size/2,y-size/2,size,size);
+      } else if(e.kind==='worker') {
+        ctx.strokeStyle=color;ctx.lineWidth=1/view.zoom;
+        ctx.strokeRect(x-radius,y-radius*.72,2*radius,1.44*radius);
+      } else if(UNIT[e.kind].trade) {
+        ctx.fillStyle='#ffd98d';ctx.fillRect(x-radius*1.2,y-radius*.65,2.4*radius,1.3*radius);
+      } else if(UNIT[e.kind].scan) {
+        ctx.beginPath();ctx.moveTo(x+radius*1.65,y);ctx.lineTo(x,y+radius);
+        ctx.lineTo(x-radius*1.65,y);ctx.lineTo(x,y-radius);ctx.fill();
+      } else {
+        ctx.beginPath();ctx.moveTo(x+radius*1.3,y);ctx.lineTo(x-radius*.5,y+radius);ctx.lineTo(x-radius*.5,y-radius);ctx.fill();
+      }
+    } else {
+      const sprite=shipSprite(p.civ,e.kind,e.structure);
+      const sensor=!e.structure&&UNIT[e.kind].scan;
+      const size=e.r*(e.structure?2.22:sensor?3.58:e.kind==='worker'?3.18:2.8);
+      ctx.save();
+      ctx.translate(x,y);
+      if(!e.structure) ctx.rotate(angle);
+      if(!e.structure&&operating&&e.current&&e.mode!=='wait'&&e.mode!=='build'&&e.mode!=='scan') {
+        const tail=6+3*Math.sin(t*25+e.id)+(e.warp==='cruise'?41:0);
+        const flame=ctx.createLinearGradient(-size*.28,0,-size*.28-tail,0);
+        flame.addColorStop(0,CIVS[p.civ].engine);flame.addColorStop(1,CIVS[p.civ].engine+'00');
+        ctx.fillStyle=flame;ctx.fillRect(-size*.29-tail,-1.5,tail,3);
+        if(e.warp!=='idle') {
+          ctx.strokeStyle=e.warp==='cruise'?'#a5dfff78':'#bdc0f7a1';
+          ctx.beginPath();ctx.ellipse(1,0,e.r*(1.5+Math.sin(t*15)*.3),e.r*.82,0,0,TAU);ctx.stroke();
+        }
+      }
+      ctx.imageSmoothingEnabled=false;ctx.drawImage(sprite,-size/2,-size/2,size,size);
+      ctx.restore();
+      ctx.fillStyle=color;ctx.fillRect(x-e.r*.26,y+e.r*.76,e.r*.52,Math.max(1.1,e.r*.10));
+      if(e.assimilated) {ctx.fillStyle='#b2fc86';ctx.fillRect(x+e.r*.19,y-e.r*.5,2.8,2.8);}
+      if(e.lastHit>game.time-.19&&e.shield>0) {
+        ctx.strokeStyle=CIVS[p.civ].engine+'ae';ctx.lineWidth=1.1;
+        circle(ctx,x,y,e.r*1.29);ctx.stroke();
+      }
+      if(e.cargo>.2&&e.kind==='worker') {
+        ctx.fillStyle='#182939';ctx.fillRect(x-10,y+e.r+4,20,2);
+        ctx.fillStyle=RES[e.cargoType].color;ctx.fillRect(x-10,y+e.r+4,20*(e.cargo/cargoCapacity(e)),2);
+      }
+      if(activeScanner(e)&&(e.owner===human().id||game.config.vision&&ally(e.owner,human().id))) {
+        const planet=planetAt(e.current.planet);
+        if(planet) drawProbeProgress(ctx,x,y+e.r,scanProgress(e,planet));
+      }
+    }
+    if(selected) {
+      ctx.strokeStyle=color;ctx.lineWidth=1.1/view.zoom;
+      circle(ctx,x,y,Math.max((thin&&!e.structure?7:11)/view.zoom,e.r*(e.structure?1.13:1.30)));ctx.stroke();
+    }
+    if(selected||inspected||target||!thin&&e.lastHit>game.time-3||!thin&&e.structure&&e.build<1) {
+      const r=Math.max(e.r,12/view.zoom),barWidth=r*1.53;
+      const barX=x-barWidth/2,barY=y-r-8/view.zoom;
+      ctx.fillStyle='#1a2536';ctx.fillRect(barX,barY,barWidth,3/view.zoom);
+      ctx.fillStyle=e.hp>e.maxHp*.33?'#8feaaf':'#fd899d';
+      ctx.fillRect(barX,barY,barWidth*(e.structure&&e.build<1?e.build:e.hp/e.maxHp),2/view.zoom);
+      if(e.structure&&e.build>=1&&e.maxShield>0) {
+        const shieldY=barY+4/view.zoom;
+        ctx.fillStyle='#203040';ctx.fillRect(barX,shieldY,barWidth,2/view.zoom);
+        ctx.fillStyle='#89c7fa';ctx.fillRect(barX,shieldY,barWidth*(e.shield/e.maxShield),2/view.zoom);
+      }
+    }
+    ctx.globalAlpha=1;
+    if(target||e.structure) drawEngagementMarker(ctx,e,x,y,relationTo(human().id,e.owner),target,inspected,thin);
+    if(e.structure&&e.rally&&selected) {
+      const point=e.rally.planet===undefined?e.rally:planetAt(e.rally.planet);
+      if(point) {
+        ctx.strokeStyle=color+'8c';ctx.setLineDash([6/view.zoom,5/view.zoom]);
+        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(point.x,point.y);ctx.stroke();ctx.setLineDash([]);
+        ctx.strokeRect(point.x-5/view.zoom,point.y-5/view.zoom,10/view.zoom,10/view.zoom);
+      }
+    }
+  }
+}
+function drawProbeProgress(ctx,x,bottom,progress) {
+  const step=1/view.zoom,y=bottom+8*step;
+  ctx.fillStyle='#091727';ctx.fillRect(x-19*step,y,38*step,4*step);
+  ctx.strokeStyle='#496b8c';ctx.lineWidth=step;ctx.strokeRect(x-19*step,y,38*step,4*step);
+  ctx.fillStyle='#97e9ff';ctx.fillRect(x-19*step,y,38*step*progress,4*step);
+  ctx.font='600 '+10*step+'px system-ui';ctx.textAlign='center';ctx.textBaseline='top';
+  ctx.strokeStyle='#08121e';ctx.lineWidth=3*step;
+  const label=Math.floor(progress*100)+'%';
+  ctx.strokeText(label,x,y+6*step);ctx.fillText(label,x,y+6*step);
+}
+function drawBattle(ctx) {
+  for(const fx of runtime.effects) {
+    if(!fx.meteor&&fogAt(human().id,fx.x,fx.y)<2) continue;
+    const age=game.time-fx.time;
+    const alpha=Math.round(255*clamp(1-age/(fx.type==='shot'?.28:.78),0,1)).toString(16).padStart(2,'0');
+    if(fx.type==='explosion'||fx.type==='impact') {
+      const radius=(age+.14)*fx.size*3.6;
+      ctx.strokeStyle=fx.style+alpha;ctx.lineWidth=2.5;
+      circle(ctx,fx.x,fx.y,radius);ctx.stroke();
+      ctx.fillStyle='#fff2b7'+alpha;circle(ctx,fx.x,fx.y,Math.max(0,fx.size*(.67-age)*1.4));ctx.fill();
+    } else {
+      const blend=fx.kind==='torpedo'?clamp(age*4.8,0,1):1;
+      const x=fx.x+(fx.toX-fx.x)*blend,y=fx.y+(fx.toY-fx.y)*blend;
+      ctx.beginPath();ctx.moveTo(fx.x,fx.y);ctx.lineTo(x,y);
+      ctx.strokeStyle=fx.style+'31';ctx.lineWidth=6;ctx.stroke();
+      ctx.strokeStyle=fx.style+alpha;ctx.lineWidth=fx.kind==='assimilação'?3.5:1.45;ctx.stroke();
+    }
+  }
+}
+function drawMarkers(ctx,thin) {
+  ctx.textAlign='center';
+  for(const mark of game.markers) {
+    const r=(thin?5:7)/view.zoom;
+    ctx.strokeStyle='#f1c080';ctx.lineWidth=1/view.zoom;
+    ctx.strokeRect(mark.x-r,mark.y-r,r*2,r*2);
+    ctx.font=11/view.zoom+'px system-ui';ctx.fillStyle='#ffd6a7';
+    ctx.fillText(mark.name,mark.x,mark.y-r*1.8);
+  }
+  for(const waypoint of ui.waypoints) {
+    ctx.strokeStyle='#92faf5aa';ctx.lineWidth=1.25/view.zoom;
+    circle(ctx,waypoint.x,waypoint.y,7/view.zoom+(renderTime-waypoint.time)*8/view.zoom);ctx.stroke();
+  }
+}
+function industrialPipe(ctx,post,refinery,resource,t,preview=false) {
+  const step=1/view.zoom;
+  const bend=(post.x+refinery.x)/2;
+  const color=RES[resource].color;
+  ctx.save();
+  ctx.lineJoin='round';ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(post.x,post.y);ctx.lineTo(bend,post.y);ctx.lineTo(bend,refinery.y);ctx.lineTo(refinery.x,refinery.y);
+  if(preview) {
+    ctx.strokeStyle=color+'a0';ctx.lineWidth=2*step;ctx.setLineDash([5*step,5*step]);ctx.stroke();
+  } else {
+    ctx.strokeStyle='#09121f';ctx.lineWidth=7*step;ctx.stroke();
+    ctx.strokeStyle='#48616c';ctx.lineWidth=4.5*step;ctx.stroke();
+    ctx.strokeStyle=color+(refinery.build>=1?'b8':'60');ctx.lineWidth=1.8*step;ctx.stroke();
+    if(game.time-(refinery.lastRefinedAt??-Infinity)<.2) {
+      ctx.strokeStyle=color;ctx.lineWidth=2.6*step;ctx.setLineDash([4*step,10*step]);ctx.lineDashOffset=-t*24*step;ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+function drawRefineryPipes(ctx,viewer,[left,top,right,bottom],t) {
+  for(const [id,post] of refineryNetwork().links) {
+    const refinery=at(id);
+    if(Math.max(post.x,refinery.x)<left||Math.min(post.x,refinery.x)>right||
+      Math.max(post.y,refinery.y)<top||Math.min(post.y,refinery.y)>bottom) continue;
+    if(!visibleEntity(viewer,post)||!visibleEntity(viewer,refinery)) continue;
+    industrialPipe(ctx,post,refinery,BUILD[refinery.kind].refines,t);
+  }
+}
+function drawConstructionGhost(ctx) {
+  if(!ui.mode?.build||!ui.pointer) return;
+  const pos=screenToWorld(ui.pointer.x,ui.pointer.y);
+  const def=BUILD[ui.mode.build];
+  const owner=human().id;
+  const valid=placementAllowed(owner,ui.mode.build,pos);
+  const post=valid&&def.refines!==undefined?nextPipePost(owner,pos):null;
+  const color=!valid?'#ff7c92':def.refines!==undefined&&!post?'#ffd08b':'#8bf0eb';
+  if(post) industrialPipe(ctx,post,pos,def.refines,0,true);
+  ctx.strokeStyle=color;ctx.lineWidth=1/view.zoom;ctx.setLineDash([4/view.zoom,4/view.zoom]);
+  circle(ctx,pos.x,pos.y,def.r+21);ctx.stroke();ctx.setLineDash([]);
+  ctx.globalAlpha=.6;
+  const sprite=shipSprite(human().civ,ui.mode.build,true);
+  ctx.imageSmoothingEnabled=false;ctx.drawImage(sprite,pos.x-def.r,pos.y-def.r,def.r*2,def.r*2);ctx.globalAlpha=1;
+}
+function miniLayout() {
+  const w=$('mini').clientWidth,h=$('mini').clientHeight;
+  const d=Math.max(1,Math.min(w-10,h-10));
+  return {w,h,d,x:(w-d)/2,y:(h-d)/2};
+}
+function drawMini(attackTargets=attackAssignments(human().id)) {
+  resetCanvas($('mini'),miniCtx,1.25);
+  const m=miniLayout(),ctx=miniCtx,p=human(),scale=m.d/game.size;
+  ctx.fillStyle='#080e1a';ctx.fillRect(0,0,m.w,m.h);
+  ctx.fillStyle='#0d1929';ctx.fillRect(m.x,m.y,m.d,m.d);
+  const n=game.fogCells;
+  const step=m.d/n;
+  if(game.config.visibility!=='full') for(let y=0;y<n;y++) {
+    let i=0;
+    while(i<n) {
+      const level=fogCell(p.id,y*n+i);
+      let end=i+1;
+      while(end<n&&fogCell(p.id,y*n+end)===level) end++;
+      if(level>0) {
+        ctx.fillStyle=level===2?'#234152':'#14283b';
+        ctx.fillRect(m.x+i*step,m.y+y*step,(end-i)*step+.2,step+.2);
+      }
+      i=end;
+    }
+  }
+  for(const planet of game.planets) {
+    const level=known(p.id,planet);
+    if(level===0) continue;
+    const x=m.x+planet.x*scale,y=m.y+planet.y*scale;
+    if(level>=2&&!hasOwnSurvey(p.id,planet)) {
+      ctx.strokeStyle='#e1bf82';ctx.lineWidth=.8;ctx.strokeRect(x-1.15,y-1.15,2.3,2.3);
+    } else {
+      const dot=level>=3?2.55:1.1;
+      ctx.fillStyle=level>=3?'#9de9cb':'#647f99';ctx.fillRect(x-dot/2,y-dot/2,dot,dot);
+    }
+  }
+  for(const entity of [...game.buildings,...game.units]) {
+    if(!alive(entity)||!visibleEntity(p.id,entity)) continue;
+    ctx.fillStyle=faction(entity.owner).color;
+    const r=entity.structure?2.5:1.25;
+    const x=m.x+entity.x*scale,y=m.y+entity.y*scale;
+    ctx.fillRect(x-r/2,y-r/2,r,r);
+    const target=attackTargets.get(entity.id);
+    if(target) {ctx.strokeStyle=target.active?'#ff909a':'#ffcc99';ctx.lineWidth=.85;circle(ctx,x,y,3.4);ctx.stroke();}
+  }
+  for(const mark of game.markers) {
+    ctx.fillStyle='#f7c886';ctx.fillRect(m.x+mark.x*scale-1,m.y+mark.y*scale-1,2,2);
+  }
+  for(const meteor of game.meteors) {
+    if(alive(meteor)) drawMeteorPing(ctx,m.x+clamp(meteor.x,0,game.size)*scale,m.y+clamp(meteor.y,0,game.size)*scale,.76,meteor);
+  }
+  const [left,top,right,bottom]=viewBounds().map(value=>clamp(value,0,game.size));
+  ctx.strokeStyle='#83ded999';ctx.lineWidth=1;
+  ctx.strokeRect(m.x+left*scale,m.y+top*scale,Math.max(2,(right-left)*scale),Math.max(2,(bottom-top)*scale));
+  ctx.strokeStyle='#3a5665';ctx.strokeRect(m.x-.5,m.y-.5,m.d+1,m.d+1);
+}
