@@ -1,7 +1,8 @@
 const STELLAR_PROFILES = [
   {name:'Anã vermelha',r:58,range:420,period:56,waveSpeed:208,hullLoss:4,shieldLoss:10,slow:.14,slowTime:3,color:'#ff876e'},
   {name:'Anã laranja',r:76,range:550,period:65,waveSpeed:224,hullLoss:7,shieldLoss:17,slow:.20,slowTime:4,color:'#ffba72'},
-  {name:'Anã amarela',r:96,range:690,period:75,waveSpeed:242,hullLoss:11,shieldLoss:25,slow:.26,slowTime:5,color:'#ffe395'}
+  {name:'Anã amarela',r:96,range:690,period:75,waveSpeed:242,hullLoss:11,shieldLoss:25,slow:.26,slowTime:5,color:'#ffe395'},
+  {name:'Gigante azul',r:146,range:980,period:88,waveSpeed:270,hullLoss:16,shieldLoss:36,slow:.32,slowTime:6,color:'#a7bfff'}
 ];
 const MAX_STELLAR_BODIES = 6;
 const STELLAR_WARNING_TIME = 5;
@@ -9,7 +10,7 @@ const STELLAR_WARNING_TIME = 5;
 function generateStars(size,seed,starts,planets,time=0,buildings=[]) {
   const random=seeded(hash(seed+':estrelas anãs'));
   const count=clamp(Math.ceil(Math.sqrt(size/4096)*1.5),2,MAX_STELLAR_BODIES);
-  const types=[2,0,1,0,1,2];
+  const types=size>=16384?[2,0,3,0,1,2]:[2,0,1,0,1,2];
   const terrain=new Sectors(440);
   for(const body of [...planets,...buildings]) terrain.add(body);
   const stars=[];
@@ -27,7 +28,7 @@ function generateStars(size,seed,starts,planets,time=0,buildings=[]) {
       const fromStart=Math.min(...starts.map(start=>dist(point,start)));
       if(fromStart<profile.range+220) continue;
       if(stars.some(star=>dist(point,star)<profile.range+STELLAR_PROFILES[star.type].range+210)) continue;
-      const crowded=terrain.near(point,profile.range+145).some(body=>{
+      const crowded=terrain.near(point,profile.range+160).some(body=>{
         const clearance=body.startFor!=null?profile.range+20:profile.r+105;
         return dist(point,body)<body.r+clearance;
       });
@@ -39,7 +40,7 @@ function generateStars(size,seed,starts,planets,time=0,buildings=[]) {
     return best;
   }
   for(const preferred of types.slice(0,count)) {
-    const candidates=preferred===2?[2,1]:[preferred];
+    const candidates=preferred>=2?[preferred,1]:[preferred];
     for(const type of candidates) {
       const profile=STELLAR_PROFILES[type];
       const site=findSite(profile);

@@ -27,6 +27,11 @@ function showMarket(id,message='') {
 }
 function gameMenu() {
   closeOrbitSettings();closeQuick();hideDrawer();
+  if(isLanGame()) {
+    dialog('<h2>Partida LAN</h2><p>Sala '+safe(lan.code)+' · '+clockLabel(game.time)+'</p><div class="cmd-grid">'+
+      cmd('dialog:close','Voltar à partida')+cmd('dialog:leaveLan','Sair da partida')+cmd('dialog:guide','Controles')+'</div>');
+    return;
+  }
   dialog('<h2>Menu da partida</h2><p>Semente '+safe(game.config.seed)+' · '+clockLabel(game.time)+'</p><div class="cmd-grid">'+
     cmd('dialog:close','Retomar partida')+cmd('dialog:save','Salvar neste navegador')+
     cmd('dialog:export','Exportar salvamento','Arquivo JSON')+cmd('dialog:import','Importar salvamento','Arquivo JSON')+
@@ -37,8 +42,8 @@ function revealResult() {
   if($('researchPanel').open) $('researchPanel').close();
   dialog('<h2>'+(game.result==='win'?'Vitória':'Derrota')+'</h2><p>'+clockLabel(game.time)+' de operação · '+
     number(human().totalDelivered)+' recursos entregues · '+human().scanCount+' planetas escaneados.</p>'+
-    '<div class="cmd-grid">'+cmd('dialog:menu','Menu principal')+cmd('dialog:export','Exportar salvamento')+
-    cmd('dialog:free','Continuar em modo livre')+'</div>');
+    '<div class="cmd-grid">'+(isLanGame()?cmd('dialog:leaveLan','Sair da partida'):cmd('dialog:menu','Menu principal')+
+      cmd('dialog:export','Exportar salvamento')+cmd('dialog:free','Continuar em modo livre'))+'</div>');
 }
 function snapshot() {
   game.cam={...view};
@@ -118,6 +123,7 @@ $('modal').addEventListener('click',event=>{
     }
     case 'export':downloadBlob(snapshot(),'application/json','star-trek-empires-'+game.config.seed.replace(/[^a-zA-Z0-9_-]/g,'-')+'.json');break;
     case 'import':$('importSave').click();break;
+    case 'leaveLan':leaveLan();break;
     case 'menu':
       game.cam={...view};game.savedRoutes=ui.routes;
       $('modal').close();showPage('home');break;
@@ -140,7 +146,8 @@ $('modal').addEventListener('click',event=>{
       const to=faction(Number(button.dataset.owner));
       const item=$('transferItem');
       const amount=Number($('transferAmount').value);
-      if(!Number.isInteger(amount)||!transferResources(human(),to,Number(item.value),amount)) {
+      const resource=Number(item.value);
+      if(!Number.isInteger(amount)||!gameAction('transfer',{to:to?.id,resource,quantity:amount},()=>transferResources(human(),to,resource,amount))) {
         $('transferHelp').textContent='Informe um valor inteiro disponível no seu estoque.';break;
       }
       showDiplomacy();break;
@@ -150,8 +157,8 @@ $('modal').addEventListener('click',event=>{
       const id=Number(button.dataset.center),resource=Number(button.dataset.resource);
       const direction=button.dataset.direction;
       if(direction!=='buy'&&direction!=='sell') break;
-      const done=marketExchange(human(),at(id),resource,direction==='buy');
-      showMarket(id,done?(direction==='buy'?'Compra concluída.':'Venda concluída.'):'A troca está indisponível. Confira o saldo e o Centro Comercial.');
+      const done=gameAction('exchange',{entity:id,resource,buy:direction==='buy'},()=>marketExchange(human(),at(id),resource,direction==='buy'));
+      showMarket(id,done?(isLanGame()?'Ordem de troca enviada.':direction==='buy'?'Compra concluída.':'Venda concluída.'):'A troca está indisponível. Confira o saldo e o Centro Comercial.');
       $('modalContent').querySelector('[data-direction="'+direction+'"][data-resource="'+resource+'"]:enabled')?.focus();
       refreshHud(true);
       break;
@@ -159,8 +166,12 @@ $('modal').addEventListener('click',event=>{
     case 'relation':{
       const owner=Number(button.dataset.owner);
       if(game.config.locked||!game.config.diplomacy) break;
-      game.relations[keyFor(human().id,owner)]=button.dataset.relation;
-      runtime.layoutVersion++;updateVision();showDiplomacy();break;
+      const relation=button.dataset.relation;
+      gameAction('relation',{to:owner,relation},()=>{
+        game.relations[keyFor(human().id,owner)]=relation;
+        runtime.layoutVersion++;updateVision();
+      });
+      showDiplomacy();break;
     }
     case 'coord':showCoordination(Number(button.dataset.owner));break;
     case 'order':{
@@ -231,7 +242,7 @@ function showDiplomacy() {
       Object.entries(labels).filter(([key])=>key!==relation).map(([key,label])=>
         '<button class="list-button" data-dialog="relation" data-owner="'+other.id+'" data-relation="'+key+'">'+label+'</button>').join(''):'';
     return '<div class="dip-row"><strong style="color:'+safe(other.color)+'">'+safe(other.name)+'</strong><span>'+status+'</span>'+changes+
-      (relation==='ally'&&!other.defeated?'<button class="list-button" data-dialog="coord" data-owner="'+other.id+'">Comunicar</button>'+
+      (relation==='ally'&&!other.defeated?(!isLanGame()||!other.human?'<button class="list-button" data-dialog="coord" data-owner="'+other.id+'">Comunicar</button>':'')+
       (game.config.commerce?'<button class="list-button" data-dialog="funds" data-owner="'+other.id+'">Enviar recursos</button>':''):'')+'</div>';
   }).join('');
   dialog('<h2>Diplomacia</h2><p>'+message+'</p>'+(players||'<p>Esta galáxia tem um único participante.</p>'));
@@ -248,6 +259,7 @@ function showCoordination(owner) {
 function sendAllyOrder(owner,type,point,label,target=null) {
   const player=faction(owner);
   if(!player||!ally(human().id,owner)) return false;
+  if(isLanGame()) return submitLanAction({type:'coordinate',to:owner,order:type,point:{x:point.x,y:point.y},target:target?.id});
   player.standingOrders={id:game.time+game.nextId++,sender:human().id,type,x:point.x,y:point.y,target:target?.id,
     startAt:game.time+8,ends:game.time+63};
   notifyPlayer(human().id,player.name+' recebeu a ordem · '+label+'.');
@@ -277,18 +289,19 @@ function unlockAudio() {
   const Ctx=window.AudioContext||window.webkitAudioContext;
   if(!Ctx) return;
   if(!audioContext) audioContext=new Ctx();
-  if(audioContext.state==='suspended') audioContext.resume().catch(()=>{});
+  if(audioContext.state!=='running'&&audioContext.state!=='closed') audioContext.resume().catch(()=>{});
 }
+document.addEventListener('pointerdown',()=>{if(!$('operation').hidden) unlockAudio();},{passive:true});
 const SOUND_EFFECTS={
   info:{tones:[395,565]},
   warn:{tones:[265,185],wave:'triangle'},
   scan:{tones:[485,650,965]},
   contact:{tones:[330,493,659,990]},
-  meteor:{tones:[670,510,370],spacing:.18,length:.29,sweep:.74,volume:.092},
-  attack:{tones:[880,545,880,545],wave:'triangle',spacing:.11,length:.14,volume:.085}
+  meteor:{tones:[670,510,370],spacing:.18,length:.29,sweep:.74,volume:.16},
+  attack:{tones:[880,545,880,545],wave:'triangle',spacing:.11,length:.14,volume:.15}
 };
 function playSound(type) {
-  if(!prefs.sound||!audioContext||audioContext.state!=='running') return;
+  if(!prefs.sound||!audioContext||audioContext.state!=='running') return false;
   const time=audioContext.currentTime;
   const {tones,wave='sine',spacing=.095,length=.18,sweep=1,volume=.055}=SOUND_EFFECTS[type]||SOUND_EFFECTS.info;
   for(const [i,pitch] of tones.entries()) {
@@ -302,6 +315,7 @@ function playSound(type) {
     oscillator.connect(gain);gain.connect(audioContext.destination);
     oscillator.start(start);oscillator.stop(stop);
   }
+  return true;
 }
 function playCombat(civ,kind) {
   if(!prefs.sound||!audioContext||audioContext.state!=='running'||$('operation').hidden) return;
@@ -324,12 +338,13 @@ function frame(now) {
   const elapsed=clamp((now-previousFrame)/1000,0,.088);
   previousFrame=now;renderTime+=elapsed;
   if(game&&!$('operation').hidden) {
-    const running=!ui.paused&&!$('modal').open&&!game.result;
+    const networked=isLanGame();
+    const running=!networked&&!ui.paused&&!$('modal').open&&!game.result;
     if(running) {
       accumulator+=elapsed*game.config.speed;
       while(accumulator>=SIMULATION_STEP) {tick(SIMULATION_STEP);accumulator-=SIMULATION_STEP;}
     }
-    shipBlend=running?accumulator/SIMULATION_STEP:1;
+    shipBlend=networked?clamp((now-lan.lastFrame)/105,0,1):running?accumulator/SIMULATION_STEP:1;
     updateCamera(elapsed);
     ui.waypoints=ui.waypoints.filter(waypoint=>renderTime-waypoint.time<.80);
     drawWorld();
@@ -342,4 +357,5 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 showPage('home');
+restoreLanInvite();
 requestAnimationFrame(frame);

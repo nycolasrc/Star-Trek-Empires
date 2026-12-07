@@ -21,6 +21,7 @@
       <div class="hero-actions">
         <button class="primary" data-page="lobby"><span>Partida personalizada</span><span aria-hidden="true">→</span></button>
         <button class="secondary continue-game" id="continueGame"><span>Continuar partida</span><span aria-hidden="true">→</span></button>
+        <button class="secondary hero-lan" data-page="lan"><span>Multiplayer LAN</span></button>
       </div>
       <nav class="hero-links" aria-label="Opções do jogo">
         <button class="quiet" data-page="campaign">Campanha</button><button class="quiet" data-page="load">Carregar partida</button><button class="quiet" data-page="civs">Civilizações</button><button class="quiet" data-page="tech">Tecnologias</button><button class="quiet" data-page="settings">Configurações</button><button class="quiet" data-page="exit">Sair</button>
@@ -30,6 +31,39 @@
         <button class="quiet download-game">Baixar HTML <span aria-hidden="true">↓</span></button>
       </nav>
     </div>
+  </section>
+  <section id="lan" class="page screen" aria-labelledby="lanTitle" hidden>
+    <header class="screen-head"><div><button class="back quiet" id="lanBack">← Menu principal</button><h2 id="lanTitle">Multiplayer LAN</h2></div></header>
+    <form id="lanEntry" class="lobby-panel lan-entry">
+      <div class="lobby-panel-head"><h3>Rede local</h3></div>
+      <p>Um jogador cria a sala. Os demais entram pelo link do anfitrião ou digitam o código.</p>
+      <label class="field">Seu nome<input id="lanName" maxlength="22" autocomplete="nickname" placeholder="Comandante"></label>
+      <label class="field">Código da sala<input id="lanCode" maxlength="8" autocomplete="off" spellcheck="false" placeholder="Ex. 2A8D1F54"></label>
+      <div class="lan-actions"><button type="button" id="lanCreate" class="primary">Criar sala</button><button type="submit" class="secondary">Entrar na sala</button></div>
+    </form>
+    <div id="lanRoom" hidden>
+      <div class="lobby-panel lan-invite">
+        <div class="lan-actions"><strong id="lanRoomCode"></strong><button type="button" id="lanCopy" class="secondary">Copiar convite</button><button type="button" id="lanLeave" class="quiet">Sair da sala</button></div>
+        <label class="field">Link para jogadores na mesma rede<input id="lanInvite" readonly></label>
+        <div class="lan-actions"><button type="button" id="lanStart" class="primary">Iniciar partida LAN</button><span id="lanRoomStatus"></span></div>
+      </div>
+      <div class="lan-layout">
+        <article class="lobby-panel">
+          <div class="lobby-panel-head"><h3>Participantes</h3></div>
+          <ul id="lanMembers"></ul>
+          <div class="lan-profile">
+            <label class="field">Sua civilização<select id="lanCiv"></select></label>
+            <label class="field">Sua equipe<select id="lanTeam"></select></label>
+          </div>
+        </article>
+        <article class="lobby-panel" id="lanConfig">
+          <div class="lobby-panel-head"><h3>Configuração da partida</h3></div>
+          <label class="field lan-ai">Adversários IA<select id="lanAI"></select></label>
+          <div id="lanSettings"></div>
+        </article>
+      </div>
+    </div>
+    <p id="lanMessage" role="status"></p>
   </section>
   <section id="lobby" class="page" aria-labelledby="lobbyTitle" hidden>
     <header class="lobby-header">
@@ -91,6 +125,7 @@
       </div>
     </div>
     <div class="hud-match" role="group" aria-label="Informações da partida">
+      <span id="lanMatchStatus" class="badge" hidden>LAN</span>
       <time id="clock" datetime="PT0S" title="Tempo de partida">00:00</time>
       <span id="hudSpeed" title="Velocidade da partida">1×</span><span id="hudDifficulty" title="Dificuldade padrão da partida">Normal</span>
       <div id="hudAlerts" class="hud-alerts" role="group" aria-label="Alertas da partida" hidden>

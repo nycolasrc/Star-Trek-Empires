@@ -39,9 +39,12 @@ function scheduleMeteor() {
   const exit=Math.min(1380+randomState(game)*900,distanceToEdge(point,dx,dy)+68);
   const start={x:point.x-dx*approach,y:point.y-dy*approach};
   const meteor=addMeteor(type,start,angle,approach+exit);
-  const nearby=owner.human||fogAt(human().id,point.x,point.y)===2;
-  const message=nearby?' detectado nas proximidades. Naves armadas podem interceptá-lo.':' detectado no mapa.';
-  notifyPlayer(human().id,METEORS[meteor.type].name+message,'warn','meteor');
+  for(const player of game.config.lan?game.players:[human()]) {
+    if(!player.human) continue;
+    const nearby=owner===player||fogAt(player.id,point.x,point.y)===2;
+    const message=nearby?' detectado nas proximidades. Naves armadas podem interceptá-lo.':' detectado no mapa.';
+    notifyPlayer(player.id,METEORS[meteor.type].name+message,'warn','meteor');
+  }
 }
 function destroyMeteor(meteor,attacker=null) {
   meteor.hp=0;
@@ -78,9 +81,9 @@ function impactPlanet(meteor,planet) {
     return remaining<=.001?0:remaining;
   });
   planet.impactAt=game.time;
-  if(known(human().id,planet)>=2) {
+  for(const player of game.config.lan?game.players:[human()]) if(player.human&&known(player.id,planet)>=2) {
     const loss=hadReserves?' · '+Math.round(planetLoss*100)+'% das reservas perdidas.':'.';
-    notifyPlayer(human().id,'Impacto em '+planet.name+loss,'warn');
+    notifyPlayer(player.id,'Impacto em '+planet.name+loss,'warn');
   }
   destroyMeteor(meteor);
 }
@@ -126,11 +129,11 @@ function advanceMeteors(dt,previousPositions) {
       const y=location.y+(target.y-location.y)*scale;
       runtime.effects.push({type:'impact',meteor:true,x,y,time:game.time,size:Math.min(target.r,meteor.r)*.85,style:'#ffc49e'});
       if(faction(target.owner).human) {
-        const name=target.structure?BUILD[target.kind].name:CIVS[human().civ].hulls[UNIT[target.kind].index];
+        const name=target.structure?BUILD[target.kind].name:CIVS[faction(target.owner).civ].hulls[UNIT[target.kind].index];
         const shieldLost=Math.round(shieldBefore-target.shield);
         const hullLost=Math.round(hullBefore-target.hp);
         const losses=[shieldLost?'Escudo −'+number(shieldLost):'',hullLost?'Casco −'+number(hullLost):''].filter(Boolean);
-        notifyPlayer(human().id,'Impacto de meteoro em '+name+(losses.length?' · '+losses.join(' · '):'')+'.','warn');
+        notifyPlayer(target.owner,'Impacto de meteoro em '+name+(losses.length?' · '+losses.join(' · '):'')+'.','warn');
       }
     }
     if(!alive(meteor)) continue;

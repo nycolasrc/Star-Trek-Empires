@@ -22,7 +22,7 @@ function interceptMeteor(ships,meteor,append=false) {
   if(!alive(meteor)) return false;
   const armed=ships.filter(ship=>UNIT[ship.kind]?.attack);
   if(!armed.length) {toast('Selecione naves armadas para interceptar o meteoro.','warn');return false;}
-  for(const ship of armed) command(ship,{type:'attack',target:meteor.id},append);
+  for(const ship of armed) orderShip(ship,{type:'attack',target:meteor.id},append);
   inspectMeteor(meteor);
   return true;
 }
@@ -33,7 +33,7 @@ function orderAttack(ships,target,append=false) {
   if(!hostile(viewer,target.owner)) {toast('O tratado de paz ainda está em vigor.','warn');return true;}
   const fleet=ships.filter(ship=>UNIT[ship.kind]?.attack);
   if(!fleet.length) {toast('Selecione naves armadas para atacar.','warn');return true;}
-  for(const ship of fleet) command(ship,{type:'attack',target:target.id},append);
+  for(const ship of fleet) orderShip(ship,{type:'attack',target:target.id},append);
   ui.miniDirty=true;
   refreshHud(true);
   return true;
@@ -91,7 +91,7 @@ function assignOrbitalPatrol(body,radius,append=false,ships=selectedShips()) {
   const separation=Math.min(.32,29/orbit);
   const target=body.structure?{target:body.id}:{planet:body.id};
   for(const [index,ship] of fleet.entries()) {
-    command(ship,{type:'patrol',...target,radius:orbit,patrolSpeed,spacing:(index-(fleet.length-1)/2)*separation},append);
+    orderShip(ship,{type:'patrol',...target,radius:orbit,patrolSpeed,spacing:(index-(fleet.length-1)/2)*separation},append);
   }
   if(body.structure) {
     if(body.owner!==human().id) inspectEntity(body);
@@ -114,7 +114,7 @@ function movement(ships,point,type,append) {
     const ring=Math.sqrt(index)*24;
     const angle=index*2.39996;
     const goal=navigablePoint(point.x+Math.cos(angle)*ring,point.y+Math.sin(angle)*ring);
-    command(ship,{type,x:goal.x,y:goal.y},append);
+    orderShip(ship,{type,x:goal.x,y:goal.y},append);
   }
   ui.waypoints.push({x:point.x,y:point.y,time:renderTime});
 }
@@ -123,7 +123,7 @@ function assignTradeRoute(ships,target,append,origin=null) {
   for(const ship of ships.filter(unit=>UNIT[unit.kind].trade)) {
     const home=origin||tradeOrigin(ship,target);
     if(!canTradeRoute(ship.owner,home,target)||append&&!canQueueOrder(ship)) continue;
-    command(ship,{type:'trade',from:home.id,target:target.id},append);
+    orderShip(ship,{type:'trade',from:home.id,target:target.id},append);
     assigned++;
   }
   if(assigned) toast('Rota comercial definida · suprimentos pagos nas duas chegadas.');
@@ -184,7 +184,7 @@ function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlan
       chooseResource(planet,position.x,position.y,append,true);
       return !ui.quick;
     }
-    for(const base of bases) base.rally={type:'move',...navigablePoint(point.x,point.y)};
+    for(const base of bases) orderRally(base,{type:'move',...navigablePoint(point.x,point.y)});
     toast('Ponto de reunião atualizado.');
     return true;
   }
@@ -205,7 +205,7 @@ function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlan
   }
   if(explicit==='repair') {
     const workers=ships.filter(ship=>canRepair(ship,targeted));
-    for(const worker of workers) command(worker,{type:'repair',target:targeted.id},append);
+    for(const worker of workers) orderShip(worker,{type:'repair',target:targeted.id},append);
     return workers.length>0;
   }
   if(explicit==='assimilate'||explicit==='intel') {
@@ -216,7 +216,7 @@ function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlan
     }
     if(explicit==='intel'&&!targeted.structure) return false;
     const eligible=ships.filter(ship=>explicit==='intel'?UNIT[ship.kind].scan:UNIT[ship.kind].index>=4);
-    if(eligible[0]) command(eligible[0],{type:explicit,target:targeted.id},append);
+    if(eligible[0]) orderShip(eligible[0],{type:explicit,target:targeted.id},append);
     return true;
   }
   const workers=ships.filter(ship=>ship.kind==='worker');
@@ -229,14 +229,14 @@ function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlan
   if(targeted?.structure&&ally(p.id,targeted.owner)&&workers.length) {
     if(targeted.build<1||targeted.hp<targeted.maxHp) {
       const type=targeted.build<1?'build':'repair';
-      for(const unit of workers) command(unit,{type,target:targeted.id},append);
+      for(const unit of workers) orderShip(unit,{type,target:targeted.id},append);
       return true;
     }
     const loaded=workers.filter(unit=>unit.cargo>0);
     if(loaded.length) {
       for(const unit of loaded) {
         const target=compatibleDock(targeted,p.id,unit.cargoType)?targeted.id:undefined;
-        command(unit,{type:'unload',target},append);
+        orderShip(unit,{type:'unload',target},append);
       }
       return true;
     }
@@ -327,11 +327,13 @@ $('world').addEventListener('pointerup',event=>{
     const key=ui.mode.build;
     const append=appendOrder||ui.mode.append;
     const workers=selectedWorkers();
-    const placement=placeBuilding(human().id,key,point,workers,append);
+    const placement=gameAction('place',{kind:key,point,builders:workers.map(worker=>worker.id),append},
+      ()=>placeBuilding(human().id,key,point,workers,append));
     if(placement) {
       if(appendOrder) ui.mode.append=true;
       else setMode(null);
-      if(BUILD[key].refines!==undefined&&!refineryNetwork().links.has(placement.id)) {
+      if(isLanGame()) toast('Ordem de construção enviada.');
+      else if(BUILD[key].refines!==undefined&&!refineryNetwork().links.has(placement.id)) {
         toast('Refinaria sem tubo. Ela precisa de um Posto próprio a até '+REFINERY_PIPE_RANGE+' u com uma saída livre.','warn');
       } else toast('Construção posicionada · '+BUILD[key].name+'.');
     } else if(append&&workers.length&&!workers.some(canQueueOrder)) {
@@ -438,7 +440,7 @@ function selectIdleShips(ships,emptyMessage) {
   if(point.x<28||point.y<28||point.x>worldWidth-28||point.y>worldHeight-28) focusPoint(ships[0]);
 }
 function selectIdle() {selectIdleShips(idleWorkers(human().id),'Nenhuma nave de extração ociosa.');}
-function togglePause() {ui.paused=!ui.paused;refreshHud(true);}
+function togglePause() {if(!isLanGame()) {ui.paused=!ui.paused;refreshHud(true);}}
 function toggleRoutes() {ui.routes=!ui.routes;refreshHud(true);}
 function focusBase() {focusPoint(firstBase()||human());}
 function recallGroup(index,append=false) {

@@ -1,5 +1,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
 from pathlib import Path
+import sys
 from urllib.parse import urlparse
 
 game_file = Path(__file__).with_name("meridiano-estelar.html")
@@ -25,4 +27,10 @@ class GameHandler(BaseHTTPRequestHandler):
         if send_body:
             self.wfile.write(content)
 
-ThreadingHTTPServer(("0.0.0.0", 3000), GameHandler).serve_forever()
+if __name__ == "__main__":
+    if "--lan" in sys.argv[1:]:
+        try:
+            os.execvp("node", ["node", str(game_file.with_name("lan-server.js"))])
+        except FileNotFoundError:
+            sys.exit("Instale Node.js 18 ou superior para iniciar o servidor LAN.")
+    ThreadingHTTPServer(("0.0.0.0", 3000), GameHandler).serve_forever()

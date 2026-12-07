@@ -19,7 +19,7 @@ function selectOptions(choices,value) {
 function showPage(page) {
   currentPage=page;
   $('front').hidden=false;$('operation').hidden=true;
-  $('home').hidden=page!=='home';$('lobby').hidden=page!=='lobby';$('library').hidden=!['guide','civs','tech','settings','campaign','load','exit'].includes(page);
+  $('home').hidden=page!=='home';$('lan').hidden=page!=='lan';$('lobby').hidden=page!=='lobby';$('library').hidden=!['guide','civs','tech','settings','campaign','load','exit'].includes(page);
   $('continueGame').disabled=!storage.get(SAVE_KEY)&&!game;
   if(page==='lobby') renderLobby();
   if(!$('library').hidden) showLibrary(page);
@@ -46,7 +46,7 @@ function renderSlots() {
   }).join('');
   $('playerCount').textContent=slots.filter(s=>s.control!=='closed').length+' de '+slots.length+' ativos';
 }
-function fields() {
+function fields(settings=lobby,prefix='opt-') {
   const options=[
     ['map','Tipo de mapa',MAPS.map(([id,name])=>[id,name])],
     ['size','Tamanho',WORLD.map(([name,size],index)=>[index,name+' · '+number(size)])],
@@ -63,18 +63,21 @@ function fields() {
     ['peace','Tratado de paz',[[0,'Sem tratado'],[3,'3 minutos'],[8,'8 minutos'],[15,'15 minutos']]],
     ['grouped','Posições iniciais',[[1,'Agrupadas por equipe'],[0,'Aleatórias']]]
   ];
-  return options.map(([key,label,items])=>'<div class="field"><label for="opt-'+key+'">'+label+'</label><select id="opt-'+key+
-    '" data-key="'+key+'">'+selectOptions(items,key==='grouped'?Number(lobby[key]):lobby[key])+'</select></div>').join('')+
-    '<div class="field"><label for="opt-seed">Semente procedural</label><input id="opt-seed" data-key="seed" maxlength="48" value="'+
-    safe(lobby.seed)+'" placeholder="Automática"></div>';
+  return options.map(([key,label,items])=>'<div class="field"><label for="'+prefix+key+'">'+label+'</label><select id="'+prefix+key+
+    '" data-key="'+key+'">'+selectOptions(items,key==='grouped'?Number(settings[key]):settings[key])+'</select></div>').join('')+
+    '<div class="field"><label for="'+prefix+'seed">Semente procedural</label><input id="'+prefix+'seed" data-key="seed" maxlength="48" value="'+
+    safe(settings.seed)+'" placeholder="Automática"></div>';
+}
+function lobbyRules(settings,prefix='opt-') {
+  return '<div class="toggles">'+[['locked','Equipes bloqueadas'],['diplomacy','Diplomacia em partida'],['vision','Visão compartilhada'],
+    ['sharedWin','Vitória compartilhada'],['commerce','Comércio entre aliados'],['events','Eventos aleatórios'],['meteors','Meteoros'],['stars','Estrelas']].map(([key,label])=>
+    '<label><input type="checkbox" id="'+prefix+key+'" data-key="'+key+'"'+(settings[key]?' checked':'')+'><span>'+label+'</span></label>').join('')+'</div>';
 }
 function renderLobby() {
   renderSlots();
   $('options').innerHTML='<div class="fields">'+fields()+'</div>'+
     '<div id="popNote" class="population-note" '+(lobby.pop<500?'hidden':'')+'>Limites a partir de 500 podem reduzir o desempenho.</div>';
-  $('rules').innerHTML='<div class="toggles">'+[['locked','Equipes bloqueadas'],['diplomacy','Diplomacia em partida'],['vision','Visão compartilhada'],
-      ['sharedWin','Vitória compartilhada'],['commerce','Comércio entre aliados'],['events','Eventos aleatórios'],['meteors','Meteoros']].map(([key,label])=>
-      '<label><input type="checkbox" id="opt-'+key+'" data-key="'+key+'"'+(lobby[key]?' checked':'')+'><span>'+label+'</span></label>').join('')+'</div>';
+  $('rules').innerHTML=lobbyRules(lobby);
   drawPreviewMap();
 }
 function showLibrary(page) {
@@ -99,7 +102,7 @@ function showLibrary(page) {
         'Comece pelo Posto de Extração e pela Refinaria de Ligas. Operárias descarregam os minerais no Posto. Reserve ligas para construir refinarias de cristais e raros.',
         'Cada Posto tem '+EXTRACTION_PIPE_LIMIT+' tubos. Construa refinarias próprias a até '+REFINERY_PIPE_RANGE+' u do Posto. Cada uma libera '+REFINERY_RATE+' unidades por segundo do seu mineral. Refinarias iguais trabalham em paralelo.',
         'Suprimentos entram no estoque assim que são descarregados. Cada Centro Biológico operacional também cultiva '+BIO_SUPPLIES_PER_MINUTE+' suprimentos por minuto.',
-        'A barra superior mostra os suprimentos consumidos pela frota por minuto. Naves em órbita planetária consomem metade, inclusive durante extração, escaneamento e patrulha.',
+        'A barra superior mostra o consumo da frota por minuto. Naves em órbita planetária consomem metade. Sondas também recebem esse desconto em órbita de construções próprias ou aliadas.',
         'Sem suprimentos, apenas as operárias continuam em serviço. As demais naves retomam suas ordens após o reabastecimento.',
         'Use Rotas ou L para acompanhar as operárias e Extração ociosa ou I para selecioná-las.']],
       ['Comércio',['A partir do estágio II, construa um Centro Comercial para treinar a Nova, a nave mercante de cada civilização.',
@@ -107,7 +110,7 @@ function showLibrary(page) {
         'Com a Nova selecionada, use Definir rota comercial para marcar a origem própria e o destino. O clique direito em um Centro Comercial também usa a origem própria mais próxima.',
         'O destino pode ser próprio ou aliado, a pelo menos '+TRADE_MIN_DISTANCE+' u. Quanto mais distantes os Centros, mais suprimentos a Nova rende na ida e na volta. Veja a distância e o pagamento no painel da nave.']],
       ['Exploração',['Sondas e naves científicas descobrem planetas. A ordem Escanear revela as reservas. Uma sonda em órbita leva 5 min. A segunda acelera a leitura em 10%, e cada sonda extra dá um bônus menor. O progresso aparece no painel e no planeta.','Use Somente explorar para revelar regiões sem escanear. Escanear automaticamente dá prioridade a planetas já descobertos que ainda não tiveram suas reservas reveladas.','O botão Sondas ociosas seleciona sondas e naves científicas sem ordens e com a automação desligada.','No mapa, o marcador âmbar indica um planeta pendente e o verde indica um planeta escaneado. Acompanhe as descobertas no Registro.']],
-      ['Estrelas anãs',['As anãs vermelhas, laranjas e amarelas aparecem na carta galáctica e no minimapa. Selecione uma estrela para ver o alcance e o tempo até o próximo pulso.',
+      ['Estrelas',['As anãs vermelhas, laranjas e amarelas e as gigantes azuis aparecem na carta galáctica e no minimapa. Selecione uma estrela para ver o alcance e o tempo até o próximo pulso.',
         'A onda se expande da estrela até o círculo tracejado. Quando alcança uma nave, causa dano ao casco e ao escudo e reduz a velocidade por alguns segundos. Contorne a região ou atravesse entre pulsos.']],
       ['Câmera',['WASD / setas movem a câmera. Arraste com botão do meio para percorrer o mapa.','Use a roda ou os botões Tática, Estratégica e Galáctica para ajustar o zoom.','Clique no minimapa para mover a câmera, ou clique direito para enviar a seleção. Espaço centraliza a base.']],
       ['Combate e manutenção',['F ordena avanço com ataque. X interrompe ordens. M inicia movimento, P pausa.','Construa estaleiros para produzir navios pesados. Operárias podem reparar estruturas aliadas.','Selecione naves armadas e clique com o botão direito no meteoro para interceptá-lo. Pequenos, médios e grandes destroem respectivamente 5%, 12% e 25% das reservas restantes de um planeta.','Use Patrulhar planeta para defender uma órbita ou Orbitar construção para acompanhar uma instalação própria ou aliada. Ajuste o raio e confira a prévia no mapa.','Pesquise Propulsão de dobra a partir do estágio II. Camuflagem, assimilação e espionagem exigem pesquisas próprias.']],
@@ -213,7 +216,7 @@ $('lobby').addEventListener('change',event=>{
   }
   if(key==='pop') $('popNote').hidden=lobby.pop<500;
   if(key==='difficulty') {for(const p of slots) if(p.id!==0) p.difficulty=lobby.difficulty;renderSlots();}
-  if(['map','size','density','seed','deposits','grouped'].includes(key)) drawPreviewMap();
+  if(['map','size','density','seed','deposits','grouped','stars'].includes(key)) drawPreviewMap();
 });
 library.addEventListener('change',event=>{
   const field=event.target.dataset.pref;

@@ -68,8 +68,8 @@ function cancelTaskToken(token) {
   const index=item.building.queue.indexOf(item.task);
   if(index<0) return;
   const name=taskName(human(),item.task);
-  cancelQueue(item.building,index);
-  toast(name+' · tarefa cancelada e recursos reembolsados.');
+  gameAction('cancel',{entity:item.building.id,job:item.task.id},()=>cancelQueue(item.building,index));
+  toast(isLanGame()?'Cancelamento enviado.':name+' · tarefa cancelada e recursos reembolsados.');
   refreshHud(true);
   if($('researchPanel').open) refreshResearch();
 }
@@ -275,7 +275,7 @@ $('researchPanel').addEventListener('click',event=>{
   const building=at(researchFacilityId),player=human();
   if(!alive(building)||building.owner!==player.id) return;
   if(key==='age'&&Number(button.dataset.researchStage)!==player.stage+1) return;
-  if(enqueue(building,'tech',key)) refreshHud(true);
+  if(orderProduction(building,'tech',key)) refreshHud(true);
   refreshResearch();
 });
 $('researchPanel').addEventListener('close',()=>{

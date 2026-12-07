@@ -1,0 +1,274 @@
+'use strict';
+
+const http=require('node:http');
+const crypto=require('node:crypto');
+const fs=require('node:fs');
+const path=require('node:path');
+const os=require('node:os');
+const vm=require('node:vm');
+const {performance}=require('node:perf_hooks');
+const {gzipSync}=require('node:zlib');
+
+const PORT=Number(process.env.PORT||3000);
+const MAX_ROOMS=8;
+const ONLINE_MS=12000;
+const IDLE_MS=120000;
+const MAX_BODY=512*1024;
+const REPLICA_HISTORY=240;
+const html=path.join(__dirname,'meridiano-estelar.html');
+const core=new vm.Script(['data','simulation','stellar','meteors','ai','lan-actions']
+  .map(name=>fs.readFileSync(path.join(__dirname,name+'.js'),'utf8')).join('\n')+
+  '\nglobalThis.engine={createGame,tick,applyLanAction,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS};');
+const template=vm.createContext();
+core.runInContext(template);
+const {defaults,colors}=template.engine;
+const rooms=new Map();
+
+const settingOptions={
+  map:['frontier','core','islands','void','rich','hostile','quadrants','random'],
+  size:[0,1,2,3,4,5,6,7],density:[.72,1,1.3],deposits:[.6,1,1.65],initial:[.55,1,2.35],
+  stage:[1,2,3,4],maxStage:[1,2,3,4],pop:[50,100,150,200,300,500,1000],speed:[.7,1,1.5,2],difficulty:[0,1,2,3],
+  victory:['conquest','economy','science','sandbox'],visibility:['hidden','explored','full'],peace:[0,3,8,15]
+};
+function roomSettings(input) {
+  const settings={...defaults};
+  for(const [key,value] of Object.entries(input||{})) {
+    if((Object.hasOwn(settingOptions,key)&&settingOptions[key].includes(value))||
+      typeof defaults[key]==='boolean'&&typeof value==='boolean') settings[key]=value;
+    if(key==='seed'&&typeof value==='string') settings.seed=value.trim().slice(0,48);
+  }
+  settings.maxStage=Math.max(settings.maxStage,settings.stage);
+  return settings;
+}
+const validName=value=>typeof value==='string'?value.trim().slice(0,22):'';
+function fail(message,status=400) {throw Object.assign(new Error(message),{status});}
+function roomMember(room,name) {
+  if(room.members.size>=8) fail('Esta sala já está cheia.',409);
+  const id=colors.findIndex((_,seat)=>![...room.members.values()].some(member=>member.id===seat));
+  const token=crypto.randomBytes(24).toString('hex');
+  const member={id,name:validName(name)||'Comandante '+(id+1),civ:id%5,team:0,seen:Date.now(),lastBatch:0};
+  room.members.set(token,member);
+  room.revision++;
+  return {room:describeRoom(room),token,id};
+}
+function describeRoom(room) {
+  const now=Date.now();
+  return {code:room.code,revision:room.revision,started:Boolean(room.match),settings:room.settings,ai:room.ai,
+    members:[...room.members.values()].map(({id,name,civ,team,seen})=>({id,name,civ,team,online:now-seen<ONLINE_MS}))};
+}
+function createRoom(name) {
+  if(rooms.size>=MAX_ROOMS) fail('O servidor atingiu o limite de salas.',503);
+  let code;
+  do {code=crypto.randomBytes(4).toString('hex').toUpperCase();} while(rooms.has(code));
+  const room={code,members:new Map(),ai:1,settings:{...defaults},revision:0,match:null};
+  rooms.set(code,room);
+  return roomMember(room,name);
+}
+function lobbyRoster(room) {
+  const members=[...room.members.values()];
+  const humans=members.map(member=>({id:member.id,name:member.name,civ:member.civ,team:member.team,control:'human',
+    color:colors[member.id],customColor:true,difficulty:room.settings.difficulty}));
+  const ais=colors.map((color,id)=>({id,color,name:'Comando IA '+(id+1),civ:id%5,team:0,control:'ai',difficulty:room.settings.difficulty}))
+    .filter(slot=>!humans.some(member=>member.id===slot.id)).slice(0,room.ai);
+  return [...humans,...ais].sort((a,b)=>a.id-b.id);
+}
+function startRoom(room) {
+  if(room.match) return;
+  const now=Date.now();
+  const disconnected=[...room.members].filter(([,member])=>now-member.seen>=ONLINE_MS);
+  if(room.members.size-disconnected.length<2) fail('É preciso ter pelo menos dois jogadores conectados.',409);
+  for(const [token] of disconnected) room.members.delete(token);
+  const config={...room.settings,seed:room.settings.seed||crypto.randomBytes(6).toString('hex').toUpperCase(),lan:true};
+  const roster=lobbyRoster(room);
+  if(config.victory==='conquest'&&roster[0].team&&roster.every(slot=>slot.team===roster[0].team)) config.victory='sandbox';
+  const notices=[];
+  let noticeId=0;
+  const context=vm.createContext({
+    recordLanNotice(owner,message,type,sound) {
+      notices.push({id:++noticeId,owner,message,type,sound});
+      if(notices.length>220) notices.shift();
+    }
+  });
+  core.runInContext(context);
+  const engine=context.engine;
+  const game=engine.createGame(config,roster);
+  const frame={engine,notices,version:0,elapsed:0,updated:performance.now(),published:0,records:{},fogKey:'',
+    meta:{version:game.version,config,size:game.size,seed:game.seed,mode:game.mode,fogCells:game.fogCells}};
+  publish(frame);
+  room.match=frame;
+  room.revision++;
+}
+function packFog(cells) {
+  const packed=Buffer.alloc(Math.ceil(cells.length/8));
+  for(let i=0;i<cells.length;i++) if(cells[i]) packed[i>>3]|=1<<(i%8);
+  return packed.toString('base64');
+}
+function publishRecords(frame,key,values) {
+  const records=frame.records[key]??=new Map();
+  const ids=new Set();
+  for(const value of values) {
+    ids.add(value.id);
+    const encoded=JSON.stringify(value);
+    if(encoded!==records.get(value.id)?.encoded) records.set(value.id,{value,encoded,version:frame.version});
+  }
+  for(const [id,entry] of records) {
+    if(ids.has(id)) continue;
+    if(entry.value) records.set(id,{value:null,version:frame.version});
+    else if(frame.version-entry.version>REPLICA_HISTORY) records.delete(id);
+  }
+}
+function publish(frame) {
+  const {engine}=frame, game=engine.state(), runtime=engine.runtime();
+  frame.version++;
+  for(const key of ['units','buildings','planets','meteors','stars']) publishRecords(frame,key,game[key]);
+  publishRecords(frame,'players',game.players.map(({explored,deliveries,discoveries,...player})=>player));
+  const fogKey=runtime.nextVision+':'+runtime.layoutVersion;
+  if(fogKey!==frame.fogKey) {
+    frame.fogKey=fogKey;
+    publishRecords(frame,'fog',game.players.map(player=>({id:player.id,
+      explored:packFog(player.explored),visible:packFog(runtime.fog.get(player.id))})));
+  }
+  frame.summary={time:game.time,relations:{...game.relations},marketPrices:[...game.marketPrices],hazard:game.hazard,
+    hazardUntil:game.hazardUntil,lanWinners:game.lanWinners||null,layout:runtime.layoutVersion,
+    effects:runtime.effects.slice(),scanFlashes:[...runtime.scanFlashes]};
+  frame.published=performance.now();
+}
+function matchState(room,member,input) {
+  const frame=room.match;
+  if(!frame) fail('A partida ainda está na sala de espera.',409);
+  const since=Number.isInteger(input.since)&&input.since>0&&input.since<=frame.version&&frame.version-input.since<=REPLICA_HISTORY?input.since:0;
+  const records={};
+  for(const [key,entries] of Object.entries(frame.records)) {
+    records[key]=[];
+    for(const [id,entry] of entries) if(entry.version>since&&(since||entry.value))
+      records[key].push([id,entry.value?JSON.parse(entry.encoded):null]);
+  }
+  return {version:frame.version,meta:since?null:frame.meta,summary:frame.summary,records,
+    notices:frame.notices.filter(notice=>notice.owner===member.id&&notice.id>(Number(input.notice)||0))};
+}
+function addressList() {
+  return Object.values(os.networkInterfaces()).flat().filter(item=>item.family==='IPv4'&&!item.internal)
+    .map(item=>item.address);
+}
+function send(res,status,value,req) {
+  const content=Buffer.from(JSON.stringify(value));
+  const gzip=content.length>1600&&/\bgzip\b/.test(req.headers['accept-encoding']||'');
+  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',
+    ...(gzip?{'Content-Encoding':'gzip'}:{})});
+  res.end(gzip?gzipSync(content,{level:1}):content);
+}
+async function readMessage(req) {
+  if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')||req.headers['sec-fetch-site']==='cross-site')
+    fail('Requisição LAN inválida.',415);
+  const chunks=[];
+  let length=0;
+  for await(const chunk of req) {
+    length+=chunk.length;
+    if(length>MAX_BODY) fail('Mensagem LAN muito grande.',413);
+    chunks.push(chunk);
+  }
+  try {
+    const data=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if(data&&typeof data==='object'&&!Array.isArray(data)) return data;
+  } catch {}
+  fail('Mensagem LAN inválida.');
+}
+function handleMessage(input) {
+  if(input.op==='create') return createRoom(input.name);
+  const room=rooms.get(input.code);
+  if(!room) fail('Sala não encontrada.',404);
+  if(input.op==='join') {
+    if(room.match) fail('A partida já começou.',409);
+    for(const [token,member] of room.members) {
+      if(member.id!==0&&Date.now()-member.seen>IDLE_MS) {room.members.delete(token);room.revision++;}
+    }
+    return roomMember(room,input.name);
+  }
+  const member=room.members.get(input.token);
+  if(!member) fail('Sua sessão LAN expirou.',401);
+  member.seen=Date.now();
+  switch(input.op) {
+    case 'room':return describeRoom(room);
+    case 'profile':
+      if(room.match) fail('A partida já começou.',409);
+      if(validName(input.name)) member.name=validName(input.name);
+      if(Number.isInteger(input.civ)&&input.civ>=-1&&input.civ<5) member.civ=input.civ;
+      if(Number.isInteger(input.team)&&input.team>=0&&input.team<=4) member.team=input.team;
+      room.revision++;
+      return describeRoom(room);
+    case 'settings':
+      if(member.id!==0||room.match) fail('Somente o anfitrião pode configurar a sala.',403);
+      room.settings=roomSettings(input.settings);
+      if(Number.isInteger(input.ai)) room.ai=Math.min(8,Math.max(0,input.ai));
+      room.revision++;
+      return describeRoom(room);
+    case 'start':
+      if(member.id!==0) fail('Somente o anfitrião pode iniciar.',403);
+      startRoom(room);
+      return describeRoom(room);
+    case 'state':return matchState(room,member,input);
+    case 'orders': {
+      if(!room.match) fail('A partida ainda não começou.',409);
+      if(!Array.isArray(input.actions)||input.actions.length>1100||!Number.isInteger(input.batch)||input.batch<=0)
+        fail('Ordens LAN inválidas.');
+      if(input.batch<=member.lastBatch) return {rejected:0,batch:member.lastBatch};
+      member.lastBatch=input.batch;
+      let rejected=0;
+      for(const action of input.actions) {
+        if(!room.match.engine.applyLanAction(member.id,action)) rejected++;
+      }
+      publish(room.match);
+      return {rejected,batch:member.lastBatch};
+    }
+    case 'leave':
+      room.members.delete(input.token);
+      room.revision++;
+      if(!room.members.size||member.id===0&&!room.match) rooms.delete(room.code);
+      return {};
+    default:fail('Operação LAN desconhecida.',404);
+  }
+}
+const server=http.createServer(async(req,res)=>{
+  try {
+    const pathname=new URL(req.url,'http://localhost').pathname;
+    if(pathname==='/api/lan/info'&&req.method==='GET') {
+      send(res,200,{port:PORT,addresses:addressList()},req);return;
+    }
+    if(pathname==='/api/lan'&&req.method==='POST') {
+      send(res,200,handleMessage(await readMessage(req)),req);return;
+    }
+    if(['GET','HEAD'].includes(req.method)&&['/','/star-trek-empires.html','/meridiano-estelar.html','/download'].includes(pathname)) {
+      const content=await fs.promises.readFile(html);
+      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Length':content.length,'Cache-Control':'no-cache',
+        ...(pathname==='/download'?{'Content-Disposition':'attachment; filename="star-trek-empires.html"'}:{})});
+      res.end(req.method==='GET'?content:undefined);
+      return;
+    }
+    fail('Página não encontrada.',404);
+  } catch(error) {
+    if(!error.status) console.error(error);
+    if(!res.headersSent) send(res,error.status||500,{error:error.status?error.message:'O servidor LAN não conseguiu concluir a ação.'},req);
+    else res.end();
+  }
+});
+setInterval(()=>{
+  const now=performance.now(), current=Date.now();
+  for(const [code,room] of rooms) {
+    if([...room.members.values()].every(member=>current-member.seen>IDLE_MS)) {rooms.delete(code);continue;}
+    const frame=room.match;
+    if(!frame||frame.engine.state().lanWinners) continue;
+    const {engine}=frame, step=engine.step;
+    frame.elapsed+=Math.min(.25,(now-frame.updated)/1000)*engine.state().config.speed;
+    frame.updated=now;
+    try {
+      while(frame.elapsed>=step&&!engine.state().lanWinners) {engine.tick(step);frame.elapsed-=step;}
+      if(now-frame.published>=105||engine.state().lanWinners) publish(frame);
+    } catch(error) {
+      console.error(error);rooms.delete(code);
+    }
+  }
+},25).unref();
+server.listen(PORT,'0.0.0.0',()=>{
+  console.log('Star Trek Empires LAN · http://localhost:'+PORT);
+  for(const ip of addressList()) console.log('Rede local · http://'+ip+':'+PORT);
+});

@@ -110,7 +110,7 @@ function generateGalaxy(config, slots) {
     if(random()<.022) rich*=1.55;
     add(x,y,type,rich);
   }
-  return {size,seed,mode,starts,planets,stars:generateStars(size,seed,starts,planets)};
+  return {size,seed,mode,starts,planets,stars:config.stars===false?[]:generateStars(size,seed,starts,planets)};
 }
 
 function createGame(config, slots, mission=null) {
@@ -158,7 +158,7 @@ function initRuntime() {
   game.meteors??=[];
   game.meteorCount??=0;
   game.nextMeteor??=game.time+34+(game.seed%17);
-  game.stars??=generateStars(game.size,game.seed,game.players,game.planets,game.time,game.buildings.filter(alive));
+  game.stars??=game.config.stars===false?[]:generateStars(game.size,game.seed,game.players,game.planets,game.time,game.buildings.filter(alive));
   game.marketPrices??=[...MARKET_BASE_PRICES];
   runtime={
     entities:new Map(),players:new Map(game.players.map(p=>[p.id,p])),staticGrid:new Sectors(),dynamicGrid:new Sectors(380),
@@ -205,7 +205,7 @@ function initRuntime() {
   countFleetUpkeep();
 }
 const faction = id => runtime.players.get(id);
-const human = () => game.players.find(p=>p.human);
+const human = () => game.players.find(p=>game.networkViewer===undefined?p.human:p.id===game.networkViewer);
 const at = id => runtime.entities.get(id);
 const planetAt = id => runtime.planets.get(id);
 const defFor = entity => entity.structure?BUILD[entity.kind]:UNIT[entity.kind];
@@ -271,7 +271,8 @@ const known = (owner,p) => {
 };
 const hasOwnSurvey = (owner,planet) => faction(owner).knowledge[planet.id]>=3;
 function canMinePlanet(owner,planet) {
-  return Boolean(planet&&hasOwnSurvey(owner,planet)&&(faction(owner).human||!hasOwnSurvey(human().id,planet)));
+  return Boolean(planet&&hasOwnSurvey(owner,planet)&&(faction(owner).human||
+    !game.players.some(player=>player.human&&hasOwnSurvey(player.id,planet))));
 }
 
 function visionRadius(entity) {
@@ -357,10 +358,11 @@ function attackAssignments(owner) {
 
 function notifyPlayer(owner,message,type='info',sound=type) {
   if(!faction(owner)?.human) return;
+  if(typeof recordLanNotice==='function') {recordLanNotice(owner,message,type,sound);return;}
   game.logs.push({time:game.time,message,type});
   if(game.logs.length>130) game.logs.shift();
   if(typeof toast==='function') toast(message,type);
-  if(typeof playSound==='function') playSound(sound);
+  if(typeof playSound==='function'&&sound!=='attack'&&sound!=='meteor') playSound(sound);
 }
 
 function planetDepletion(planet) {
@@ -397,7 +399,7 @@ function blockingBody(from,to,clearance=18) {
 }
 function navigablePoint(x,y) {
   const point={x:clamp(x,12,game.size-12),y:clamp(y,12,game.size-12)};
-  for(const p of nearNavigationBodies(point,157)) {
+  for(const p of nearNavigationBodies(point,180)) {
     if(dist(point,p)>p.r+21) continue;
     const angle=Math.atan2(point.y-p.y,point.x-p.x);
     point.x=clamp(p.x+Math.cos(angle)*(p.r+35),12,game.size-12);
@@ -526,7 +528,9 @@ function shipUpkeep(unit) {
   if(unit.structure) return 0;
   const order=unit.current;
   const inPlanetOrbit=order&&order.type===PLANET_ORBIT_ORDERS[unit.mode]&&planetAt(order.planet);
-  return UNIT[unit.kind].upkeep*(inPlanetOrbit ? .5 : 1);
+  const probeOrbitingFacility=UNIT[unit.kind].scan&&unit.mode==='patrol'&&order?.type==='patrol'&&
+    order.planet===undefined&&canOrbit(unit,orbitalBody(order));
+  return UNIT[unit.kind].upkeep*(inPlanetOrbit||probeOrbitingFacility ? .5 : 1);
 }
 const fleetUpkeep = owner => runtime.fleetUpkeep.get(owner)||0;
 function countFleetUpkeep() {
@@ -541,8 +545,10 @@ function chargeFleetUpkeep(dt) {
     const required=fleetUpkeep(player.id)*dt/60;
     const stock=player.bank[1];
     const coverage=required>0&&stock<required?Math.max(0,stock/required):1;
-    if(player.human&&coverage<.999&&player.supplyCoverage>=.999&&game.time>=runtime.nextSupplyAlert) {
+    const nextAlert=game.config.lan?(player.nextSupplyAlert||0):runtime.nextSupplyAlert;
+    if(player.human&&coverage<.999&&player.supplyCoverage>=.999&&game.time>=nextAlert) {
       runtime.nextSupplyAlert=game.time+45;
+      if(game.config.lan) player.nextSupplyAlert=runtime.nextSupplyAlert;
       notifyPlayer(player.id,'Suprimentos esgotados · naves inoperantes. Operárias em serviço.','warn');
     }
     player.supplyCoverage=coverage;
@@ -608,7 +614,7 @@ function enqueue(building,type,key) {
   if(type==='unit'&&def.index>=5&&p.civ===3) duration*=1.16;
   if(type==='unit'&&building.kind==='shipyard'&&p.tech.production_line) duration*=.88;
   if(key==='age') duration*=1+(p.stage-1)*.28;
-  building.queue.push({type,key,cost,left:duration,total:duration});
+  building.queue.push({type,key,cost,left:duration,total:duration,...(game.config.lan?{id:game.nextId++}:{})});
   return true;
 }
 function cancelQueue(building,index) {
@@ -1171,9 +1177,17 @@ function applyDamage(attacker,target,damage,kind) {
     attackerFaction.combatScore=(attackerFaction.combatScore||0)+absorbed+Math.min(target.hp,damageToHull);
     p.combatSignal={x:target.x,y:target.y,time:game.time,attacker:attacker.owner};
     const humanCombat=(p.human||attackerFaction.human)&&hostile(attacker.owner,target.owner);
-    if(humanCombat) runtime.combatAlert={x:target.x,y:target.y,until:game.time+8};
-    if(humanCombat&&p.human&&game.time>=runtime.nextAttackAlert) {
+    if(humanCombat) {
+      const alert={x:target.x,y:target.y,until:game.time+8};
+      if(game.config.lan) {
+        if(p.human) p.combatAlert=alert;
+        if(attackerFaction.human) attackerFaction.combatAlert=alert;
+      } else runtime.combatAlert=alert;
+    }
+    const nextAlert=game.config.lan?(p.nextAttackAlert||0):runtime.nextAttackAlert;
+    if(humanCombat&&p.human&&game.time>=nextAlert) {
       runtime.nextAttackAlert=game.time+9;
+      if(game.config.lan) p.nextAttackAlert=runtime.nextAttackAlert;
       const name=target.structure?BUILD[target.kind].name:CIVS[p.civ].hulls[UNIT[target.kind].index];
       notifyPlayer(p.id,'Ataque inimigo · '+name+' sob fogo.','warn','attack');
     }
@@ -1430,7 +1444,7 @@ function updateUnit(unit,dt) {
   }
 }
 function updateVictory() {
-  if(game.result) return;
+  if(game.result||game.lanWinners) return;
   const p=human();
   const goal=game.mission?.goal||game.config.victory;
   for(const other of game.players) {
@@ -1441,7 +1455,17 @@ function updateVictory() {
     const military=unitsOf(other.id).some(u=>alive(u)&&UNIT[u.kind].attack);
     if(ownsBase||canRebuild||military) continue;
     other.defeated=true;
-    notifyPlayer(p.id,other.name+' perdeu a capacidade de combate.','warn');
+    for(const player of game.config.lan?game.players:[p]) notifyPlayer(player.id,other.name+' perdeu a capacidade de combate.','warn');
+  }
+  if(game.config.lan) {
+    const remaining=game.players.filter(player=>!player.defeated);
+    const winner=goal==='economy'?remaining.find(player=>player.totalDelivered>=12500):
+      goal==='science'?remaining.find(player=>player.stage>=game.config.maxStage&&Object.keys(player.tech).length>=6&&player.scanCount>=6):null;
+    if(winner) game.lanWinners=remaining.filter(player=>player===winner||game.config.sharedWin&&ally(winner.id,player.id)).map(player=>player.id);
+    else if(goal==='conquest'&&remaining.every(a=>remaining.every(b=>ally(a.id,b.id)))) {
+      game.lanWinners=(game.config.sharedWin?remaining:remaining.sort((a,b)=>b.combatScore-a.combatScore||b.totalDelivered-a.totalDelivered).slice(0,1)).map(player=>player.id);
+    }
+    return;
   }
   let winner=null;
   if(p.defeated) winner='defeat';
@@ -1465,17 +1489,18 @@ function updateEvent() {
   if(!game.config.events||game.time<game.nextEvent) return;
   game.nextEvent=game.time+60+randomState(game)*75;
   game.hazardUntil=game.time+21+randomState(game)*18;
-  const knownAnomalies=game.planets.filter(p=>p.type===8&&known(human().id,p)>0);
+  const observer=game.config.lan?choose(()=>randomState(game),game.players.filter(p=>p.human&&!p.defeated)):human();
+  const knownAnomalies=observer?game.planets.filter(p=>p.type===8&&known(observer.id,p)>0):[];
   game.hazard='Tempestade iônica';
   if(knownAnomalies.length&&randomState(game)<.42) {
     const p=knownAnomalies[Math.floor(randomState(game)*knownAnomalies.length)];
     const amount=160+Math.floor(randomState(game)*290);
     p.reserves[2]+=amount; p.original[2]+=amount;
-    notifyPlayer(human().id,'Um sinal de '+p.name+' revelou novos cristais.','scan');
+    notifyPlayer(observer.id,'Um sinal de '+p.name+' revelou novos cristais.','scan');
     game.hazardUntil=0;
   } else {
     for(const planet of game.planets.filter(p=>p.hazard)) planet.pulse=game.time+1.2;
-    notifyPlayer(human().id,'Tempestade iônica · anomalias reduzem temporariamente a extração.','warn');
+    for(const player of game.config.lan?game.players:[human()]) notifyPlayer(player.id,'Tempestade iônica · anomalias reduzem temporariamente a extração.','warn');
   }
 }
 function tick(dt) {

@@ -249,6 +249,7 @@ function resetUI() {
   setMode(null);hideDrawer();closeQuick();
   setBottomHud(false);
   $('notices').replaceChildren();
+  threatSounds.combat=false;threatSounds.meteor=null;
 }
 function openOperation(restore) {
   if(!game) return;
@@ -576,9 +577,14 @@ function combatAlertPoint() {
   return alert&&game.time<alert.until?alert:null;
 }
 const meteorAlertTarget = () => game.config.meteors?game.meteors.findLast(alive):null;
+const threatSounds={combat:false,meteor:null};
 function refreshThreatAlerts() {
   const combat=combatAlertPoint();
   const meteor=meteorAlertTarget();
+  if(!combat) threatSounds.combat=false;
+  else if(!threatSounds.combat&&playSound('attack')) threatSounds.combat=true;
+  if(!meteor) threatSounds.meteor=null;
+  else if(threatSounds.meteor!==meteor.id&&playSound('meteor')) threatSounds.meteor=meteor.id;
   $('combatAlert').hidden=!combat;
   $('meteorAlert').hidden=!meteor;
   $('hudAlerts').hidden=!combat&&!meteor;
@@ -695,9 +701,11 @@ function refreshHud(force=false) {
   $('clock').textContent=clockLabel(game.time);
   $('clock').dateTime='PT'+Math.floor(game.time)+'S';
   refreshThreatAlerts();
+  $('lanMatchStatus').hidden=!isLanGame();
+  $('pause').disabled=isLanGame();
   $('pause').textContent=ui.paused?'▶':'Ⅱ';
   $('pause').setAttribute('aria-label',ui.paused?'Retomar partida':'Pausar');
-  $('pause').title=ui.paused?'Retomar partida (P)':'Pausar (P)';
+  $('pause').title=isLanGame()?'A partida LAN funciona em tempo real.':ui.paused?'Retomar partida (P)':'Pausar (P)';
   $('pause').setAttribute('aria-pressed',String(ui.paused));
   $('mute').textContent=prefs.sound?'◖':'×';
   $('mute').setAttribute('aria-label',prefs.sound?'Silenciar':'Ativar som');
@@ -726,14 +734,14 @@ function assignGather(planet,resource,append=false,baseOnly=false) {
     for(const [index,unit] of available.entries()) {
       const order={type:'gather',planet:planet.id,resource,retarget:false};
       if(priorities.length) order.preferredResource=priorities[index%priorities.length];
-      command(unit,order,append);
+      orderShip(unit,order,append);
     }
     if(available.length) toast((queued?'Extração adicionada à fila':available.length+' '+
       (available.length===1?'operária atribuída':'operárias atribuídas'))+' · '+planet.name+'.');
     if(available.length<workers.length) toast(available.length?'Algumas operárias estão com a fila cheia.':
       'A fila das operárias está cheia. Aguarde uma ordem terminar.','warn');
   } else if(bases.length) {
-    for(const base of bases) base.rally={type:'gather',planet:planet.id,resource,retarget:false};
+    for(const base of bases) orderRally(base,{type:'gather',planet:planet.id,resource,retarget:false});
     toast('Ponto de reunião definido · '+planet.name+'.');
   } else toast('Selecione operárias ou uma Estação de Comando.','warn');
   closeQuick();setMode(null);refreshHud(true);
@@ -744,7 +752,7 @@ function assignScan(planet,append=false) {
   if(!units.length) {toast('Produza uma sonda ou uma nave científica.','warn');return;}
   const ready=units.filter(unit=>!surveyingPlanet(unit,planet));
   if(!ready.length) {toast('Escaneamento em andamento.');return;}
-  for(const unit of ready) command(unit,{type:'scan',planet:planet.id},append);
+  for(const unit of ready) orderShip(unit,{type:'scan',planet:planet.id},append);
   closeQuick();setMode(null);toast('Escaneamento atribuído · '+(known(human().id,planet)>=2?planet.name:'sinal desconhecido')+'.');
 }
 function chooseResource(planet,x,y,append,baseOnly=false) {
@@ -778,16 +786,16 @@ function executeCommand(action,event) {
   const base=active.find(e=>e.structure);
   const planet=ui.planet===null?null:planetAt(ui.planet);
   switch(type) {
-    case 'train':if(!enqueue(base,'unit',argument)) toast('Produção indisponível.','warn');break;
+    case 'train':if(!orderProduction(base,'unit',argument)) toast('Produção indisponível.','warn');break;
     case 'openResearch':if(base) openResearch(base);break;
     case 'openMarket':if(base) showMarket(base.id);break;
     case 'buildMenu':setMode({catalog:true});break;
     case 'build':setMode({build:argument},BUILD[argument].refines===undefined?
       'Posicione a construção · Shift repete · Esc cancela':'Refinaria a até '+REFINERY_PIPE_RANGE+' u de um Posto · Shift repete');break;
     case 'cancelMode':setMode(null);break;
-    case 'hold':for(const ship of ships) command(ship,{type:'hold'},event.shiftKey);break;
-    case 'stop':for(const ship of ships) {ship.queue=[];ship.autoScout=false;ship.autoRepair=false;finish(ship);}setMode(null);break;
-    case 'unload':for(const ship of ships.filter(e=>e.kind==='worker'&&e.cargo>0)) command(ship,{type:'unload'},event.shiftKey);break;
+    case 'hold':for(const ship of ships) orderShip(ship,{type:'hold'},event.shiftKey);break;
+    case 'stop':for(const ship of ships) orderFleetMode(ship,'stop');setMode(null);break;
+    case 'unload':for(const ship of ships.filter(e=>e.kind==='worker'&&e.cargo>0)) orderShip(ship,{type:'unload'},event.shiftKey);break;
     case 'scan':if(planet) assignScan(planet,event.shiftKey);break;
     case 'mine':{
       if(!planet) break;
@@ -798,7 +806,7 @@ function executeCommand(action,event) {
     case 'redirect':{
       const working=ships.filter(e=>e.kind==='worker'&&e.current?.type==='gather');
       const enable=!working.every(ship=>ship.current.retarget);
-      for(const unit of working) unit.current.retarget=enable;
+      for(const unit of working) orderFleetMode(unit,'redirect',enable);
       toast(working.length?(enable?'Redirecionamento após esgotamento ativado.':'Redirecionamento após esgotamento desativado.'):'Atribua primeiro uma rota de extração.');
       break;
     }
@@ -822,7 +830,7 @@ function executeCommand(action,event) {
       const fleet=ships.filter(canWarp);
       if(!fleet.length) break;
       const active=!fleet.some(ship=>ship.autoWarp);
-      for(const ship of fleet) ship.autoWarp=active;
+      for(const ship of fleet) orderFleetMode(ship,'warp',active);
       toast('Dobra automática '+(active?'ativada.':'desativada.'));
       break;
     }
@@ -830,13 +838,7 @@ function executeCommand(action,event) {
       const scouts=ships.filter(ship=>UNIT[ship.kind].scan);
       if(!scouts.length) break;
       const active=!scouts.every(scout=>scout.autoScout===type);
-      for(const scout of scouts) {
-        const replaceOrders=active&&!event.shiftKey;
-        if(replaceOrders) scout.queue=[];
-        if(replaceOrders||scout.current?.automatic) finish(scout);
-        if(active) scout.wake=game.time;
-        scout.autoScout=active?type:false;
-      }
+      for(const scout of scouts) orderFleetMode(scout,'scout',active?type:false,event.shiftKey);
       const name=type==='explore'?'Exploração automática':'Escaneamento automático';
       toast(name+(active?' · ativado.':' · desativado.'));
       break;
@@ -846,20 +848,14 @@ function executeCommand(action,event) {
       if(!workers.length) break;
       const mode=type==='autoRepairStructures'?'structures':'ships';
       const active=!workers.every(worker=>worker.autoRepair===mode);
-      for(const worker of workers) {
-        const replaceOrders=active&&!event.shiftKey;
-        if(replaceOrders) worker.queue=[];
-        if(replaceOrders||worker.current?.type==='repair'&&worker.current.automatic) finish(worker);
-        worker.autoRepair=active?mode:false;
-        worker.wake=game.time;
-      }
+      for(const worker of workers) orderFleetMode(worker,'repair',active?mode:false,event.shiftKey);
       toast('Reparo automático de '+(mode==='structures'?'construções':'naves')+(active?' ativado.':' desativado.'));
       break;
     }
     case 'cloak':{
       const fleet=ships.filter(ship=>UNIT[ship.kind].index>=4);
       const enable=!fleet.every(unit=>unit.cloak);
-      for(const ship of fleet) turnCloak(ship,enable);
+      for(const ship of fleet) orderFleetMode(ship,'cloak',enable);
       break;
     }
     case 'trade':case 'repair':case 'intel':case 'assimilate':case 'attackMove':case 'move':case 'rally':case 'scanMode':case 'patrolMode':{

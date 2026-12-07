@@ -1,0 +1,138 @@
+function configureFleetShip(unit,mode,value,append=false) {
+  if(mode==='stop') {
+    unit.queue=[];unit.autoScout=false;unit.autoRepair=false;finish(unit);
+  } else if(mode==='warp'&&canWarp(unit)) unit.autoWarp=Boolean(value);
+  else if(mode==='cloak') turnCloak(unit,Boolean(value));
+  else if(mode==='redirect'&&unit.current?.type==='gather') unit.current.retarget=Boolean(value);
+  else if(mode==='scout'&&UNIT[unit.kind].scan&&[false,'explore','autoScan'].includes(value)) {
+    const replace=value&&!append;
+    if(replace) unit.queue=[];
+    if(replace||unit.current?.automatic) finish(unit);
+    if(value) unit.wake=game.time;
+    unit.autoScout=value;
+  } else if(mode==='repair'&&unit.kind==='worker'&&[false,'structures','ships'].includes(value)) {
+    const replace=value&&!append;
+    if(replace) unit.queue=[];
+    if(replace||unit.current?.type==='repair'&&unit.current.automatic) finish(unit);
+    unit.autoRepair=value;unit.wake=game.time;
+  }
+}
+
+function lanPoint(point) {
+  return point&&Number.isFinite(point.x)&&Number.isFinite(point.y)&&
+    point.x>=0&&point.y>=0&&point.x<=game.size&&point.y<=game.size;
+}
+const lanResource = resource => resource==='auto'||Number.isInteger(resource)&&resource>=0&&resource<RES.length;
+function lanShipOrder(unit,raw) {
+  if(!raw||typeof raw!=='object') return null;
+  const type=raw.type, owner=unit.owner, def=UNIT[unit.kind], p=faction(owner);
+  const target=Number.isInteger(raw.target)?at(raw.target):null;
+  const planet=Number.isInteger(raw.planet)?planetAt(raw.planet):null;
+  switch(type) {
+    case 'move':case 'attackMove':
+      return lanPoint(raw)?{type,x:raw.x,y:raw.y}:null;
+    case 'hold':return {type};
+    case 'attack':
+      return def.attack&&attackable(unit,target)&&(target.meteor||visibleEntity(owner,target))?{type,target:target.id}:null;
+    case 'build':
+      return unit.kind==='worker'&&alive(target)&&target.structure&&target.build<1&&ally(owner,target.owner)?{type,target:target.id}:null;
+    case 'repair':
+      return canRepair(unit,target)?{type,target:target.id}:null;
+    case 'unload':
+      return unit.kind==='worker'?{type,target:compatibleDock(target,owner,unit.cargoType)?target.id:undefined}:null;
+    case 'gather':
+      if(unit.kind!=='worker'||!canMinePlanet(owner,planet)||!lanResource(raw.resource)) return null;
+      return {type,planet:planet.id,resource:raw.resource,retarget:false,
+        preferredResource:Number.isInteger(raw.preferredResource)&&lanResource(raw.preferredResource)?raw.preferredResource:undefined};
+    case 'scan':
+      return def.scan&&planet&&!hasOwnSurvey(owner,planet)?{type,planet:planet.id}:null;
+    case 'patrol': {
+      const body=planet||(target?.structure?target:null);
+      if(!canOrbit(unit,body)) return null;
+      const limits=patrolLimits(body);
+      return {type,...(planet?{planet:planet.id}:{target:target.id}),
+        radius:Number.isFinite(raw.radius)?clamp(raw.radius,limits.min,limits.max):limits.initial,
+        patrolSpeed:Number.isFinite(raw.patrolSpeed)?clamp(raw.patrolSpeed,1,unitSpeed(unit)*.70):undefined,
+        spacing:Number.isFinite(raw.spacing)?clamp(raw.spacing,-Math.PI,Math.PI):0};
+    }
+    case 'trade': {
+      const from=at(raw.from);
+      return def.trade&&canTradeRoute(owner,from,target)?{type,from:from.id,target:target.id}:null;
+    }
+    case 'assimilate':
+      return p.civ===2&&p.tech.assimilate&&def.index>=4&&alive(target)&&!target.structure&&!target.meteor&&
+        hostile(owner,target.owner)&&visibleEntity(owner,target)?{type,target:target.id}:null;
+    case 'intel':
+      return p.civ===3&&p.tech.intel&&def.scan&&alive(target)&&target.structure&&opposed(owner,target.owner)&&
+        visibleEntity(owner,target)?{type,target:target.id}:null;
+    default:return null;
+  }
+}
+
+function applyLanAction(owner,action) {
+  const p=faction(owner);
+  if(!p?.human||p.defeated||!action||game.lanWinners) return false;
+  const entity=at(action.entity);
+  const owned=alive(entity)&&entity.owner===owner;
+  const ship=owned&&!entity.structure?entity:null;
+  const building=owned&&entity.structure?entity:null;
+  switch(action.type) {
+    case 'order': {
+      const order=ship&&lanShipOrder(ship,action.order);
+      if(!order||action.append&&!canQueueOrder(ship)) return false;
+      command(ship,order,action.append===true);return true;
+    }
+    case 'fleet':
+      if(!ship||!['stop','warp','cloak','redirect','scout','repair'].includes(action.mode)) return false;
+      configureFleetShip(ship,action.mode,action.value,action.append===true);return true;
+    case 'place': {
+      if(typeof action.kind!=='string'||!Object.hasOwn(BUILD,action.kind)||!lanPoint(action.point)||!Array.isArray(action.builders)) return false;
+      const workers=[...new Set(action.builders)].map(at).filter(u=>alive(u)&&u.owner===owner&&u.kind==='worker');
+      return Boolean(placeBuilding(owner,action.kind,action.point,workers,action.append===true));
+    }
+    case 'queue':
+      if(!building||typeof action.key!=='string') return false;
+      if(action.job==='unit'&&Object.hasOwn(UNIT,action.key)) return enqueue(building,'unit',action.key);
+      return action.job==='tech'&&Object.hasOwn(TECH,action.key)&&enqueue(building,'tech',action.key);
+    case 'cancel': {
+      const index=building?.queue.findIndex(task=>task.id===action.job);
+      if(index===undefined||index<0) return false;
+      cancelQueue(building,index);return true;
+    }
+    case 'rally': {
+      if(!building||!['base','shipyard','market'].includes(building.kind)) return false;
+      const order=action.order;
+      if(order?.type==='move'&&lanPoint(order)) building.rally={type:'move',...navigablePoint(order.x,order.y)};
+      else if(order?.type==='gather'&&building.kind==='base'&&canMinePlanet(owner,planetAt(order.planet))&&lanResource(order.resource))
+        building.rally={type:'gather',planet:order.planet,resource:order.resource,retarget:false};
+      else return false;
+      return true;
+    }
+    case 'exchange':
+      return building&&typeof action.buy==='boolean'&&marketExchange(p,building,action.resource,action.buy);
+    case 'transfer': {
+      const other=faction(action.to);
+      return Number.isInteger(action.quantity)&&Number.isInteger(action.resource)&&
+        action.resource>=0&&action.resource<RES.length&&transferResources(p,other,action.resource,action.quantity);
+    }
+    case 'relation': {
+      const other=faction(action.to);
+      if(!other||other===p||other.defeated||game.config.locked||!game.config.diplomacy||
+        !['ally','enemy','neutral'].includes(action.relation)) return false;
+      game.relations[keyFor(owner,other.id)]=action.relation;
+      runtime.layoutVersion++;updateVision();return true;
+    }
+    case 'coordinate': {
+      const other=faction(action.to);
+      if(!other||other.human||other.defeated||!ally(owner,other.id)||!lanPoint(action.point)||
+        !['attack','defend','base','reinforce','send','rally','joint','explore'].includes(action.order)||
+        action.order==='send'&&!game.config.commerce) return false;
+      const target=at(action.target);
+      if(action.order==='attack'&&(!alive(target)||target.meteor||!opposed(owner,target.owner)||!visibleEntity(owner,target))) return false;
+      other.standingOrders={id:game.time+game.nextId++,sender:owner,type:action.order,x:action.point.x,y:action.point.y,
+        target:target?.id,startAt:game.time+8,ends:game.time+63};
+      return true;
+    }
+    default:return false;
+  }
+}

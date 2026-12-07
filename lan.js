@@ -1,0 +1,297 @@
+const lanEndpoint='/api/lan';
+const lanStorage='star-trek-lan-session';
+let lan=null;
+const isLanGame=()=>Boolean(game?.config.lan&&game.networkViewer!==undefined);
+
+async function lanRequest(op,body={},connection=lan) {
+  if(location.protocol==='file:') throw Error('Abra o jogo pelo servidor LAN no computador anfitrião.');
+  const data={op,...(connection?{code:connection.code,token:connection.token}:{}),...body};
+  const response=await fetch(lanEndpoint,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(data),cache:'no-store',signal:AbortSignal.timeout(6000)});
+  let content;
+  try {content=await response.json();} catch {throw Error('Inicie o servidor LAN com node lan-server.js.');}
+  if(!response.ok) throw Object.assign(new Error(content.error||'O servidor LAN está indisponível.'),{status:response.status});
+  return content;
+}
+function persistLan(connection) {
+  try {
+    if(connection) sessionStorage.setItem(lanStorage,JSON.stringify({id:connection.id,code:connection.code,token:connection.token}));
+    else sessionStorage.removeItem(lanStorage);
+  } catch {}
+}
+function readLanSession() {
+  try {return JSON.parse(sessionStorage.getItem(lanStorage)||'null');} catch {return null;}
+}
+function lanInviteURL(code,info) {
+  const invite=new URL(location.pathname,location.origin);
+  if(['localhost','127.0.0.1','[::1]','0.0.0.0'].includes(invite.hostname)&&info?.addresses.length) {
+    invite.hostname=info.addresses[0];
+    invite.port=info.port;
+  }
+  invite.searchParams.set('lan',code);
+  return invite.href;
+}
+function lanMessage(message='') {$('lanMessage').textContent=message;}
+function renderLanRoom(connection,room) {
+  const previous=connection.room;
+  if(previous&&previous.revision>room.revision) return;
+  connection.room=room;
+  const mine=room.members.find(member=>member.id===connection.id);
+  $('lanEntry').hidden=true;$('lanRoom').hidden=false;
+  $('lanRoomCode').textContent='Sala '+connection.code;
+  $('lanInvite').value=lanInviteURL(connection.code,connection.info);
+  const online=room.members.filter(member=>member.online).length;
+  const free=8-room.members.length;
+  updateMarkup($('lanMembers'),room.members.map(member=>
+    '<li><strong>'+safe(member.name)+(member.id===0?' · Anfitrião':'')+'</strong><span>'+
+    (CIVS[member.civ]?.people||'Civilização aleatória')+' · '+TEAMS[member.team].name+
+    (member.online?'':' · Desconectado')+'</span></li>').join('')+
+    (room.ai&&free?'<li><strong>'+Math.min(room.ai,free)+' IA</strong><span>Adversários controlados pelo jogo</span></li>':''));
+  $('lanCiv').value=mine.civ;$('lanTeam').value=mine.team;
+  const aiOptions=selectOptions(range(free+1,value=>[value,value]),Math.min(room.ai,free));
+  updateMarkup($('lanAI'),aiOptions);
+  if(!previous||JSON.stringify(previous.settings)!==JSON.stringify(room.settings)) {
+    const settings=$('lanSettings');
+    const openField=settings.contains(document.activeElement)?document.activeElement.id:'';
+    settings.innerHTML='<div class="fields">'+fields(room.settings,'lan-opt-')+'</div>'+lobbyRules(room.settings,'lan-opt-');
+    for(const input of settings.querySelectorAll('input,select')) input.disabled=connection.id!==0;
+    if(openField) $(openField)?.focus({preventScroll:true});
+  }
+  $('lanAI').disabled=connection.id!==0;
+  $('lanStart').hidden=connection.id!==0;
+  $('lanStart').disabled=online<2||room.started;
+  $('lanRoomStatus').textContent=room.started?'Carregando a galáxia…':
+    connection.id!==0?'Aguardando o anfitrião iniciar.':online<2?'Aguardando outro jogador na mesma rede.':
+    online!==room.members.length?'Somente os participantes conectados entrarão.':'Todos os jogadores estão conectados.';
+}
+function enterLan(connection,room=null) {
+  connection.room=null;
+  connection.version=0;
+  connection.notice=0;
+  connection.batch=Date.now()*1000;
+  connection.writing=Promise.resolve();
+  connection.actions=[];
+  connection.lastFrame=0;
+  connection.solo={game,runtime};
+  lan=connection;
+  const url=new URL(location.href);
+  url.searchParams.set('lan',connection.code);
+  if(location.protocol!=='file:') history.replaceState(null,'',url);
+  persistLan(connection);
+  showPage('lan');
+  if(room) renderLanRoom(connection,room);
+  fetch('/api/lan/info',{signal:AbortSignal.timeout(4000)}).then(res=>res.ok?res.json():null).then(info=>{
+    connection.info=info;
+    if(lan===connection&&connection.room) $('lanInvite').value=lanInviteURL(connection.code,info);
+  }).catch(()=>{});
+  pollLan(connection);
+}
+function leaveLan({notify=true,page='home',message=''}={}) {
+  const connection=lan;
+  if(connection&&notify) lanRequest('leave',{},connection).catch(()=>{});
+  if(connection?.inMatch) {
+    game=connection.solo.game;runtime=connection.solo.runtime;
+  }
+  lan=null;persistLan(null);
+  const url=new URL(location.href);
+  url.searchParams.delete('lan');
+  if(location.protocol!=='file:') history.replaceState(null,'',url);
+  if($('modal').open) $('modal').close();
+  if($('researchPanel').open) $('researchPanel').close();
+  $('lanEntry').hidden=false;$('lanRoom').hidden=true;
+  showPage(page);
+  lanMessage(message);
+}
+async function createOrJoinLan(op) {
+  if(lan||$('lanEntry').ariaBusy==='true') return;
+  const code=$('lanCode').value.trim().toUpperCase();
+  if(op==='join'&&!/^[A-F0-9]{8}$/.test(code)) {lanMessage('Digite o código de oito caracteres da sala.');return;}
+  unlockAudio();
+  $('lanEntry').ariaBusy='true';
+  lanMessage('Conectando ao servidor LAN…');
+  try {
+    const result=await lanRequest(op,{name:$('lanName').value,...(op==='join'?{code}:{})},null);
+    lanMessage('');
+    enterLan({code:result.room.code,token:result.token,id:result.id},result.room);
+  } catch(error) {
+    lanMessage(error.message);
+  } finally {$('lanEntry').ariaBusy='false';}
+}
+function runLanRequest(op,body) {
+  const connection=lan;
+  if(!connection) return;
+  connection.pending=(connection.pending||Promise.resolve()).then(async()=>{
+    if(lan!==connection) return;
+    try {
+      const room=await lanRequest(op,body,connection);
+      if(lan===connection) {lanMessage('');renderLanRoom(connection,room);}
+    } catch(error) {if(lan===connection) lanMessage(error.message);}
+  });
+}
+
+function unpackLanFog(encoded,size) {
+  const bytes=atob(encoded);
+  const array=new Uint8Array(size);
+  for(let i=0;i<size;i++) array[i]=(bytes.charCodeAt(i>>3)>>(i%8))&1;
+  return array;
+}
+function applyLanFrame(connection,frame) {
+  const opening=!connection.inMatch;
+  const geo=frame.meta;
+  if(opening&&!geo) throw Error('O servidor não enviou o mapa completo.');
+  if(geo) connection.collections={};
+  const collections=connection.collections;
+  const oldPoses=!geo?new Map(game.units.map(unit=>[unit.id,renderShipPose(unit)])):new Map();
+  for(const [key,changes] of Object.entries(frame.records)) {
+    const entries=collections[key]??=new Map();
+    for(const [id,value] of changes) {
+      if(!value) entries.delete(id);
+      else if(entries.has(id)) {
+        const previous=entries.get(id);
+        if(key==='buildings') {
+          const tasks=new Map(previous.queue.map(task=>[task.id,task]));
+          value.queue=value.queue.map(task=>tasks.has(task.id)?Object.assign(tasks.get(task.id),task):task);
+        }
+        Object.assign(previous,value);
+      }
+      else entries.set(id,value);
+    }
+  }
+  const {layout,effects,scanFlashes,...summary}=frame.summary;
+  if(geo) {
+    connection.solo=opening?{game,runtime}:connection.solo;
+    game={...geo,networkViewer:connection.id,groups:opening?{}:game.groups,markers:opening?[]:game.markers,
+      logs:opening?[]:game.logs,camera:null,marketPrices:frame.summary.marketPrices};
+  }
+  for(const [key,entries] of Object.entries(collections)) {
+    if(key!=='fog'&&(geo||frame.records[key].length)) game[key]=[...entries.values()];
+  }
+  Object.assign(game,summary);
+  if(geo) {
+    for(const player of game.players) player.explored=new Uint8Array(game.fogCells**2);
+    initRuntime();
+  }
+  for(const [id,fog] of frame.records.fog) if(fog) {
+    faction(id).explored=unpackLanFog(fog.explored,game.fogCells**2);
+    runtime.fog.set(id,unpackLanFog(fog.visible,game.fogCells**2));
+  }
+  runtime.layoutVersion=layout;
+  runtime.effects=effects;
+  runtime.scanFlashes=new Map(scanFlashes);
+  runtime.combatAlert=human().combatAlert;
+  runtime.entities=new Map([...game.units,...game.buildings,...game.meteors].map(entity=>[entity.id,entity]));
+  runtime.shipPoses=oldPoses;
+  runtime.nextIndex=game.time+.34;
+  rebuildSectors();countFleetUpkeep();
+  if(geo&&!opening&&ui.star) ui.star=game.stars.find(star=>star.id===ui.star.id)||null;
+  const result=game.lanWinners?(game.lanWinners.includes(connection.id)?'win':'defeat'):null;
+  const newlyFinished=result&&!game.result;
+  game.result=result;
+  connection.version=frame.version;
+  connection.lastFrame=performance.now();
+  if(opening) {
+    connection.inMatch=true;
+    unlockAudio();openOperation(false);
+  } else if(newlyFinished) revealResult();
+  for(const notice of frame.notices) {
+    connection.notice=Math.max(connection.notice,notice.id);
+    game.logs.push({time:game.time,...notice});
+    if(game.logs.length>130) game.logs.shift();
+    toast(notice.message,notice.type);
+    if(notice.sound!=='attack'&&notice.sound!=='meteor') playSound(notice.sound);
+  }
+}
+async function pollLan(connection) {
+  if(lan!==connection) return;
+  let delay=350;
+  try {
+    if(!connection.room?.started) {
+      const room=await lanRequest('room',{},connection);
+      if(lan!==connection) return;
+      renderLanRoom(connection,room);
+    }
+    if(connection.room?.started) {
+      const state=await lanRequest('state',{since:connection.version,notice:connection.notice},connection);
+      if(lan!==connection) return;
+      if(state.version!==connection.version) applyLanFrame(connection,state);
+      $('lanMatchStatus').textContent='LAN';
+      delay=85;
+    }
+  } catch(error) {
+    if(lan!==connection) return;
+    if([401,404].includes(error.status)) {
+      leaveLan({notify:false,page:'lan',message:error.message});return;
+    }
+    if(connection.inMatch) $('lanMatchStatus').textContent='LAN · Reconectando';
+    else lanMessage(error.message);
+    delay=1000;
+  }
+  setTimeout(()=>pollLan(connection),delay);
+}
+
+function submitLanAction(action) {
+  if(!lan?.inMatch||human().defeated||game.result) return false;
+  const connection=lan;
+  connection.actions.push(action);
+  if(connection.actions.length===1) queueMicrotask(()=>{
+    const actions=connection.actions.splice(0);
+    const batch=++connection.batch;
+    connection.writing=connection.writing.then(async()=>{
+      if(lan!==connection) return;
+      let result;
+      try {result=await lanRequest('orders',{batch,actions},connection);}
+      catch(error) {
+        if(error.status||lan!==connection) throw error;
+        result=await lanRequest('orders',{batch,actions},connection);
+      }
+      if(lan===connection&&result.rejected) toast('Uma ou mais ordens já não estão disponíveis.','warn');
+    }).catch(()=>{if(lan===connection) toast('Não foi possível enviar a ordem LAN.','warn');});
+  });
+  return true;
+}
+const gameAction = (type,data,offline) => isLanGame()?submitLanAction({type,...data}):offline();
+const orderShip = (ship,order,append=false) =>
+  gameAction('order',{entity:ship.id,order,append},()=>command(ship,order,append));
+const orderFleetMode = (ship,mode,value,append=false) =>
+  gameAction('fleet',{entity:ship.id,mode,value,append},()=>configureFleetShip(ship,mode,value,append));
+const orderProduction = (building,job,key) => building&&
+  gameAction('queue',{entity:building.id,job,key},()=>enqueue(building,job,key));
+const orderRally = (building,order) =>
+  gameAction('rally',{entity:building.id,order},()=>{building.rally=order;});
+
+$('lanCiv').innerHTML=selectOptions([[-1,'Aleatória'],...CIVS.map((civ,id)=>[id,civ.people])],0);
+$('lanTeam').innerHTML=selectOptions(TEAMS.map((team,id)=>[id,team.name]),0);
+$('lanEntry').addEventListener('submit',event=>{event.preventDefault();createOrJoinLan('join');});
+$('lanCreate').addEventListener('click',()=>createOrJoinLan('create'));
+$('lanBack').addEventListener('click',()=>leaveLan());
+$('lanLeave').addEventListener('click',()=>leaveLan({page:'lan'}));
+$('lanStart').addEventListener('click',()=>{unlockAudio();runLanRequest('start',{});});
+$('lanCiv').addEventListener('change',()=>runLanRequest('profile',{civ:Number($('lanCiv').value)}));
+$('lanTeam').addEventListener('change',()=>runLanRequest('profile',{team:Number($('lanTeam').value)}));
+$('lanConfig').addEventListener('change',()=>{
+  if(lan?.id!==0) return;
+  const settings={...lan.room.settings};
+  for(const field of $('lanSettings').querySelectorAll('[data-key]')) {
+    const key=field.dataset.key;
+    settings[key]=field.type==='checkbox'?field.checked:key==='grouped'?Boolean(Number(field.value)):
+      typeof settings[key]==='number'?Number(field.value):field.value;
+  }
+  runLanRequest('settings',{settings,ai:Number($('lanAI').value)});
+});
+$('lanCopy').addEventListener('click',async()=>{
+  const input=$('lanInvite');
+  try {await navigator.clipboard.writeText(input.value);lanMessage('Convite copiado.');}
+  catch {
+    input.focus();input.select();
+    if(document.execCommand('copy')) lanMessage('Convite copiado.');
+    else lanMessage('Copie o endereço selecionado e envie aos outros jogadores.');
+  }
+});
+function restoreLanInvite() {
+  const code=new URLSearchParams(location.search).get('lan')?.toUpperCase();
+  if(!code||!/^[A-F0-9]{8}$/.test(code)) return;
+  $('lanCode').value=code;
+  showPage('lan');
+  const saved=readLanSession();
+  if(saved?.code===code) enterLan(saved);
+}
