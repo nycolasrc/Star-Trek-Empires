@@ -229,6 +229,17 @@ function openOperation(restore) {
   const base=firstBase();
   if(base) ui.selected.add(base.id);
   $('sectorLabel').textContent=CIVS[p.civ].name;
+  $('hudCivilization').title=CIVS[p.civ].name;
+  const speed=game.config.speed??DEFAULTS.speed;
+  $('hudSpeed').textContent=speed.toLocaleString('pt-BR')+'×';
+  $('hudDifficulty').textContent=DIFFICULTIES[game.config.difficulty]||DIFFICULTIES[DEFAULTS.difficulty];
+  for(const icon of $('operation').querySelectorAll('[data-hud-ship]')) {
+    const kind=icon.dataset.hudShip;
+    const ctx=icon.getContext('2d');
+    ctx.clearRect(0,0,icon.width,icon.height);
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(shipSprite(p.civ,kind,kind==='base'),0,0,icon.width,icon.height);
+  }
   $('operation').style.setProperty('--faction',prefs.theme?CIVS[p.civ].theme:'#8bf0eb');
   if(!restore) toast('Estação de Comando operacional.');
   if(game.result) revealResult();
@@ -551,8 +562,7 @@ function refreshHud(force=false) {
     const stock=p.bank.map((value,index)=>index===1?'<div id="stockSupply" class="stock-item supply-stock'+(shortage?' supply-shortage':low?' supply-low':'')+
       '" title="'+supplyTitle+'">'+gem(index)+'<b>'+number(value)+'</b><small><span class="supply-label">Suprimentos · </span>−'+number(upkeep)+'/min</small></div>':
       '<div class="stock-item" title="'+RES[index].name+'">'+gem(index)+'<b>'+number(value)+'</b><small>'+RES[index].short+'</small></div>').join('')+
-      '<div class="stock-item'+(used+reserved>=cap?' pop-warning':'')+'" id="popStat" title="'+capTitle+'"><span class="gem" style="--gem:#f3c98d">⌑</span><b>'+used+' / '+cap+'</b><small>População</small></div>'+
-      '<div class="stock-item" title="Estágio tecnológico"><span class="gem" style="--gem:#bfb1ff">◈</span><b>'+p.stage+' / '+game.config.maxStage+'</b><small>Tecnologia</small></div>';
+      '<div class="stock-item'+(used+reserved>=cap?' pop-warning':'')+'" id="popStat" title="'+capTitle+'"><span class="gem" style="--gem:#f3c98d" aria-hidden="true">⌑</span><b>'+used+'/'+cap+'</b><small>População</small></div>';
     updateMarkup($('stock'),stock);
     $('inspectorLabel').textContent=planet?'INTELIGÊNCIA PLANETÁRIA':targetMeteor?'AMEAÇA ORBITAL':inspected?'CONSTRUÇÃO':'SELEÇÃO';
     const selection=planet?planetPanel(planet,known(p.id,planet)):targetMeteor?meteorPanel(targetMeteor):
@@ -605,10 +615,20 @@ function refreshHud(force=false) {
     }
     paintCommandBrief();
   }
-  $('idle').textContent='Extração ociosa · '+idleWorkers(p.id).length;
-  $('idleScouts').textContent='Sondas ociosas · '+idleScouts(p.id).length;
+  const idleCount=idleWorkers(p.id).length, idleScoutCount=idleScouts(p.id).length;
+  $('idleCount').textContent=idleCount;
+  $('idleScoutCount').textContent=idleScoutCount;
+  $('idle').setAttribute('aria-label','Selecionar naves de extração ociosas · '+idleCount);
+  $('idleScouts').setAttribute('aria-label','Selecionar sondas ociosas · '+idleScoutCount);
+  const stage=ROMAN_STAGES[p.stage-1]||p.stage,maxStage=ROMAN_STAGES[game.config.maxStage-1]||game.config.maxStage;
+  $('stageNumber').textContent=stage;
+  $('stageLimit').textContent='Limite '+maxStage;
+  $('hudStage').title='Estágio tecnológico '+stage+' de '+maxStage;
   $('clock').textContent=clockLabel(game.time);
+  $('clock').dateTime='PT'+Math.floor(game.time)+'S';
   $('pause').textContent=ui.paused?'▶':'Ⅱ';
+  $('pause').setAttribute('aria-label',ui.paused?'Retomar partida':'Pausar');
+  $('pause').title=ui.paused?'Retomar partida (P)':'Pausar (P)';
   $('pause').setAttribute('aria-pressed',String(ui.paused));
   $('mute').textContent=prefs.sound?'◖':'×';
   $('mute').setAttribute('aria-label',prefs.sound?'Silenciar':'Ativar som');

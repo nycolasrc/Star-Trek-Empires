@@ -44,14 +44,33 @@
   </section>
 </main>
 <main id="operation" hidden>
-  <header class="hud-top">
-    <div class="hud-name"><button id="gameMenu" class="icon">☰</button><div><b>STAR TREK EMPIRES</b><span id="sectorLabel">Setor inicial</span></div></div>
-    <div id="stock"></div>
-    <div class="hud-right"><span id="clock">00:00</span><button id="pause" class="icon" title="Pausar (P)">Ⅱ</button><button id="mute" class="icon" title="Alternar som">◖</button></div>
+  <header class="hud-top" aria-label="Barra da partida">
+    <div class="hud-economy">
+      <div id="stock" role="group" aria-label="Recursos e população"></div>
+      <div class="hud-idle" role="group" aria-label="Naves ociosas">
+        <button id="idle" type="button" title="Selecionar naves de extração ociosas (I)" aria-label="Selecionar naves de extração ociosas" aria-keyshortcuts="I"><canvas data-hud-ship="worker" width="24" height="24" aria-hidden="true"></canvas><b id="idleCount">0</b></button>
+        <button id="idleScouts" type="button" title="Selecionar sondas ociosas" aria-label="Selecionar sondas ociosas"><canvas data-hud-ship="scout" width="24" height="24" aria-hidden="true"></canvas><b id="idleScoutCount">0</b></button>
+      </div>
+      <div id="hudStage" class="hud-stage" title="Estágio tecnológico">
+        <strong id="stageNumber">I</strong><div class="hud-stage-copy"><b>Estágio tecnológico</b><small id="stageLimit">Limite IV</small></div>
+      </div>
+    </div>
+    <div class="hud-match" role="group" aria-label="Informações da partida">
+      <time id="clock" datetime="PT0S" title="Tempo de partida">00:00</time>
+      <span id="hudSpeed" title="Velocidade da partida">1×</span><span id="hudDifficulty" title="Dificuldade padrão da partida">Normal</span>
+    </div>
+    <div class="hud-right">
+      <div id="hudCivilization" class="hud-civilization"><canvas data-hud-ship="base" width="32" height="32" aria-hidden="true"></canvas><b id="sectorLabel">Setor inicial</b></div>
+      <button id="diplomacy" class="icon" type="button" aria-label="Diplomacia" title="Diplomacia">⇄</button>
+      <button id="markers" class="icon" type="button" aria-label="Marcadores e registros" title="Marcadores e registros">⌖</button>
+      <button id="pause" class="icon" type="button" aria-label="Pausar" title="Pausar (P)">Ⅱ</button>
+      <button id="mute" class="icon" type="button" aria-label="Silenciar" title="Alternar som">◖</button>
+      <button id="gameMenu" class="icon" type="button" aria-label="Menu da partida" title="Menu da partida">☰</button>
+    </div>
   </header>
   <div id="viewport">
     <canvas id="world" aria-label="Mapa estelar interativo" tabindex="0"></canvas>
-    <div class="viewbar"><div id="viewActions"><button data-zoom="tactical" title="Visão tática">Tática</button><button data-zoom="strategy" title="Visão estratégica">Estratégica</button><button data-zoom="galaxy" title="Visão galáctica">Galáctica</button><button id="routes" title="Rotas logísticas (L)">Rotas</button><button id="markers" title="Marcadores e registros">Registro</button></div></div>
+    <div class="viewbar"><div id="viewActions"><button data-zoom="tactical" title="Visão tática">Tática</button><button data-zoom="strategy" title="Visão estratégica">Estratégica</button><button data-zoom="galaxy" title="Visão galáctica">Galáctica</button><button id="routes" title="Rotas logísticas (L)">Rotas</button></div></div>
     <div class="battle-status">
       <div id="productionQueue" class="production-queue" role="group" aria-label="Fila de produção e pesquisas" hidden></div>
       <div id="mission"></div>
@@ -69,15 +88,13 @@
     <div class="viewport-dock">
       <div id="controlGroups" class="control-groups" role="group" aria-label="Grupos de controle" hidden></div>
       <div class="viewport-controls">
-        <button id="idle" class="idle-control" title="Selecionar naves de extração ociosas (I)" aria-keyshortcuts="I">Extração ociosa · 0</button>
-        <button id="idleScouts" class="idle-control" type="button" title="Selecionar sondas e naves científicas ociosas">Sondas ociosas · 0</button>
         <button id="toggleBottomHud" class="icon" type="button" aria-controls="bottomHud" aria-expanded="true" aria-label="Recolher painel inferior" title="Recolher painel inferior"></button>
       </div>
     </div>
   </div>
   <footer id="bottomHud" class="hud-bottom">
     <section class="hud-panel orders" aria-label="Painel de comandos">
-      <div class="hud-title"><span id="commandTitle">COMANDOS</span><button id="diplomacy" class="quiet" title="Equipes e comunicação">Diplomacia</button></div>
+      <div class="hud-title"><span id="commandTitle">COMANDOS</span></div>
       <div id="commandBrief"><strong id="commandName"></strong><p id="commandDescription"></p></div>
       <div id="commands"></div>
     </section>

@@ -484,7 +484,8 @@ function drawPlanet(ctx,p,level,thin,t,survey) {
   }
   if(level>1) {
     const moons=planetAppearance(p).moons;
-    const visibleMoons=moons.map(moon=>({moon,...moonPosition(p,moon,game.time)}));
+    const orbitTime=Math.max(0,game.time-(1-shipBlend)*SIMULATION_STEP);
+    const visibleMoons=moons.map(moon=>({moon,...moonPosition(p,moon,orbitTime)}));
     for(const place of visibleMoons) {
       if(selected) drawMoonOrbit(ctx,p,place.moon);
       if(!place.inFront) drawPlanetoid(ctx,place.moon,place.x,place.y);
