@@ -31,11 +31,46 @@
       </nav>
     </div>
   </section>
-  <section id="lobby" class="page screen" hidden>
-    <div class="screen-head"><div><button class="back quiet" data-page="home">← Menu principal</button><h2>Partida personalizada</h2><p>Configure a galáxia e organize até oito civilizações.</p></div><button id="launch" class="primary">Iniciar partida <span aria-hidden="true">→</span></button></div>
-    <div class="lobby-layout">
-      <article class="pane roster"><div class="pane-head"><h3>Participantes</h3><span id="playerCount" class="badge"></span></div><div class="slots-wrap"><div class="slot legend"><span></span><span>Jogador</span><span>Controlador</span><span>Civilização</span><span>Frota</span><span>Equipe</span><span>Dificuldade</span></div><div id="slots"></div></div></article>
-      <article class="pane configuration"><div class="pane-head"><h3>Configuração galáctica</h3></div><div id="mapProfile" class="map-profile"><canvas id="setupMap" width="360" height="108" aria-hidden="true"></canvas><div><strong id="profileTitle"></strong><span id="profileDetail"></span></div></div><div id="options"></div></article>
+  <section id="lobby" class="page" aria-labelledby="lobbyTitle" hidden>
+    <header class="lobby-header">
+      <div class="lobby-navigation">
+        <button class="back" data-page="home"><span aria-hidden="true">←</span> Menu principal</button>
+        <nav class="lobby-utilities" aria-label="Ajuda e download">
+          <button class="quiet" data-page="guide">Manual</button>
+          <button class="quiet download-game">Baixar HTML <span aria-hidden="true">↓</span></button>
+        </nav>
+        <span class="lobby-wordmark">Star Trek <b>Empires</b></span>
+      </div>
+      <div class="lobby-heading">
+        <h2 id="lobbyTitle">Partida personalizada</h2>
+        <button id="launch" class="primary">Iniciar partida <span aria-hidden="true">→</span></button>
+      </div>
+    </header>
+    <div class="lobby-console">
+      <div class="lobby-rail" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div class="lobby-layout">
+        <article class="lobby-panel roster" aria-labelledby="rosterTitle">
+          <div class="lobby-panel-head"><h3 id="rosterTitle">Participantes</h3><span id="playerCount" aria-live="polite"></span></div>
+          <div class="slot legend" aria-hidden="true"><span></span><span>Jogador</span><span>Controlador</span><span>Civilização</span><span>Frota</span><span>Equipe</span><span>Dificuldade</span></div>
+          <div id="slots"></div>
+        </article>
+        <article class="lobby-panel configuration" aria-labelledby="configurationTitle">
+          <div class="lobby-panel-head"><h3 id="configurationTitle">Configuração galáctica</h3></div>
+          <figure id="mapProfile" class="map-profile">
+            <figcaption>
+              <strong id="profileTitle"></strong>
+              <span id="profileDetail"></span>
+            </figcaption>
+            <canvas id="setupMap" width="720" height="244" aria-hidden="true"></canvas>
+            <div class="map-legend"><span>Planetas</span><span>Inícios das frotas</span></div>
+          </figure>
+          <div id="options"></div>
+        </article>
+        <article class="lobby-panel lobby-rules" aria-labelledby="rulesTitle">
+          <div class="lobby-panel-head"><h3 id="rulesTitle">Regras da partida</h3></div>
+          <div id="rules"></div>
+        </article>
+      </div>
     </div>
   </section>
   <section id="library" class="page screen" hidden>

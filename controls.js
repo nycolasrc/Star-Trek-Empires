@@ -200,9 +200,9 @@ function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlan
     return assignTradeRoute(ships,market,append||ui.mode.append,home);
   }
   if(explicit==='repair') {
-    if(!targeted||!ally(p.id,targeted.owner)) return false;
-    for(const worker of ships.filter(ship=>ship.kind==='worker')) command(worker,{type:'repair',target:targeted.id},append);
-    return true;
+    const workers=ships.filter(ship=>canRepair(ship,targeted));
+    for(const worker of workers) command(worker,{type:'repair',target:targeted.id},append);
+    return workers.length>0;
   }
   if(explicit==='assimilate'||explicit==='intel') {
     if(!targeted||!opposed(p.id,targeted.owner)) return false;
@@ -237,7 +237,7 @@ function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlan
       return true;
     }
   }
-  if(targeted?.structure&&ally(p.id,targeted.owner)&&ships.length) {
+  if(targeted?.structure&&ships.some(ship=>canOrbit(ship,targeted))) {
     if(targeted.owner!==p.id) inspectStructure(targeted);
     openOrbitSettings(targeted,append);
     return true;

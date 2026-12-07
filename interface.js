@@ -5,7 +5,8 @@ const ui = {
   commandPreview:null,commandDefault:null,commandContext:null
 };
 const UNIT_MODES={idle:'Ociosa',travel:'Em trânsito',approach:'Aproximação',orbit:'Extração',delivery:'Em entrega',
-  wait:'Aguardando descarga',build:'Construção',scan:'Escaneamento',assimilate:'Assimilação',patrol:'Patrulha orbital',trade:'Em rota comercial'};
+  wait:'Aguardando descarga',build:'Construção',repair:'Reparando casco',scan:'Escaneamento',assimilate:'Assimilação',
+  patrol:'Patrulha orbital',trade:'Em rota comercial'};
 const RELATION_COLORS={ally:'#92e4c3',enemy:'#fb9a9e',neutral:'#e9c592'};
 const BUILD_CATALOG_ORDER=['hangar','post',...MINERAL_REFINERIES,'lab','bio','market','base','shipyard','turret'];
 const clockLabel=seconds=>String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(Math.floor(seconds%60)).padStart(2,'0');
@@ -39,6 +40,8 @@ const COMMAND_HELP = {
   buildMenu:['build','Abre o catálogo de instalações que as operárias podem construir.'],
   unload:['unload','Leva a carga à doca compatível mais próxima. Use o botão direito sobre uma doca para escolher o destino.'],
   repair:['repair','Envia operárias para restaurar o casco do alvo aliado usando ligas metálicas.'],
+  autoRepairStructures:['repair','Procura construções prontas e danificadas, próprias ou aliadas, e repara o casco usando ligas. Clique novamente para desligar.'],
+  autoRepairShips:['repairShip','Procura naves danificadas, próprias ou aliadas, e repara o casco usando ligas. Clique novamente para desligar.'],
   trade:['trade','Escolha um Centro Comercial próprio e depois o destino. Quanto mais distantes os Centros, mais suprimentos a Nova recebe em cada chegada.'],
   openMarket:['trade','Compra e venda de ligas, cristais e raros em lotes de '+MARKET_LOT+'.'],
   cloak:['cloak','Alterna a camuflagem. As naves gastam energia enquanto estiverem ocultas.'],
@@ -72,7 +75,22 @@ function cmd(action,text,detail='',options={}) {
 function statsBar(value,color='#77e5a9') {
   return '<span class="bar" aria-hidden="true"><i style="width:'+Math.round(clamp(value,0,1)*100)+'%;--fill:'+color+'"></i></span>';
 }
-function surveyProgress(owner,planet,scanners) {
+function surveyRates(owner,active) {
+  const perMinute=speed=>(speed<.01?'&lt;0,01':speed.toLocaleString('pt-BR',{maximumFractionDigits:2}))+'%/min';
+  const solo=6000/scanDuration(owner);
+  const total=6000/scanDuration(owner,active);
+  const multiplier=(total/solo).toLocaleString('pt-BR',{maximumFractionDigits:3});
+  let previous=0;
+  const contributions=range(active,index=>{
+    const speed=6000/scanDuration(owner,index+1);
+    const contribution=perMinute(speed-previous);
+    previous=speed;
+    return '<li>Sonda '+(index+1)+' <b>'+(index?'+':'')+contribution+'</b></li>';
+  });
+  return '<div class="survey-rates"><span>Velocidade <b>'+perMinute(total)+'</b> · '+multiplier+'×</span>'+
+    '<ul aria-label="Contribuição por sonda em órbita">'+contributions.join('')+'</ul></div>';
+}
+function surveyProgress(owner,planet,scanners,{showRates=false}={}) {
   const player=faction(owner);
   const active=scanners.filter(activeScanner).length;
   const fraction=player.surveys[planet.id]||0;
@@ -83,7 +101,8 @@ function surveyProgress(owner,planet,scanners) {
     scanners.length&&!scanners.some(shipOperational)?'Escaneamento pausado por falta de suprimentos · '+progress+'%':
     scanners.length===1?'Nave a caminho · '+progress+'% · '+remaining:
     scanners.length>1?'Naves a caminho · '+progress+'% · '+remaining:'Escaneamento pausado · '+progress+'%';
-  return '<div class="survey-progress"><span>'+label+'</span><progress value="'+progress+'" max="100" aria-label="Progresso de escaneamento"></progress></div>';
+  return '<div class="survey-progress"><span>'+label+'</span><progress value="'+progress+'" max="100" aria-label="Progresso de escaneamento"></progress>'+
+    (showRates&&active?surveyRates(owner,active):'')+'</div>';
 }
 function selectedEntities() {
   return [...ui.selected].map(at).filter(e=>alive(e)&&e.owner===human().id);
@@ -122,7 +141,7 @@ function renderControlGroups(civ,selection) {
 }
 const selectedShips = () => selectedEntities().filter(e=>!e.structure);
 const selectedWorkers = () => selectedShips().filter(e=>e.kind==='worker');
-const idleWorkers = owner => unitsOf(owner).filter(unit=>unit.kind==='worker'&&alive(unit)&&!unit.current);
+const idleWorkers = owner => unitsOf(owner).filter(unit=>unit.kind==='worker'&&alive(unit)&&!unit.current&&!unit.autoRepair);
 const idleScouts = owner => unitsOf(owner).filter(unit=>UNIT[unit.kind].scan&&alive(unit)&&!unit.current&&!unit.queue.length&&!unit.autoScout);
 const selectedScouts = () => selectedShips().filter(e=>UNIT[e.kind].scan);
 function surveyShips(planet,scouts=selectedScouts()) {
@@ -264,72 +283,30 @@ function openOperation(restore) {
   window.scrollTo(0,0);
 }
 
-function planetMetrics(planet) {
-  const p=human();
-  const assigned=planet.assigned.map(at).filter(unit=>alive(unit)&&unit.owner===p.id);
-  const orbital=assigned.filter(unit=>unit.mode==='orbit').length;
-  const transit=assigned.filter(unit=>unit.mode==='approach'||unit.mode==='delivery').length;
-  const waiting=assigned.filter(unit=>unit.mode==='wait').length;
-  const recent=p.deliveries.filter(item=>item.planet===planet.id&&game.time-item.time<=60);
-  const total=sum(recent.map(item=>item.amount));
-  const seconds=recent.length?sum(recent.map(item=>item.seconds))/recent.length:null;
-  const remaining=sum(planet.reserves);
-  const present=new Set(planet.assigned.map(id=>at(id)).filter(unit=>alive(unit)&&visibleEntity(p.id,unit)).map(unit=>unit.owner));
-  for(const owner of planet.controlled) if(fogAt(p.id,planet.x,planet.y)===2) present.add(owner);
-  const ideal=6.8;
-  return {assigned,orbital,transit,waiting,total,seconds,remaining,present,ideal};
-}
-function nearbyDock(planet) {
-  const player=human();
-  const candidates=new Set(planet.assigned.map(id=>at(id)).filter(unit=>alive(unit)&&unit.owner===player.id)
-    .map(unit=>unit.cargoType??unit.current?.selected??unit.current?.resource).filter(r=>r!==undefined&&r!==null&&r!=='auto'));
-  if(!candidates.size) for(const [resource,amount] of planet.reserves.entries()) if(amount>0) candidates.add(resource);
-  if(!candidates.size) for(const resource of [0,1,2,3]) candidates.add(resource);
-  const key='panel:'+planet.id+':'+[...candidates].join(',');
-  let item=ui.routeCache.get(key);
-  if(!item||item.until<game.time||item.layout!==runtime.layoutVersion) {
-    const options=[...candidates].map(r=>bestDrop(player.id,r,planet)).filter(Boolean).sort((a,b)=>a.distance-b.distance);
-    item={route:options[0]||null,until:game.time+2.5,layout:runtime.layoutVersion};
-    ui.routeCache.set(key,item);
-  }
-  return item.route;
-}
 function planetPanel(planet,level) {
-  const data=planetMetrics(planet);
   const scanned=level>=3;
-  const owner=human().id;
-  const ownScan=hasOwnSurvey(owner,planet);
+  const player=human();
+  const ownScan=hasOwnSurvey(player.id,planet);
   const type=PLANETS[planet.type];
   const title=level>=2?planet.name:'Sinal desconhecido';
-  const surveyLabel=ownScan?'Escaneado · Extração reservada':scanned?'Dados de aliado · Escaneie para extrair':'Não escaneado por você';
+  const surveyLabel=ownScan?'Escaneado':scanned?'Dados de aliado':'Não escaneado';
   const category=level>=2?type.name+' · <span class="survey-state '+(ownScan?'complete':'pending')+'">'+surveyLabel+'</span>':'Não identificado';
   const depletion=scanned?planetDepletion(planet):'';
   const appearance=level>=2?planetAppearance(planet):null;
   const traits=appearance?'<p class="planet-traits">'+appearance.name+
     (appearance.moons.length?' · '+appearance.moons.length+(appearance.moons.length===1?' lua':' luas'):'')+'</p>':'';
-  const station=scanned?nearbyDock(planet):null;
-  const carrier=data.assigned[0]||unitsOf(human().id).find(unit=>unit.kind==='worker');
-  const estimated=station&&carrier?travelEstimate(carrier,Math.max(0,station.distance-planet.r-station.building.r)):null;
-  const seconds=data.seconds??estimated;
-  const efficiency=seconds===null?null:Math.round(100*data.ideal/(data.ideal+seconds*2));
   const dominant=planet.original.map((amount,index)=>({amount,index})).filter(item=>item.amount>0);
   dominant.sort((a,b)=>b.amount-a.amount);
-  let notes='';
-  if(scanned) {
-    notes='<div class="facts"><span>Raio '+planet.r+' u</span><span>• '+data.orbital+'/'+planet.capacity+' em órbita</span><span>• '+Math.round(planet.rate*extractionEfficiency(planet)*100)+'% extração</span></div>'+
-      '<div class="facts"><span>'+data.assigned.length+' atribuídas</span><span>• '+data.transit+' em trânsito</span>'+
-      (data.waiting?'<span>• '+data.waiting+' em espera</span>':'')+
-      '<span>• '+number(data.remaining)+' em reservas</span></div>';
-  }
   let minerals='';
   if(scanned) {
+    const remaining=sum(planet.reserves);
     let share=0;
     const slices=[];
     const labels=RES.map((r,index)=>{
       const amount=planet.reserves[index];
       if(amount>0) {
         const start=share;
-        share+=amount/data.remaining*100;
+        share+=amount/remaining*100;
         slices.push(r.color+' '+start+'% '+Math.min(100,share)+'%');
       }
       return '<div class="planet-reserve">'+gem(index)+'<span>'+r.short+'</span><b>'+number(amount)+'</b></div>';
@@ -338,17 +315,12 @@ function planetPanel(planet,level) {
     minerals='<div class="planet-reserves"><div class="planet-pie"'+chart+' aria-hidden="true"></div>'+
       '<div class="planet-reserve-key" aria-label="Reservas restantes">'+labels+'</div></div>';
   }
-  const presence=[...data.present].map(id=>safe(faction(id).name));
-  const scanners=unitsOf(human().id).filter(unit=>alive(unit)&&surveyingPlanet(unit,planet));
-  const showSurvey=!ownScan&&(scanners.length||human().surveys[planet.id]>0);
-  const metric=scanned?'<div class="metric-row"><span>'+number(data.total)+'/min</span><span>• '+(seconds===null?'Transporte —':(data.seconds===null?'≈ ':'')+seconds.toFixed(1)+' s por entrega')+
-    '</span><span>• Ef. logística '+(efficiency===null?'—':efficiency+'%')+'</span><span>• '+(station?number(station.distance)+' u até '+BUILD[station.building.kind].name:'Sem doca compatível')+'</span>'+
-    '<span>• '+(presence.length?presence.join(', '):'Sem presença detectada')+'</span>'+
-    (planet.influence===null?'':'<span>• Influência · '+safe(faction(planet.influence).name)+'</span>')+'</div>':'';
+  const scanners=ownScan?[]:unitsOf(player.id).filter(unit=>alive(unit)&&surveyingPlanet(unit,planet));
+  const showSurvey=!ownScan&&(scanners.length||player.surveys[planet.id]>0);
   return '<div class="planet-info planet-information"><canvas id="portrait" width="64" height="64" aria-hidden="true"></canvas><div><h3>'+safe(title)+'</h3><p>'+category+(depletion?' · <span class="survey-state depleted">'+depletion+'</span>':'')+
     '</p><p>'+(scanned?type.atmosphere+(planet.hazard?' · interferência local':''):level===2?'Predominância · '+dominant.slice(0,2).map(item=>RES[item.index].short).join(' e '):
-    'Coordenadas '+number(planet.x)+' / '+number(planet.y))+'</p>'+traits+notes+'</div>'+minerals+
-    (showSurvey?surveyProgress(human().id,planet,scanners):'')+'</div>'+metric;
+    'Coordenadas '+number(planet.x)+' / '+number(planet.y))+'</p>'+traits+'</div>'+minerals+
+    (showSurvey?surveyProgress(player.id,planet,scanners,{showRates:true}):'')+'</div>';
 }
 function economicFacilitySummary(entity,player) {
   if(entity.build<1) return '';
@@ -394,8 +366,9 @@ function entitiesPanel(entities) {
       '" title="'+safe((unit.structure?BUILD[unit.kind].name:CIVS[p.civ].hulls[UNIT[unit.kind].index])+' · '+defFor(unit).role)+'"><canvas width="28" height="28" data-unit-icon="'+unit.id+
       '"></canvas><span>'+Math.round(unit.hp/unit.maxHp*100)+'%</span></button>').join('')+(entities.length>21?'<span>+'+(entities.length-21)+'</span>':'')+'</div>';
   }
+  const shipMode=e.autoRepair&&!e.current?'Aguardando reparo':UNIT_MODES[e.mode]||e.mode;
   const mode=e.structure?(e.build<1?'Em construção · '+Math.round(e.build*100)+'%':'Operacional'):
-    shipOperational(e)?(UNIT_MODES[e.mode]||e.mode)+(e.warp==='cruise'?' · dobra':''):'Inoperante · Sem suprimentos';
+    shipOperational(e)?shipMode+(e.warp==='cruise'?' · dobra':''):'Inoperante · Sem suprimentos';
   const count=e.kind==='worker'?'<span>Carga '+number(e.cargo)+' / '+cargoCapacity(e)+'</span>':'';
   const patrol=e.current?.type==='patrol'?'<span>Raio orbital '+number(e.current.radius)+' u</span>':'';
   const surveying=e.current?.type==='scan'?planetAt(e.current.planet):null;
@@ -441,14 +414,15 @@ function facilityCommands(entity) {
 }
 function shipCommands(ships) {
   const p=human();
-  const workers=ships.some(u=>u.kind==='worker'),scouts=ships.filter(u=>UNIT[u.kind].scan);
+  const workers=ships.filter(u=>u.kind==='worker'),scouts=ships.filter(u=>UNIT[u.kind].scan);
   const military=ships.some(u=>UNIT[u.kind].attack);
   const warpFleet=ships.filter(canWarp);
-  const actions=[cmd('move','Mover'),cmd('stop','Parar'),cmd('orbitStructureMode','Orbitar construção','Própria ou aliada')];
+  const actions=[cmd('move','Mover'),cmd('stop','Parar')];
+  if(ships.some(ship=>ship.kind!=='worker')) actions.push(cmd('orbitStructureMode','Orbitar construção','Própria ou aliada'));
   if(military) {
     actions.push(cmd('attackMove','Avançar e atacar'),cmd('hold','Manter posição','Defender em alcance'),cmd('patrolMode','Patrulhar planeta','Defesa orbital'));
   }
-  if(ships.some(ship=>ship.current?.type==='patrol')) actions.push(cmd('adjustOrbit','Ajustar órbita'));
+  if(ships.some(ship=>ship.kind!=='worker'&&ship.current?.type==='patrol')) actions.push(cmd('adjustOrbit','Ajustar órbita'));
   if(warpFleet.length) actions.push(cmd('warp','Dobra automática',warpFleet.some(ship=>ship.autoWarp)?'Ativa':'Desativada'));
   if(scouts.length) {
     const exploring=scouts.every(unit=>unit.autoScout==='explore');
@@ -457,9 +431,13 @@ function shipCommands(ships) {
       cmd('autoScan','Escanear automaticamente',scanning?'Ativo':'Revelar reservas',{pressed:scanning}),
       cmd('scanMode','Escanear','Escolha um planeta'));
   }
-  if(workers) {
+  if(workers.length) {
+    const structures=workers.every(unit=>unit.autoRepair==='structures');
+    const repairShips=workers.every(unit=>unit.autoRepair==='ships');
     actions.push(cmd('buildMenu','Construir','Abrir catálogo',{hot:true}),cmd('unload','Descarregar','Doca compatível'),
-      cmd('repair','Reparar','Estrutura aliada'));
+      cmd('repair','Reparar alvo','Selecionar alvo'),
+      cmd('autoRepairStructures','Reparar construções',structures?'Auto ativo':'Automático',{pressed:structures}),
+      cmd('autoRepairShips','Reparar naves',repairShips?'Auto ativo':'Automático',{pressed:repairShips}));
   }
   if(ships.some(ship=>UNIT[ship.kind].trade)) actions.push(cmd('trade','Definir rota comercial','Origem e destino',{hot:true}));
   if(p.tech.cloak&&ships.some(u=>UNIT[u.kind].index>=4)) actions.push(cmd('cloak','Camuflagem','Ativar / desativar',{hot:true}));
@@ -745,7 +723,7 @@ function executeCommand(action,event) {
       'Posicione a construção · Shift repete · Esc cancela':'Refinaria a até '+REFINERY_PIPE_RANGE+' u de um Posto · Shift repete');break;
     case 'cancelMode':setMode(null);break;
     case 'hold':for(const ship of ships) command(ship,{type:'hold'},event.shiftKey);break;
-    case 'stop':for(const ship of ships) {ship.queue=[];ship.autoScout=false;finish(ship);}setMode(null);break;
+    case 'stop':for(const ship of ships) {ship.queue=[];ship.autoScout=false;ship.autoRepair=false;finish(ship);}setMode(null);break;
     case 'unload':for(const ship of ships.filter(e=>e.kind==='worker'&&e.cargo>0)) command(ship,{type:'unload'},event.shiftKey);break;
     case 'scan':if(planet) assignScan(planet,event.shiftKey);break;
     case 'mine':{
@@ -767,7 +745,7 @@ function executeCommand(action,event) {
     case 'orbitStructure':if(ui.inspectedStructure!==null) openOrbitSettings(at(ui.inspectedStructure),event.shiftKey);break;
     case 'orbitStructureMode':setMode({order:type},'Escolha uma construção própria ou aliada · Esc cancela');break;
     case 'adjustOrbit': {
-      const guard=ships.find(ship=>ship.current?.type==='patrol');
+      const guard=ships.find(ship=>ship.kind!=='worker'&&ship.current?.type==='patrol');
       const target=guard&&orbitalBody(guard.current);
       if(target) openOrbitSettings(target,event.shiftKey);
       break;
@@ -796,6 +774,21 @@ function executeCommand(action,event) {
       toast(name+(active?' · ativado.':' · desativado.'));
       break;
     }
+    case 'autoRepairStructures':case 'autoRepairShips':{
+      const workers=ships.filter(ship=>ship.kind==='worker');
+      if(!workers.length) break;
+      const mode=type==='autoRepairStructures'?'structures':'ships';
+      const active=!workers.every(worker=>worker.autoRepair===mode);
+      for(const worker of workers) {
+        const replaceOrders=active&&!event.shiftKey;
+        if(replaceOrders) worker.queue=[];
+        if(replaceOrders||worker.current?.type==='repair'&&worker.current.automatic) finish(worker);
+        worker.autoRepair=active?mode:false;
+        worker.wake=game.time;
+      }
+      toast('Reparo automático de '+(mode==='structures'?'construções':'naves')+(active?' ativado.':' desativado.'));
+      break;
+    }
     case 'cloak':{
       const fleet=ships.filter(ship=>UNIT[ship.kind].index>=4);
       const enable=!fleet.every(unit=>unit.cloak);
@@ -803,7 +796,7 @@ function executeCommand(action,event) {
       break;
     }
     case 'trade':case 'repair':case 'intel':case 'assimilate':case 'attackMove':case 'move':case 'rally':case 'scanMode':case 'patrolMode':{
-      const prompts={trade:'Escolha o Centro Comercial de origem',repair:'Selecione a estrutura aliada a reparar',
+      const prompts={trade:'Escolha o Centro Comercial de origem',repair:'Escolha uma construção ou nave danificada',
         intel:'Selecione uma instalação inimiga',assimilate:'Selecione uma nave inimiga danificada',
         attackMove:'Indique o destino da ofensiva',move:'Indique o destino',rally:'Indique o destino ou planeta do ponto de reunião',
         scanMode:'Selecione o planeta a escanear',patrolMode:'Escolha o planeta a proteger'};

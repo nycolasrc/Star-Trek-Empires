@@ -31,17 +31,20 @@ function renderSlots() {
     const choices=slot.id===0?[['human','Humano']]:[['ai','IA'],['closed','Fechada']];
     const data=' data-slot="'+slot.id+'"';
     const off=closed?' disabled':'';
-    return '<div class="slot'+(closed?' closed':'')+'"><button class="slot-toggle" '+data+' data-toggle title="'+
-      (closed?'Ativar':'Fechar')+' posição '+(slot.id+1)+'"'+(slot.id===0?' disabled':'')+'>'+(closed?'+':'−')+
-      '</button><input aria-label="Nome da posição '+(slot.id+1)+'"'+data+' data-field="name" maxlength="22" value="'+safe(slot.name)+'"'+off+'>'+
-      '<select aria-label="Controlador da posição '+(slot.id+1)+'"'+data+' data-field="control"'+(slot.id===0?' disabled':'')+'>'+selectOptions(choices,slot.control)+'</select>'+
-      '<select aria-label="Civilização da posição '+(slot.id+1)+'"'+data+' data-field="civ"'+off+'>'+selectOptions([[-1,'Aleatória'],...CIVS.map((c,i)=>[i,c.people])],slot.civ)+'</select>'+
-      '<input type="color" aria-label="Cor da posição '+(slot.id+1)+'"'+data+' data-field="color" value="'+slot.color+'"'+off+'>'+
-      '<label class="team-color" style="--team-color:'+TEAMS[slot.team].color+'"><span aria-hidden="true"></span>'+
-      '<select aria-label="Equipe da posição '+(slot.id+1)+'"'+data+' data-field="team"'+off+'>'+selectOptions(TEAMS.map((team,i)=>[i,team.name]),slot.team)+'</select></label>'+
-      '<select aria-label="Dificuldade da posição '+(slot.id+1)+'"'+data+' data-field="difficulty"'+(closed||slot.id===0?' disabled':'')+'>'+selectOptions(DIFFICULTIES.map((d,i)=>[i,d]),slot.difficulty)+'</select></div>';
+    const position=' da posição '+(slot.id+1);
+    const toggleLabel=(closed?'Ativar':'Fechar')+' posição '+(slot.id+1);
+    const cell=(field,label,control)=>'<div class="slot-field slot-'+field+'"><small aria-hidden="true">'+label+'</small>'+control+'</div>';
+    return '<div class="slot'+(closed?' closed':'')+'"><button class="slot-toggle"'+data+' data-toggle aria-label="'+toggleLabel+
+      '" title="'+toggleLabel+'"'+(slot.id===0?' disabled':'')+'>'+(closed?'+':'−')+'</button>'+
+      cell('name','Jogador','<input aria-label="Nome'+position+'"'+data+' data-field="name" maxlength="22" value="'+safe(slot.name)+'"'+off+'>')+
+      cell('control','Controlador','<select aria-label="Controlador'+position+'"'+data+' data-field="control"'+(slot.id===0?' disabled':'')+'>'+selectOptions(choices,slot.control)+'</select>')+
+      cell('civ','Civilização','<select aria-label="Civilização'+position+'"'+data+' data-field="civ"'+off+'>'+selectOptions([[-1,'Aleatória'],...CIVS.map((c,i)=>[i,c.people])],slot.civ)+'</select>')+
+      cell('color','Frota','<input type="color" aria-label="Cor'+position+'"'+data+' data-field="color" value="'+slot.color+'"'+off+'>')+
+      cell('team','Equipe','<label class="team-color" style="--team-color:'+TEAMS[slot.team].color+'"><span aria-hidden="true"></span>'+
+        '<select aria-label="Equipe'+position+'"'+data+' data-field="team"'+off+'>'+selectOptions(TEAMS.map((team,i)=>[i,team.name]),slot.team)+'</select></label>')+
+      cell('difficulty','Dificuldade','<select aria-label="Dificuldade'+position+'"'+data+' data-field="difficulty"'+(closed||slot.id===0?' disabled':'')+'>'+selectOptions(DIFFICULTIES.map((d,i)=>[i,d]),slot.difficulty)+'</select>')+'</div>';
   }).join('');
-  $('playerCount').textContent=slots.filter(s=>s.control!=='closed').length+' / 8 ATIVAS';
+  $('playerCount').textContent=slots.filter(s=>s.control!=='closed').length+' de '+slots.length+' ativos';
 }
 function fields() {
   const options=[
@@ -68,10 +71,10 @@ function fields() {
 function renderLobby() {
   renderSlots();
   $('options').innerHTML='<div class="fields">'+fields()+'</div>'+
-    '<div id="popNote" class="population-note" '+(lobby.pop<500?'hidden':'')+'>Limites a partir de 500 podem reduzir o desempenho.</div>'+
-    '<div class="toggles">'+[['locked','Equipes bloqueadas'],['diplomacy','Diplomacia em partida'],['vision','Visão compartilhada'],
+    '<div id="popNote" class="population-note" '+(lobby.pop<500?'hidden':'')+'>Limites a partir de 500 podem reduzir o desempenho.</div>';
+  $('rules').innerHTML='<div class="toggles">'+[['locked','Equipes bloqueadas'],['diplomacy','Diplomacia em partida'],['vision','Visão compartilhada'],
       ['sharedWin','Vitória compartilhada'],['commerce','Comércio entre aliados'],['events','Eventos aleatórios'],['meteors','Meteoros']].map(([key,label])=>
-      '<label><input type="checkbox" id="opt-'+key+'" data-key="'+key+'"'+(lobby[key]?' checked':'')+'>'+label+'</label>').join('')+'</div>';
+      '<label><input type="checkbox" id="opt-'+key+'" data-key="'+key+'"'+(lobby[key]?' checked':'')+'><span>'+label+'</span></label>').join('')+'</div>';
   drawPreviewMap();
 }
 function showLibrary(page) {

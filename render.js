@@ -258,18 +258,76 @@ function shipSprite(civ,kind,structure=false) {
 }
 function drawPreviewMap() {
   const element=$('setupMap'),ctx=element.getContext('2d');
+  const {width,height}=element;
   const sampleSlots=slots.filter(s=>s.control!=='closed');
   const previewConfig={...lobby,seed:lobby.seed||lobby.map+'-'+lobby.size};
   const sample=generateGalaxy(previewConfig,sampleSlots);
-  ctx.fillStyle='#091423';ctx.fillRect(0,0,element.width,element.height);
-  const scale=element.height/sample.size;
-  ctx.fillStyle='#19334b';
-  for(let i=0;i<element.width;i+=22) ctx.fillRect(i,0,1,element.height);
-  for(let i=0;i<element.height;i+=22) ctx.fillRect(0,i,element.width,1);
-  for(const p of sample.planets) {
-    const slot=sampleSlots.find(player=>player.id===p.startFor);
-    ctx.fillStyle=slot?(slot.team?TEAMS[slot.team].color:slot.color):p.color+'b7';
-    ctx.fillRect(115+p.x*scale*1.55,p.y*scale, sample.planets.length>200?1:2,sample.planets.length>200?1:2);
+  const project=(x,y)=>[width*(.5+(x-y)*.46),height*(.5+(x+y-1)*.45)];
+  const line=(x1,y1,x2,y2)=>{
+    ctx.moveTo(...project(x1,y1));
+    ctx.lineTo(...project(x2,y2));
+  };
+  const glow=ctx.createRadialGradient(width*.5,height*.5,0,width*.5,height*.5,width*.52);
+  glow.addColorStop(0,'#232c49');
+  glow.addColorStop(.55,'#131b32');
+  glow.addColorStop(1,'#0c101f');
+  ctx.fillStyle=glow;
+  ctx.fillRect(0,0,width,height);
+
+  const stars=seeded(1701);
+  for(let i=0;i<130;i++) {
+    const x=stars()*width,y=stars()*height,light=stars();
+    ctx.fillStyle=light>.92?'#7e94bb80':'#7e94bb30';
+    ctx.fillRect(x,y,light>.92?2:1,light>.92?2:1);
+  }
+  ctx.beginPath();
+  for(let i=0;i<=8;i++) {
+    const step=i/8;
+    line(step,0,step,1);
+    line(0,step,1,step);
+  }
+  ctx.lineWidth=1;
+  ctx.strokeStyle='#86a4dc40';
+  ctx.stroke();
+  ctx.beginPath();
+  line(0,.5,1,.5);
+  line(.5,0,.5,1);
+  ctx.strokeStyle='#a3c3fb8a';
+  ctx.stroke();
+  ctx.beginPath();
+  for(const radius of [.21,.41]) {
+    ctx.moveTo(width*(.5+radius*.46*Math.SQRT2),height*.5);
+    ctx.ellipse(width*.5,height*.5,radius*width*.46*Math.SQRT2,radius*height*.45*Math.SQRT2,0,0,TAU);
+  }
+  ctx.setLineDash([4,5]);
+  ctx.strokeStyle='#7d95c592';
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const dot=sample.planets.length>600?1.4:sample.planets.length>200?2:3;
+  for(const planet of sample.planets) {
+    const [x,y]=project(planet.x/sample.size,planet.y/sample.size);
+    ctx.fillStyle=planet.color+(dot===1.4?'86':'d9');
+    ctx.fillRect(x-dot/2,y-dot/2,dot,dot);
+  }
+  for(const start of sample.starts) {
+    const [x,y]=project(start.x/sample.size,start.y/sample.size);
+    const color=start.slot.team?TEAMS[start.slot.team].color:start.slot.color;
+    ctx.fillStyle=color+'24';
+    ctx.fillRect(x-10,y-10,20,20);
+    ctx.beginPath();
+    ctx.moveTo(x,y-8);
+    ctx.lineTo(x+8,y);
+    ctx.lineTo(x,y+8);
+    ctx.lineTo(x-8,y);
+    ctx.closePath();
+    ctx.fillStyle='#121729';
+    ctx.fill();
+    ctx.lineWidth=2;
+    ctx.strokeStyle=color;
+    ctx.stroke();
+    ctx.fillStyle=color;
+    ctx.fillRect(x-2,y-2,4,4);
   }
   $('profileTitle').textContent=MAPS.find(item=>item[0]===lobby.map)[1];
   $('profileDetail').textContent=number(sample.size)+' × '+number(sample.size)+'  ·  '+sample.planets.length+' planetas na prévia';

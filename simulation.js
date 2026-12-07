@@ -178,6 +178,11 @@ function initRuntime() {
   }
   for(const unit of game.units) {
     if(unit.autoScout===true) unit.autoScout='autoScan';
+    if(unit.kind!=='worker'||!['structures','ships'].includes(unit.autoRepair)) unit.autoRepair=false;
+    if(unit.kind==='worker') {
+      unit.queue=unit.queue.filter(order=>order.type!=='patrol');
+      if(unit.current?.type==='patrol') finish(unit);
+    }
     if(UNIT[unit.kind].trade) {
       unit.autoWarp=false;
       unit.autoScout=false;
@@ -248,7 +253,7 @@ function addUnit(owner,kind,x,y) {
   const maxShield=Math.round(def.shield*(p.civ===0?1.1:1));
   const unit={id:game.nextId++,kind,owner,x,y,r:def.r,angle:0,maxHp,maxShield,hp:maxHp,shield:maxShield,
     current:null,queue:[],nav:null,cargo:0,cargoType:null,drop:null,mode:'idle',warp:'idle',warpTime:0,warpReady:0,
-    autoWarp:Boolean(def.warpSpeed), autoScout:false,wake:0,attackAt:0,lastHit:-100,cloak:false,uncloakAt:0,energy:100,adapt:{},
+    autoWarp:Boolean(def.warpSpeed), autoScout:false,autoRepair:false,wake:0,attackAt:0,lastHit:-100,cloak:false,uncloakAt:0,energy:100,adapt:{},
     orbitAngle:0,orbitBand:0,orbitSlot:0,tripStart:null,tripExpected:0};
   game.units.push(unit);
   runtime.entities.set(unit.id,unit);
@@ -436,10 +441,6 @@ function warpUnlocked(owner) {
   return stage>=2&&Boolean(tech.warp);
 }
 const canWarp = unit => Boolean(UNIT[unit.kind]?.warpSpeed&&warpUnlocked(unit.owner));
-function travelEstimate(unit,distance) {
-  if(distance<920||!unit.autoWarp||!canWarp(unit)) return distance/unitSpeed(unit);
-  return 2.15+630/unitSpeed(unit)+Math.max(0,distance-630)/warpSpeed(unit);
-}
 const turnDelta = (from,to) => Math.atan2(Math.sin(to-from),Math.cos(to-from));
 function navigate(unit,goal,dt,stop=6) {
   const destination=navigablePoint(goal.x,goal.y);
@@ -627,6 +628,7 @@ function command(unit,order,append=false) {
     if(canQueueOrder(unit)) unit.queue.push({...order});
     return;
   }
+  if(!append&&!(order.type==='repair'&&order.automatic)) unit.autoRepair=false;
   const changingPatrol=order.type==='patrol'&&unit.current?.type==='patrol'&&unit.current.planet===order.planet&&
     unit.current.target===order.target&&unit.mode==='patrol';
   const redirectingFlight=order.type!=='hold'&&unit.warp!=='idle';
@@ -814,7 +816,7 @@ function orbitalBody(order) {
   return alive(target)&&target.structure?target:null;
 }
 function canOrbit(ship,body) {
-  return Boolean(alive(ship)&&!ship.structure&&body&&
+  return Boolean(alive(ship)&&!ship.structure&&ship.kind!=='worker'&&body&&
     (body.structure?alive(body)&&ally(ship.owner,body.owner):UNIT[ship.kind].attack));
 }
 function patrolLimits(body) {
@@ -1236,6 +1238,7 @@ function assimilate(unit,order,dt) {
   target.hp=Math.max(target.hp,target.maxHp*.36);
   target.cloak=false;
   target.autoScout=false;
+  target.autoRepair=false;
   target.cargo=0;
   target.cargoType=null;
   target.queue=[];
@@ -1288,6 +1291,23 @@ function recover(entity,dt) {
     if(p.civ===2) entity.hp=Math.min(entity.maxHp,entity.hp+dt*(entity.structure?3.5:2.2));
   }
 }
+function canRepair(worker,target) {
+  return worker.kind==='worker'&&alive(target)&&target!==worker&&!target.meteor&&
+    ally(worker.owner,target.owner)&&target.hp<target.maxHp&&(!target.structure||target.build>=1);
+}
+function seekRepair(worker,player) {
+  worker.wake=game.time+1;
+  if(player.bank[0]<.5) return;
+  const candidates=worker.autoRepair==='structures'?game.buildings:game.units;
+  let closest=null,distance=Infinity;
+  for(const target of candidates) {
+    if(!canRepair(worker,target)) continue;
+    const gap=dist(worker,target)-target.r;
+    if(gap>=distance) continue;
+    closest=target;distance=gap;
+  }
+  if(closest) command(worker,{type:'repair',target:closest.id,automatic:true});
+}
 function updateUnit(unit,dt) {
   if(!alive(unit)) return;
   if(!shipOperational(unit)) {
@@ -1305,6 +1325,7 @@ function updateUnit(unit,dt) {
     if(!unit.energy) turnCloak(unit,false);
   } else unit.energy=Math.min(100,unit.energy+dt*(p.civ===2?2.3:3.7));
   if(!unit.current&&unit.autoScout&&game.time>=unit.wake) explore(unit);
+  if(!unit.current&&unit.autoRepair&&game.time>=unit.wake) seekRepair(unit,p);
   const order=unit.current;
   if(order) switch(order.type) {
     case 'move': if(navigate(unit,order,dt)) finish(unit); break;
@@ -1351,10 +1372,15 @@ function updateUnit(unit,dt) {
     }
     case 'repair': {
       const target=at(order.target);
-      if(!alive(target)||target.hp>=target.maxHp||!ally(unit.owner,target.owner)||p.bank[0]<.5) {finish(unit);break;}
+      if(!canRepair(unit,target)||p.bank[0]<.5) {finish(unit);break;}
+      unit.mode='travel';
       if(!navigate(unit,target,dt,target.r+19)) break;
-      target.hp=Math.min(target.maxHp,target.hp+dt*(p.civ===1?24:17));
-      p.bank[0]=Math.max(0,p.bank[0]-dt*.7);
+      unit.mode='repair';
+      const rate=p.civ===1?24:17;
+      const time=Math.min(dt,(target.maxHp-target.hp)/rate,p.bank[0]/.7);
+      target.hp=Math.min(target.maxHp,target.hp+time*rate);
+      p.bank[0]=Math.max(0,p.bank[0]-time*.7);
+      if(target.hp>=target.maxHp) finish(unit);
       break;
     }
     case 'assimilate': assimilate(unit,order,dt);break;
