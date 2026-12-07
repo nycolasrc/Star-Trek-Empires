@@ -110,7 +110,7 @@ function generateGalaxy(config, slots) {
     if(random()<.022) rich*=1.55;
     add(x,y,type,rich);
   }
-  return {size,seed,mode,starts,planets};
+  return {size,seed,mode,starts,planets,stars:generateStars(size,seed,starts,planets)};
 }
 
 function createGame(config, slots, mission=null) {
@@ -129,7 +129,7 @@ function createGame(config, slots, mission=null) {
       combatSignal:null, aiNext:2+slot.id*.38, aiGoals:{}, scanCount:0, lastTrade:0, combatScore:0};
   });
   game={version:SAVE_VERSION,config,seed:generated.seed,rng:generated.seed,size:generated.size,mode:generated.mode,
-    time:0,nextId:1,planets:generated.planets,units:[],buildings:[],meteors:[],meteorCount:0,nextMeteor:34+(generated.seed%17),players,fogCells,
+    time:0,nextId:1,planets:generated.planets,stars:generated.stars,units:[],buildings:[],meteors:[],meteorCount:0,nextMeteor:34+(generated.seed%17),players,fogCells,
     relations:{},markers:[],logs:[],mission,result:null,nextEvent:46+(generated.seed%31),
     hazard:'',hazardUntil:0,cam:null,groups:{}};
   for(const a of players) for(const b of players) {
@@ -158,6 +158,7 @@ function initRuntime() {
   game.meteors??=[];
   game.meteorCount??=0;
   game.nextMeteor??=game.time+34+(game.seed%17);
+  game.stars??=generateStars(game.size,game.seed,game.players,game.planets,game.time,game.buildings.filter(alive));
   game.marketPrices??=[...MARKET_BASE_PRICES];
   runtime={
     entities:new Map(),players:new Map(game.players.map(p=>[p.id,p])),staticGrid:new Sectors(),dynamicGrid:new Sectors(380),
@@ -367,7 +368,11 @@ function planetDepletion(planet) {
   return planet.original[1]>0&&planet.reserves[1]===0?'Suprimentos esgotados':'';
 }
 
-function blockingPlanet(from,to,clearance=18) {
+function nearNavigationBodies(point,radius) {
+  return runtime.staticGrid.near(point,radius)
+    .concat(game.stars.filter(star=>Math.abs(star.x-point.x)<=radius&&Math.abs(star.y-point.y)<=radius));
+}
+function blockingBody(from,to,clearance=18) {
   const dx=to.x-from.x, dy=to.y-from.y;
   const length2=dx*dx+dy*dy;
   if(length2<1) return null;
@@ -376,7 +381,7 @@ function blockingPlanet(from,to,clearance=18) {
   let closest=null, first=Infinity;
   for(let i=0;i<=steps;i++) {
     const sample={x:from.x+dx*i/steps,y:from.y+dy*i/steps};
-    for(const p of runtime.staticGrid.near(sample,278+clearance)) {
+    for(const p of nearNavigationBodies(sample,278+clearance)) {
       if(checked.has(p.id)) continue;
       checked.add(p.id);
       const t=clamp(((p.x-from.x)*dx+(p.y-from.y)*dy)/length2,0,1);
@@ -392,7 +397,7 @@ function blockingPlanet(from,to,clearance=18) {
 }
 function navigablePoint(x,y) {
   const point={x:clamp(x,12,game.size-12),y:clamp(y,12,game.size-12)};
-  for(const p of runtime.staticGrid.near(point,157)) {
+  for(const p of nearNavigationBodies(point,157)) {
     if(dist(point,p)>p.r+21) continue;
     const angle=Math.atan2(point.y-p.y,point.x-p.x);
     point.x=clamp(p.x+Math.cos(angle)*(p.r+35),12,game.size-12);
@@ -404,7 +409,7 @@ function routePath(from,to) {
   const path=[];
   let start=from;
   for(let i=0;i<12;i++) {
-    const obstacle=blockingPlanet(start,to);
+    const obstacle=blockingBody(start,to);
     if(!obstacle) break;
     const direction=Math.atan2(to.y-start.y,to.x-start.x);
     const radius=obstacle.r+60;
@@ -413,7 +418,7 @@ function routePath(from,to) {
         obstacle.x+radius*(Math.cos(direction)*offset-Math.sin(direction)*side),
         obstacle.y+radius*(Math.sin(direction)*offset+Math.cos(direction)*side)
       ));
-      const extra=(blockingPlanet(start,points[0])?220:0)+(blockingPlanet(points[1],to)?90:0);
+      const extra=(blockingBody(start,points[0])?220:0)+(blockingBody(points[1],to)?90:0);
       return {points,cost:dist(start,points[0])+dist(points[1],to)+extra};
     }).sort((a,b)=>a.cost-b.cost);
     path.push(...options[0].points);
@@ -472,12 +477,13 @@ function navigate(unit,goal,dt,stop=6) {
     unit.warp='decel';
     unit.warpTime=.58;
   }
-  const normal=unitSpeed(unit);
+  const speedFactor=stellarSpeedFactor(unit);
+  const normal=unitSpeed(unit)*speedFactor;
   const maneuver=tech.fleet_maneuvers?1.22:1;
   const turning=turnDelta(unit.angle,Math.atan2(target.y-unit.y,target.x-unit.x));
   const multiplier={idle:1,charge:.37,cruise:1,decel:1.7}[unit.warp];
   const isWarp=unit.warp==='cruise';
-  const warpLimit=isWarp||unit.warp==='decel'?warpSpeed(unit):0;
+  const warpLimit=isWarp||unit.warp==='decel'?warpSpeed(unit)*speedFactor:0;
   const speedLimit=isWarp?warpLimit:normal*multiplier;
   const gap=distance-(last?stop*.56:0);
   const brake=normal*7*maneuver;
@@ -615,7 +621,7 @@ function placementAllowed(owner,kind,position) {
   const r=BUILD[kind].r;
   if(position.x<r+12||position.y<r+12||position.x>game.size-r-12||position.y>game.size-r-12) return false;
   if(fogAt(owner,position.x,position.y)===0) return false;
-  return !runtime.staticGrid.near(position,r+145).some(p=>dist(position,p)<r+p.r+43)&&
+  return !nearNavigationBodies(position,r+145).some(p=>dist(position,p)<r+p.r+43)&&
     !game.buildings.some(b=>alive(b)&&dist(position,b)<r+b.r+38);
 }
 const canQueueOrder = unit => !unit.current||unit.queue.length<24;
@@ -837,7 +843,7 @@ function patrolLimits(body) {
   if(cached) return cached;
   const edge=Math.min(body.x,body.y,game.size-body.x,game.size-body.y)-12;
   let limit=Math.min(edge,body.r+320);
-  for(const neighbor of runtime.staticGrid.near(body,body.r+460)) {
+  for(const neighbor of nearNavigationBodies(body,body.r+460)) {
     if(neighbor!==body) limit=Math.min(limit,dist(body,neighbor)-neighbor.r-24);
   }
   const max=Math.floor(Math.max(body.r+16,limit));
@@ -864,7 +870,7 @@ function patrolOrbit(unit,order,dt) {
   }
   const glide=clamp(radius-unit.orbitRadius,-speed*.48*dt,speed*.48*dt);
   unit.orbitRadius+=glide;
-  const tangent=Math.min(order.patrolSpeed??speed*.62,speed*.70);
+  const tangent=Math.min(order.patrolSpeed??speed*.62,speed*.70)*stellarSpeedFactor(unit);
   const arc=Math.min(.65,tangent/unit.orbitRadius)*dt;
   unit.orbitAngle=(unit.orbitAngle+arc)%TAU;
   const x=body.x+Math.cos(unit.orbitAngle)*unit.orbitRadius;
@@ -1019,7 +1025,7 @@ function gather(unit,order,dt) {
     unit.drop=null;
   }
   const difference=Math.atan2(Math.sin(lane-unit.orbitAngle),Math.cos(lane-unit.orbitAngle));
-  unit.orbitAngle+=dt*(drift+clamp(difference*1.8,-.30,.65));
+  unit.orbitAngle+=dt*(drift+clamp(difference*1.8,-.30,.65))*stellarSpeedFactor(unit);
   unit.orbitRadius+=(radius-unit.orbitRadius)*Math.min(1,dt*3);
   const x=planet.x+Math.cos(unit.orbitAngle)*unit.orbitRadius;
   const y=planet.y+Math.sin(unit.orbitAngle)*unit.orbitRadius;
@@ -1079,7 +1085,7 @@ function scanPlanet(unit,order,dt) {
   }
 
   order.scanRadius+=clamp(radius-order.scanRadius,-55*dt,55*dt);
-  order.scanAngle=(order.scanAngle+.47*dt)%TAU;
+  order.scanAngle=(order.scanAngle+.47*dt*stellarSpeedFactor(unit))%TAU;
   const x=planet.x+Math.cos(order.scanAngle)*order.scanRadius;
   const y=planet.y+Math.sin(order.scanAngle)*order.scanRadius;
   unit.angle+=clamp(turnDelta(unit.angle,order.scanAngle+Math.PI/2),-5.7*dt,5.7*dt);
@@ -1496,6 +1502,7 @@ function tick(dt) {
   }
   if(game.meteors.some(alive)) advanceMeteors(dt,runtime.shipPoses);
   else if(game.meteors.length) game.meteors=[];
+  advanceStellarPulses(dt);
   advanceSurveys(dt);
   chargeFleetUpkeep(dt);
   for(const player of game.players) {

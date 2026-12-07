@@ -310,6 +310,10 @@ function drawPreviewMap() {
     ctx.fillStyle=planet.color+(dot===1.4?'86':'d9');
     ctx.fillRect(x-dot/2,y-dot/2,dot,dot);
   }
+  for(const star of sample.stars) {
+    const [x,y]=project(star.x/sample.size,star.y/sample.size);
+    drawStellarMarker(ctx,x,y,6,STELLAR_PROFILES[star.type].color);
+  }
   for(const start of sample.starts) {
     const [x,y]=project(start.x/sample.size,start.y/sample.size);
     const color=start.slot.team?TEAMS[start.slot.team].color:start.slot.color;
@@ -330,7 +334,7 @@ function drawPreviewMap() {
     ctx.fillRect(x-2,y-2,4,4);
   }
   $('profileTitle').textContent=MAPS.find(item=>item[0]===lobby.map)[1];
-  $('profileDetail').textContent=number(sample.size)+' × '+number(sample.size)+'  ·  '+sample.planets.length+' planetas na prévia';
+  $('profileDetail').textContent=number(sample.size)+' × '+number(sample.size)+' · '+sample.planets.length+' planetas · '+sample.stars.length+' estrelas';
 }
 
 function renderShipPose(entity) {
@@ -370,6 +374,7 @@ function drawWorld() {
   ctx.scale(view.zoom,view.zoom);
   drawFog(ctx,p.id,left,top,right,bottom);
   drawCoordinates(ctx,left,top,right,bottom);
+  drawStellarBodies(ctx,thin,[left,top,right,bottom]);
   const wholeMap=left<=0&&top<=0&&right>=game.size&&bottom>=game.size;
   const seen=wholeMap?game.planets:
     runtime.staticGrid.box(Math.max(0,left-310),Math.max(0,top-310),Math.min(game.size,right+310),Math.min(game.size,bottom+310));
@@ -855,6 +860,10 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
         ctx.strokeStyle=CIVS[p.civ].engine+'ae';ctx.lineWidth=1.1;
         circle(ctx,x,y,e.r*1.29);ctx.stroke();
       }
+      if(!e.structure&&stellarSpeedFactor(e)<1) {
+        ctx.lineWidth=1.4/view.zoom;ctx.strokeStyle='#b8ebffbd';ctx.setLineDash([2.5/view.zoom,4/view.zoom]);
+        circle(ctx,x,y,Math.max(e.r*1.52,12/view.zoom));ctx.stroke();ctx.setLineDash([]);
+      }
       if(e.cargo>.2&&e.kind==='worker') {
         ctx.fillStyle='#182939';ctx.fillRect(x-10,y+e.r+4,20,2);
         ctx.fillStyle=RES[e.cargoType].color;ctx.fillRect(x-10,y+e.r+4,20*(e.cargo/cargoCapacity(e)),2);
@@ -1048,6 +1057,14 @@ function drawMini(attackTargets=attackAssignments(human().id)) {
   }
   for(const mark of game.markers) {
     ctx.fillStyle='#f7c886';ctx.fillRect(m.x+mark.x*scale-1,m.y+mark.y*scale-1,2,2);
+  }
+  for(const star of game.stars) {
+    const x=m.x+star.x*scale,y=m.y+star.y*scale;
+    if(ui.star===star) {
+      ctx.strokeStyle='#ffe8a2a8';ctx.lineWidth=1;
+      circle(ctx,x,y,Math.max(4,STELLAR_PROFILES[star.type].range*scale));ctx.stroke();
+    }
+    drawStellarMarker(ctx,x,y,3.9,STELLAR_PROFILES[star.type].color);
   }
   for(const meteor of game.meteors) {
     if(alive(meteor)) drawMeteorPing(ctx,m.x+clamp(meteor.x,0,game.size)*scale,m.y+clamp(meteor.y,0,game.size)*scale,.76,meteor);

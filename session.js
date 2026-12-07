@@ -57,7 +57,10 @@ function validSnapshot(candidate) {
     (p.supplyCoverage!==undefined&&(!Number.isFinite(p.supplyCoverage)||p.supplyCoverage<0||p.supplyCoverage>1))||
     !Array.isArray(p.explored)||p.explored.length!==candidate.fogCells*candidate.fogCells)) return false;
   const entityShape=e=>e&&ids.has(e.owner)&&Number.isFinite(e.x)&&Number.isFinite(e.y)&&Number.isFinite(e.hp)&&Array.isArray(e.queue);
-  if(candidate.units.some(e=>!entityShape(e)||!UNIT[e.kind])||candidate.buildings.some(e=>!entityShape(e)||!BUILD[e.kind]||!e.structure)) return false;
+  if(candidate.units.some(e=>!entityShape(e)||!UNIT[e.kind]||
+    (e.stellarSlow!==undefined&&(!Number.isFinite(e.stellarSlow?.until)||
+      !Number.isFinite(e.stellarSlow.factor)||e.stellarSlow.factor<=0||e.stellarSlow.factor>1)))||
+    candidate.buildings.some(e=>!entityShape(e)||!BUILD[e.kind]||!e.structure)) return false;
   if(candidate.buildings.some(building=>building.ore!==undefined&&(
     building.kind!=='post'||!building.ore||typeof building.ore!=='object'||Array.isArray(building.ore)||
     Object.entries(building.ore).some(([resource,lots])=>![0,2,3].includes(Number(resource))||!Array.isArray(lots)||
@@ -66,6 +69,12 @@ function validSnapshot(candidate) {
   if(candidate.meteors!==undefined&&(!Array.isArray(candidate.meteors)||candidate.meteors.length>3||candidate.meteors.some(m=>
     !m?.meteor||!METEORS[m.type]||!Array.isArray(m.contacts)||
     ![m.id,m.x,m.y,m.hp,m.maxHp,m.r,m.speed,m.damage,m.angle,m.remaining].every(Number.isFinite)))) return false;
+  if(candidate.stars!==undefined&&(!Array.isArray(candidate.stars)||candidate.stars.length>MAX_STELLAR_BODIES||
+    candidate.stars.some((star,index)=>!star||star.id!==-1-index||!Number.isInteger(star.type)||!STELLAR_PROFILES[star.type]||
+      star.r!==STELLAR_PROFILES[star.type].r||![star.x,star.y,star.seed,star.nextPulse].every(Number.isFinite)||
+      star.x<0||star.y<0||star.x>candidate.size||star.y>candidate.size||
+      star.pulseAt!==null&&!Number.isFinite(star.pulseAt)||
+      !Array.isArray(star.pulseHits)||!star.pulseHits.every(Number.isInteger)))) return false;
   if(candidate.marketPrices!==undefined&&(!Array.isArray(candidate.marketPrices)||candidate.marketPrices.length!==4||
     MARKET_RESOURCES.some(resource=>!Number.isInteger(candidate.marketPrices[resource])||
       candidate.marketPrices[resource]<20||candidate.marketPrices[resource]>300))) return false;

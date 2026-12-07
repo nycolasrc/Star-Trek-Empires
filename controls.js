@@ -14,6 +14,10 @@ function clickedMeteor(point,radius=11/view.zoom) {
   return game.meteors.filter(meteor=>alive(meteor)&&dist(meteor,point)<=Math.max(meteor.r+6,radius))
     .sort((a,b)=>dist(a,point)-dist(b,point))[0];
 }
+function clickedStar(point,radius=8/view.zoom) {
+  return game.stars.filter(star=>dist(star,point)<=Math.max(star.r,radius))
+    .sort((a,b)=>dist(a,point)-dist(b,point))[0];
+}
 function interceptMeteor(ships,meteor,append=false) {
   if(!alive(meteor)) return false;
   const armed=ships.filter(ship=>UNIT[ship.kind]?.attack);
@@ -351,6 +355,8 @@ $('world').addEventListener('pointerup',event=>{
   }
   const meteor=clickedMeteor(point);
   if(meteor) {setMode(null);inspectMeteor(meteor);return;}
+  const star=clickedStar(point);
+  if(star) {setMode(null);inspectStar(star);return;}
   const planet=clickedPlanet(point);
   if(planet) {
     setMode(null);
@@ -398,7 +404,13 @@ $('mini').addEventListener('pointerdown',event=>{
   }
   if(event.button===2||ui.mode?.order) {
     if(orderAt(point,{x:worldWidth*.5,y:worldHeight*.55},event.shiftKey,ui.mode?.order,ui.miniPlanets)) setMode(null);
-  } else focusPoint(point);
+  } else {
+    const star=clickedStar(point,5*game.size/miniLayout().d);
+    if(star) {
+      if(view.goal<zoomLevels.strategy) setViewMode('strategy');
+      focusPoint(star);inspectStar(star);
+    } else focusPoint(point);
+  }
 });
 $('mini').addEventListener('pointermove',event=>{
   if(game&&(event.buttons&1)&&!ui.mode) focusPoint(miniPoint(event));

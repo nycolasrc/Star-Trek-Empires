@@ -230,7 +230,8 @@ dialog{width:min(600px,calc(100% - 23px));max-height:80dvh;overflow:auto;color:v
 #viewActions #mapPlanets[aria-pressed="false"],#miniPlanets[aria-pressed="false"]{color:#8aa5bd}
 .mini-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:3px 6px;min-height:23px;align-content:center;padding:2px 5px;border-top:1px solid #24374d;font-size:8px;line-height:1.1}
 .mini-key-own{color:#bbf5ff}.mini-key-ally{color:#77c9a9}.mini-key-enemy{color:#ff8994}
-.mini-legend span:not(.radar-key)::before{content:"";display:inline-block;width:5px;height:5px;margin-right:3px;background:currentColor}
+.mini-legend span:not(.radar-key,.stellar-key)::before{content:"";display:inline-block;width:5px;height:5px;margin-right:3px;background:currentColor}
+.planet-info .stellar-status,.stellar-slow{color:#f6d595}
 .planet-reserves{grid-column:1/-1;display:grid;grid-template-columns:50px minmax(0,1fr);align-items:center;gap:7px;padding:4px 6px;border:1px solid #293f55;border-radius:4px;background:#111f30}
 .planet-pie{width:48px;aspect-ratio:1;border:1px solid #435970;border-radius:50%;background:var(--reserves,#28384a)}
 .planet-information .survey-state{white-space:normal}
@@ -673,6 +674,11 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .map-legend span{display:flex;align-items:center;gap:6px}
 .map-legend span::before{content:"";width:4px;height:4px;background:var(--console-blue)}
 .map-legend span+span::before{width:6px;height:6px;border:1px solid var(--console-gold);background:none;transform:rotate(45deg)}
+.mini-legend .stellar-key::before,.map-legend .stellar-key::before{
+  content:"";display:inline-block;width:8px;height:8px;border:0;transform:none;background:#ffe395;
+  clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%)
+}
+.mini-legend .stellar-key::before{vertical-align:middle;margin-right:3px}
 #lobby .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;padding-top:10px}
 #lobby .field label{
   display:block;margin-bottom:2px;color:var(--console-gold);

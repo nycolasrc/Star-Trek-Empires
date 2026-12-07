@@ -1,5 +1,5 @@
 const ui = {
-  selected:new Set(),planet:null,meteor:null,inspectedEntity:null,orbitEdit:null,mode:null,paused:false,routes:false,
+  selected:new Set(),planet:null,meteor:null,star:null,inspectedEntity:null,orbitEdit:null,mode:null,paused:false,routes:false,
   selectionStamp:0,commandsKey:'',selectionKey:'',quick:null,drag:null,pointer:null,keys:new Set(),waypoints:[],
   miniDirty:true,miniPlanets:false,worldPlanets:true,routeCache:new Map(),lastGroup:null,noticeIndex:0,drawer:null,holdPanel:false,
   commandPreview:null,commandDefault:null,commandContext:null
@@ -167,6 +167,7 @@ function setSelection(entities,{append=false,planet=null}={}) {
   }
   ui.planet=planet;
   ui.meteor=null;
+  ui.star=null;
   ui.inspectedEntity=null;
   ui.selectionStamp++;
   ui.miniDirty=true;
@@ -177,15 +178,21 @@ function setSelection(entities,{append=false,planet=null}={}) {
 function keepSelectionFor(planet) {
   if(ui.orbitEdit&&ui.orbitEdit.planet!==planet.id) closeOrbitSettings();
   ui.miniDirty=true;
-  ui.planet=planet.id;ui.meteor=null;ui.inspectedEntity=null;ui.selectionStamp++;refreshHud(true);
+  ui.planet=planet.id;ui.meteor=null;ui.star=null;ui.inspectedEntity=null;ui.selectionStamp++;refreshHud(true);
 }
 function inspectMeteor(meteor) {
   closeOrbitSettings();
-  ui.planet=null;ui.meteor=meteor.id;ui.inspectedEntity=null;ui.selectionStamp++;refreshHud(true);
+  ui.planet=null;ui.meteor=meteor.id;ui.star=null;ui.inspectedEntity=null;ui.selectionStamp++;refreshHud(true);
+}
+function inspectStar(star) {
+  closeOrbitSettings();
+  ui.planet=null;ui.meteor=null;ui.star=star;ui.inspectedEntity=null;ui.selectionStamp++;ui.miniDirty=true;
+  $('bottomHud').dataset.panel='selection';
+  refreshHud(true);
 }
 function inspectEntity(entity) {
   closeOrbitSettings();
-  ui.planet=null;ui.meteor=null;ui.inspectedEntity=entity.id;ui.selectionStamp++;ui.miniDirty=true;
+  ui.planet=null;ui.meteor=null;ui.star=null;ui.inspectedEntity=entity.id;ui.selectionStamp++;ui.miniDirty=true;
   refreshHud(true);
 }
 function setMode(mode,message='') {
@@ -233,7 +240,7 @@ for(const [button,panel,back] of [['showSelection','selection','showOrders'],['s
 }
 function resetUI() {
   closeOrbitSettings();
-  ui.selected.clear();ui.planet=null;ui.meteor=null;ui.inspectedEntity=null;ui.paused=false;ui.routeCache.clear();ui.routes=false;
+  ui.selected.clear();ui.planet=null;ui.meteor=null;ui.star=null;ui.inspectedEntity=null;ui.paused=false;ui.routeCache.clear();ui.routes=false;
   ui.miniDirty=true;ui.miniPlanets=false;ui.worldPlanets=true;ui.drag=null;ui.pointer=null;ui.quick=null;ui.commandsKey='';ui.selectionKey='';
   updatePlanetLayerButtons();
   $('bottomHud').dataset.panel='orders';
@@ -386,8 +393,10 @@ function entitiesPanel(entities) {
   const queue=!e.structure&&e.queue.length?'<div class="metric-row"><span>'+e.queue.length+' em fila</span></div>':'';
   const rate=shipUpkeep(e);
   const upkeep=rate?'<span>'+formatSupplyRate(rate)+' suprimentos/min'+(rate<def.upkeep?' · −50% em órbita':'')+'</span>':'';
+  const speedFactor=stellarSpeedFactor(e);
+  const slowdown=speedFactor<1?'<span class="stellar-slow">Pulso estelar · −'+Math.round((1-speedFactor)*100)+'% velocidade</span>':'';
   return '<div class="planet-info"><canvas width="64" height="64" data-unit-icon="'+e.id+'" aria-hidden="true"></canvas><div><h3>'+safe(name)+'</h3><p>'+
-    '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts"><span>Casco '+number(e.hp)+'/'+e.maxHp+'</span><span>Escudo '+number(e.shield)+'/'+e.maxShield+'</span>'+count+patrol+warp+income+upkeep+
+    '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts"><span>Casco '+number(e.hp)+'/'+e.maxHp+'</span><span>Escudo '+number(e.shield)+'/'+e.maxShield+'</span>'+count+patrol+warp+income+upkeep+slowdown+
     '</div>'+queue+(e.structure?economicFacilitySummary(e,p):'')+'</div><div class="reserves"><div class="reserve"><small>Integridade do casco</small>'+statsBar(e.hp/e.maxHp)+'</div>'+
     '<div class="reserve"><small>'+(e.kind==='worker'?'Carga':'Escudos')+'</small>'+
     statsBar(e.kind==='worker'?e.cargo/cargoCapacity(e):e.shield/e.maxShield,e.kind==='worker'?'#f1c786':'#8bbbf5')+'</div></div>'+survey+'</div>';
@@ -486,6 +495,7 @@ const updateMarkup = (element,content) => {
 function commandContext(planet,entities,meteor,contact) {
   if(planet) return ['COMANDOS PLANETÁRIOS','Ordens orbitais','Envie uma sonda para revelar reservas ou atribua operárias à extração.'];
   if(meteor) return ['INTERCEPTAÇÃO',METEORS[meteor.type].name,'Selecione naves armadas e dê a ordem de interceptação antes do impacto.'];
+  if(ui.star) return ['RISCO ESTELAR',STELLAR_PROFILES[ui.star.type].name,'Contorne o limite tracejado ou atravesse entre pulsos.'];
   if(contact) {
     const def=defFor(contact);
     const enemy=opposed(human().id,contact.owner);
@@ -499,6 +509,15 @@ function commandContext(planet,entities,meteor,contact) {
   }
   if(entities.length>1) return ['COMANDOS','Ordens da frota','Os comandos disponíveis dependem das naves selecionadas.'];
   return ['COMANDOS','Selecione uma unidade','Escolha uma nave, instalação ou planeta para ver as ordens disponíveis.'];
+}
+function starPanel(star) {
+  const profile=STELLAR_PROFILES[star.type];
+  const wait=Math.max(0,Math.ceil(star.nextPulse-game.time));
+  const status=star.pulseAt!==null?'Onda em expansão':(wait<=STELLAR_WARNING_TIME?'Pulso iminente · ':'Próximo pulso em ')+clockLabel(wait);
+  return '<div class="planet-info"><canvas id="stellarPortrait" width="64" height="64" aria-hidden="true"></canvas><div><h3>'+
+    profile.name+'</h3><p class="stellar-status">'+status+'</p><div class="facts"><span>Alcance '+number(profile.range)+' u</span>'+
+    '<span>Casco −'+profile.hullLoss+'</span><span>Escudo −'+profile.shieldLoss+'</span>'+
+    '<span>Velocidade −'+Math.round(profile.slow*100)+'% por '+profile.slowTime+' s</span></div></div></div>';
 }
 function meteorPanel(meteor) {
   const profile=METEORS[meteor.type];
@@ -602,9 +621,10 @@ function refreshHud(force=false) {
       '<div class="stock-item'+(used+reserved>=cap?' pop-warning':'')+'" id="popStat" title="'+capTitle+'"><span class="gem population-gem" style="--gem:#f3c98d" aria-hidden="true"></span>'+
       stockAmount(used+'/'+cap)+'<small>População</small></div>';
     updateMarkup($('stock'),stock);
-    $('inspectorLabel').textContent=planet?'INTELIGÊNCIA PLANETÁRIA':targetMeteor?'AMEAÇA ORBITAL':inspected?(inspected.structure?'CONSTRUÇÃO':'NAVE'):'SELEÇÃO';
+    $('inspectorLabel').textContent=planet?'INTELIGÊNCIA PLANETÁRIA':targetMeteor?'AMEAÇA ORBITAL':
+      ui.star?'RISCO ESTELAR':inspected?(inspected.structure?'CONSTRUÇÃO':'NAVE'):'SELEÇÃO';
     const selection=planet?planetPanel(planet,known(p.id,planet)):targetMeteor?meteorPanel(targetMeteor):
-      inspected?foreignEntityPanel(inspected,p.id):entitiesPanel(entities);
+      ui.star?starPanel(ui.star):inspected?foreignEntityPanel(inspected,p.id):entitiesPanel(entities);
     const busy=updateMarkup($('selectionInfo'),selection);
     const portrait=$('portrait');
     if(portrait) {
@@ -618,6 +638,12 @@ function refreshHud(force=false) {
       }
     }
     if(busy) {
+      const starIcon=$('stellarPortrait');
+      if(starIcon&&ui.star) {
+        const ctx=starIcon.getContext('2d');
+        ctx.imageSmoothingEnabled=false;
+        ctx.drawImage(stellarSprite(ui.star),0,0,64,64);
+      }
       const meteorIcon=$('meteorPortrait');
       if(meteorIcon&&targetMeteor) {
         const ctx=meteorIcon.getContext('2d');ctx.imageSmoothingEnabled=false;
@@ -633,6 +659,7 @@ function refreshHud(force=false) {
     let commands='';
     if(planet) commands=planetCommands(planet,entities);
     else if(targetMeteor) commands=meteorCommands(entities);
+    else if(ui.star) commands='<div class="cmd-grid">'+cmd('planetBack','Voltar à seleção')+'</div>';
     else if(inspected) commands=foreignEntityCommands(inspected,entities);
     else if(ui.mode?.catalog) {
       const cards=BUILD_CATALOG_ORDER.map(key=>{
@@ -790,7 +817,7 @@ function executeCommand(action,event) {
       if(target) openOrbitSettings(target,event.shiftKey);
       break;
     }
-    case 'planetBack':closeOrbitSettings();ui.planet=null;ui.meteor=null;ui.inspectedEntity=null;ui.miniDirty=true;break;
+    case 'planetBack':closeOrbitSettings();ui.planet=null;ui.meteor=null;ui.star=null;ui.inspectedEntity=null;ui.miniDirty=true;break;
     case 'warp':{
       const fleet=ships.filter(canWarp);
       if(!fleet.length) break;
