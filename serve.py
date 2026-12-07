@@ -1,6 +1,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
+import subprocess
 import sys
 from urllib.parse import urlparse
 
@@ -29,8 +30,13 @@ class GameHandler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     if "--lan" in sys.argv[1:]:
+        command = ["node", str(game_file.with_name("lan-server.js"))]
         try:
-            os.execvp("node", ["node", str(game_file.with_name("lan-server.js"))])
+            if os.name == "nt":
+                sys.exit(subprocess.run(command).returncode)
+            os.execvp(command[0], command)
+        except KeyboardInterrupt:
+            sys.exit(130)
         except FileNotFoundError:
             sys.exit("Instale Node.js 18 ou superior para iniciar o servidor LAN.")
     ThreadingHTTPServer(("0.0.0.0", 3000), GameHandler).serve_forever()

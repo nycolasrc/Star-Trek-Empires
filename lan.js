@@ -22,14 +22,43 @@ function persistLan(connection) {
 function readLanSession() {
   try {return JSON.parse(sessionStorage.getItem(lanStorage)||'null');} catch {return null;}
 }
-function lanInviteURL(code,info) {
+function renderLanInvite(connection) {
   const invite=new URL(location.pathname,location.origin);
-  if(['localhost','127.0.0.1','[::1]','0.0.0.0'].includes(invite.hostname)&&info?.addresses.length) {
-    invite.hostname=info.addresses[0];
-    invite.port=info.port;
-  }
+  const {info,code}=connection;
+  const adapters=info?.adapters??(info?.addresses||[]).map(address=>({name:'Adaptador',address,preferred:false}));
+  const currentAdapter=adapters.find(adapter=>adapter.address===invite.hostname);
+  const localHost=/^127\./.test(invite.hostname)||['localhost','[::1]','[::]','0.0.0.0'].includes(invite.hostname);
+  const detectingIP=info===undefined&&/^(?:\d{1,3}\.){3}\d{1,3}$/.test(invite.hostname);
+  const field=$('lanInvite'), network=$('lanNetwork'), help=$('lanInviteHelp');
+  let address=invite.hostname,message='';
+  $('lanNetworkField').hidden=true;
   invite.searchParams.set('lan',code);
-  return invite.href;
+  if(localHost||currentAdapter||detectingIP) {
+    const manual=adapters.find(adapter=>adapter.address===connection.inviteAddress);
+    const selected=manual||(currentAdapter?.preferred?currentAdapter:adapters.find(adapter=>adapter.preferred));
+    address=selected?.address||'';
+    if(adapters.length>1||adapters.length&&!address) {
+      $('lanNetworkField').hidden=false;
+      const choices=[['','Selecione o Wi-Fi ou a Ethernet'],...adapters.map(adapter=>
+        [adapter.address,adapter.name+' · '+adapter.address+(adapter.preferred?'':' · Outro adaptador')])];
+      updateMarkup(network,selectOptions(choices,address));
+      network.value=address;
+      message='Escolha o adaptador da rede em que os outros dispositivos estão conectados.';
+    } else if(!adapters.length) {
+      message=info===undefined?'Buscando os endereços do anfitrião…':
+        'O servidor não encontrou um endereço IPv4. Confira o Wi-Fi ou a Ethernet do computador anfitrião.';
+    }
+    if(address) {
+      invite.protocol='http:';
+      invite.hostname=address;
+      invite.port=info.port;
+    }
+  }
+  field.value=address?invite.href:'';
+  field.placeholder=address?'':'Aguardando um endereço da rede';
+  $('lanCopy').disabled=!address;
+  help.hidden=!message;
+  if(help.textContent!==message) help.textContent=message;
 }
 function lanMessage(message='') {$('lanMessage').textContent=message;}
 function renderLanRoom(connection,room) {
@@ -39,7 +68,7 @@ function renderLanRoom(connection,room) {
   const mine=room.members.find(member=>member.id===connection.id);
   $('lanEntry').hidden=true;$('lanRoom').hidden=false;
   $('lanRoomCode').textContent='Sala '+connection.code;
-  $('lanInvite').value=lanInviteURL(connection.code,connection.info);
+  renderLanInvite(connection);
   const online=room.members.filter(member=>member.online).length;
   const free=8-room.members.length;
   updateMarkup($('lanMembers'),room.members.map(member=>
@@ -80,10 +109,10 @@ function enterLan(connection,room=null) {
   persistLan(connection);
   showPage('lan');
   if(room) renderLanRoom(connection,room);
-  fetch('/api/lan/info',{signal:AbortSignal.timeout(4000)}).then(res=>res.ok?res.json():null).then(info=>{
+  fetch('/api/lan/info',{signal:AbortSignal.timeout(4000)}).then(res=>res.ok?res.json():null).catch(()=>null).then(info=>{
     connection.info=info;
-    if(lan===connection&&connection.room) $('lanInvite').value=lanInviteURL(connection.code,info);
-  }).catch(()=>{});
+    if(lan===connection&&connection.room) renderLanInvite(connection);
+  });
   pollLan(connection);
 }
 function leaveLan({notify=true,page='home',message=''}={}) {
@@ -268,6 +297,11 @@ $('lanLeave').addEventListener('click',()=>leaveLan({page:'lan'}));
 $('lanStart').addEventListener('click',()=>{unlockAudio();runLanRequest('start',{});});
 $('lanCiv').addEventListener('change',()=>runLanRequest('profile',{civ:Number($('lanCiv').value)}));
 $('lanTeam').addEventListener('change',()=>runLanRequest('profile',{team:Number($('lanTeam').value)}));
+$('lanNetwork').addEventListener('change',()=>{
+  if(!lan) return;
+  lan.inviteAddress=$('lanNetwork').value;
+  renderLanInvite(lan);
+});
 $('lanConfig').addEventListener('change',()=>{
   if(lan?.id!==0) return;
   const settings={...lan.room.settings};
@@ -280,6 +314,7 @@ $('lanConfig').addEventListener('change',()=>{
 });
 $('lanCopy').addEventListener('click',async()=>{
   const input=$('lanInvite');
+  if(!input.value) return;
   try {await navigator.clipboard.writeText(input.value);lanMessage('Convite copiado.');}
   catch {
     input.focus();input.select();

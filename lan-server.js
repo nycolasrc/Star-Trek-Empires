@@ -10,6 +10,10 @@ const {performance}=require('node:perf_hooks');
 const {gzipSync}=require('node:zlib');
 
 const PORT=Number(process.env.PORT||3000);
+if(!Number.isInteger(PORT)||PORT<1||PORT>65535) {
+  console.error('Defina PORT com um número de 1 a 65535.');
+  process.exit(1);
+}
 const MAX_ROOMS=8;
 const ONLINE_MS=12000;
 const IDLE_MS=120000;
@@ -146,9 +150,22 @@ function matchState(room,member,input) {
   return {version:frame.version,meta:since?null:frame.meta,summary:frame.summary,records,
     notices:frame.notices.filter(notice=>notice.owner===member.id&&notice.id>(Number(input.notice)||0))};
 }
-function addressList() {
-  return Object.values(os.networkInterfaces()).flat().filter(item=>item.family==='IPv4'&&!item.internal)
-    .map(item=>item.address);
+function networkAdapters() {
+  const virtualName=/radmin|hamachi|zerotier|tailscale|wireguard|wintun|openvpn|vpn|virtual|vethernet|hyper-v|vmware|vbox|docker|wsl|^(?:tun|tap|wg)\d|^br-/i;
+  const localName=/wi[- ]?fi|wireless|wlan|ethernet|^(?:eth|enp|eno|wlp)\d/i;
+  const ranked=Object.entries(os.networkInterfaces()).flatMap(([name,items])=>(items||[])
+    .filter(item=>(item.family==='IPv4'||item.family===4)&&!item.internal)
+    .map(({address})=>{
+      const [first,second]=address.split('.').map(Number);
+      const privateAddress=first===10||first===172&&second>=16&&second<=31||first===192&&second===168;
+      const trusted=privateAddress&&!virtualName.test(name);
+      return {name,address,preferred:trusted,rank:trusted?(localName.test(name)?3:2):privateAddress?1:0};
+    }));
+  const unique=new Map();
+  for(const adapter of ranked.sort((a,b)=>b.rank-a.rank)) {
+    if(!unique.has(adapter.address)) unique.set(adapter.address,adapter);
+  }
+  return [...unique.values()].map(({rank,...adapter})=>adapter);
 }
 function send(res,status,value,req) {
   const content=Buffer.from(JSON.stringify(value));
@@ -232,7 +249,8 @@ const server=http.createServer(async(req,res)=>{
   try {
     const pathname=new URL(req.url,'http://localhost').pathname;
     if(pathname==='/api/lan/info'&&req.method==='GET') {
-      send(res,200,{port:PORT,addresses:addressList()},req);return;
+      const adapters=networkAdapters();
+      send(res,200,{port:PORT,addresses:adapters.map(adapter=>adapter.address),adapters},req);return;
     }
     if(pathname==='/api/lan'&&req.method==='POST') {
       send(res,200,handleMessage(await readMessage(req)),req);return;
@@ -268,7 +286,18 @@ setInterval(()=>{
     }
   }
 },25).unref();
+server.on('error',error=>{
+  if(error.code==='EADDRINUSE') {
+    const alternate=PORT<65535?PORT+1:3000;
+    console.error('A porta '+PORT+' já está em uso. Feche o servidor anterior ou abra em outra porta.');
+    console.error(process.platform==='win32'?'PowerShell · $env:PORT = "'+alternate+'"; py serve.py --lan':
+      'Terminal · PORT='+alternate+' python3 serve.py --lan');
+  } else console.error('Não foi possível iniciar o servidor LAN na porta '+PORT+'.',error.message);
+  process.exitCode=1;
+});
 server.listen(PORT,'0.0.0.0',()=>{
   console.log('Star Trek Empires LAN · http://localhost:'+PORT);
-  for(const ip of addressList()) console.log('Rede local · http://'+ip+':'+PORT);
+  for(const adapter of networkAdapters()) {
+    console.log((adapter.preferred?'Rede local':'Outro adaptador')+' · '+adapter.name+' · http://'+adapter.address+':'+PORT);
+  }
 });

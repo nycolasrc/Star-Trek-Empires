@@ -781,6 +781,7 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .lan-actions .secondary{border-color:var(--console-lilac);color:#e9dcff;background:#29243d}
 .lan-actions .secondary:hover:not(:disabled){background:var(--console-lilac);color:var(--console-ink)}
 .lan-invite{display:grid;gap:12px;margin-bottom:12px}
+.lan-invite-help{color:#c2b9d4;font-size:12px;line-height:1.4}
 #lanRoomCode{color:var(--console-peach);font:600 22px/1 var(--console-display);letter-spacing:.08em}
 .lan-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px;align-items:start}
 #lan #lanConfig{--panel-accent:var(--console-gold)}

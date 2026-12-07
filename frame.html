@@ -43,8 +43,10 @@
     </form>
     <div id="lanRoom" hidden>
       <div class="lobby-panel lan-invite">
-        <div class="lan-actions"><strong id="lanRoomCode"></strong><button type="button" id="lanCopy" class="secondary">Copiar convite</button><button type="button" id="lanLeave" class="quiet">Sair da sala</button></div>
+        <div class="lan-actions"><strong id="lanRoomCode"></strong><button type="button" id="lanCopy" class="secondary" disabled>Copiar convite</button><button type="button" id="lanLeave" class="quiet">Sair da sala</button></div>
+        <label class="field" id="lanNetworkField" hidden>Adaptador de rede<select id="lanNetwork"></select></label>
         <label class="field">Link para jogadores na mesma rede<input id="lanInvite" readonly></label>
+        <p class="lan-invite-help" id="lanInviteHelp" role="status" hidden></p>
         <div class="lan-actions"><button type="button" id="lanStart" class="primary">Iniciar partida LAN</button><span id="lanRoomStatus"></span></div>
       </div>
       <div class="lan-layout">
