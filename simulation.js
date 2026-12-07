@@ -162,7 +162,7 @@ function initRuntime() {
   runtime={
     entities:new Map(),players:new Map(game.players.map(p=>[p.id,p])),staticGrid:new Sectors(),dynamicGrid:new Sectors(380),
     structures:new Map(), unitLists:new Map(), shipPoses:new Map(), fog:new Map(), planets:new Map(game.planets.map(p=>[p.id,p])),
-    effects:[],refineryNetwork:null,fleetUpkeep:new Map(),nextSupplyAlert:0,nextAttackAlert:0,combatAlertUntil:0,scanFlashes:new Map(),
+    effects:[],refineryNetwork:null,fleetUpkeep:new Map(),nextSupplyAlert:0,nextAttackAlert:0,combatAlert:null,scanFlashes:new Map(),
     patrolRadii:new WeakMap(),nextVision:0,nextIndex:0,nextLogistics:0,nextVictory:0,layoutVersion:0
   };
   for(const p of game.planets) runtime.staticGrid.add(p);
@@ -665,16 +665,22 @@ function finish(unit) {
     unit.autoScout=automation;
   }
 }
-function autoResource(owner,planet) {
+function miningResourcePriorities(owner,planet) {
   const p=faction(owner);
   const desired=[450,300,160,85];
-  const nearbyAssignments=planet.assigned.map(id=>at(id)).filter(unit=>unit?.owner===owner);
-  const candidates=planet.reserves.map((value,key)=>{
-    const count=nearbyAssignments.filter(unit=>unit.current?.resource===key).length;
-    const need=desired[key]/(p.bank[key]+desired[key]*.32);
-    return [key,value?need*Math.min(1,value/340)*(1/(1+count*.38)):-1];
-  }).sort((a,b)=>b[1]-a[1]);
-  return candidates[0][1]<0?null:candidates[0][0];
+  const assigned=EMPTY_RES();
+  for(const id of planet.assigned) {
+    const unit=at(id),order=unit?.current;
+    if(!alive(unit)||unit.owner!==owner||order?.type!=='gather'||order.planet!==planet.id) continue;
+    const resource=order.resource==='auto'?order.preferredResource:order.resource;
+    if(resource!==undefined) assigned[resource]++;
+  }
+  return planet.reserves.flatMap((reserve,resource)=>{
+    if(reserve<=0) return [];
+    const need=desired[resource]/(p.bank[resource]+desired[resource]*.32);
+    const score=need*Math.min(1,reserve/340)/(1+assigned[resource]*.38);
+    return [{resource,score}];
+  }).sort((a,b)=>b.score-a.score).map(item=>item.resource);
 }
 function nextMiningWorld(unit,oldPlanet,resource) {
   let best=null,score=Infinity;
@@ -971,8 +977,12 @@ function gather(unit,order,dt) {
     if(unit.cargo>0&&!deliverCargo(unit,dt)) return;
     finish(unit);return;
   }
-  if(order.resource==='auto'&&unit.cargo<=0) order.selected=autoResource(unit.owner,planet);
-  const resource=order.resource==='auto'?(unit.cargoType??order.selected):order.resource;
+  let resource=order.resource;
+  if(resource==='auto') {
+    const preferred=planet.reserves[order.preferredResource]>0?order.preferredResource:null;
+    if(unit.cargo<=0) order.selected=preferred??miningResourcePriorities(unit.owner,planet)[0]??null;
+    resource=preferred??unit.cargoType??order.selected;
+  }
   const exhausted=resource===null||!planet.reserves[resource];
   if(unit.cargo>0&&(unit.mode==='delivery'||unit.mode==='wait'||exhausted||unit.cargoType!==resource||unit.cargo>=cargoCapacity(unit))) {
     if(deliverCargo(unit,dt)&&unit.queue.length) finish(unit);
@@ -1155,7 +1165,7 @@ function applyDamage(attacker,target,damage,kind) {
     attackerFaction.combatScore=(attackerFaction.combatScore||0)+absorbed+Math.min(target.hp,damageToHull);
     p.combatSignal={x:target.x,y:target.y,time:game.time,attacker:attacker.owner};
     const humanCombat=(p.human||attackerFaction.human)&&hostile(attacker.owner,target.owner);
-    if(humanCombat) runtime.combatAlertUntil=game.time+8;
+    if(humanCombat) runtime.combatAlert={x:target.x,y:target.y,until:game.time+8};
     if(humanCombat&&p.human&&game.time>=runtime.nextAttackAlert) {
       runtime.nextAttackAlert=game.time+9;
       const name=target.structure?BUILD[target.kind].name:CIVS[p.civ].hulls[UNIT[target.kind].index];

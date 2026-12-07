@@ -59,7 +59,7 @@ function commandHelp(action) {
   const [type,key]=action.split(':');
   if(type==='build') return [action,BUILD[key].description];
   if(type==='train') return [action,UNIT[key].description+' Manutenção base de '+formatSupplyRate(UNIT[key].upkeep)+' suprimentos/min.'];
-  if(type==='mine') return key==='auto'?['mine','Escolhe o recurso de acordo com as necessidades da sua civilização.']:
+  if(type==='mine') return key==='auto'?['mine','Distribui os recursos disponíveis entre as operárias selecionadas e prioriza o que a civilização precisa.']:
     [action,'Atribui a extração de '+RES[Number(key)].name.toLowerCase()+' neste planeta.'];
   return COMMAND_HELP[type];
 }
@@ -552,9 +552,14 @@ function paintCommandBrief() {
   $('commandName').textContent=action?.dataset.fullName||action?.querySelector('.cmd-label')?.textContent||name;
   $('commandDescription').textContent=action?.getAttribute('aria-description')||description;
 }
+function combatAlertPoint() {
+  const alert=runtime.combatAlert;
+  return alert&&game.time<alert.until?alert:null;
+}
+const meteorAlertTarget = () => game.config.meteors?game.meteors.findLast(alive):null;
 function refreshThreatAlerts() {
-  const combat=game.time<runtime.combatAlertUntil;
-  const meteor=game.config.meteors&&game.meteors.some(alive);
+  const combat=combatAlertPoint();
+  const meteor=meteorAlertTarget();
   $('combatAlert').hidden=!combat;
   $('meteorAlert').hidden=!meteor;
   $('hudAlerts').hidden=!combat&&!meteor;
@@ -690,7 +695,12 @@ function assignGather(planet,resource,append=false,baseOnly=false) {
   if(!baseOnly&&workers.length) {
     const available=append?workers.filter(canQueueOrder):workers;
     const queued=append&&available.some(unit=>unit.current);
-    for(const unit of available) command(unit,{type:'gather',planet:planet.id,resource,retarget:false},append);
+    const priorities=resource==='auto'&&available.length>1?miningResourcePriorities(human().id,planet):[];
+    for(const [index,unit] of available.entries()) {
+      const order={type:'gather',planet:planet.id,resource,retarget:false};
+      if(priorities.length) order.preferredResource=priorities[index%priorities.length];
+      command(unit,order,append);
+    }
     if(available.length) toast((queued?'Extração adicionada à fila':available.length+' '+
       (available.length===1?'operária atribuída':'operárias atribuídas'))+' · '+planet.name+'.');
     if(available.length<workers.length) toast(available.length?'Algumas operárias estão com a fila cheia.':

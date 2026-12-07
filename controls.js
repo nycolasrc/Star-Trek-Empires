@@ -444,6 +444,15 @@ $('controlGroups').addEventListener('click',event=>{
   if(button) recallGroup(button.dataset.group,event.shiftKey);
 });
 $('homeCam').addEventListener('click',focusBase);
+for(const [id,destination] of [['combatAlert',combatAlertPoint],['meteorAlert',meteorAlertTarget]]) {
+  $(id).addEventListener('click',()=>{
+    if(!game) return;
+    const point=destination();
+    if(!point) return;
+    if(view.goal<zoomLevels.strategy) setViewMode('strategy');
+    focusPoint(point);
+  });
+}
 $('idle').addEventListener('click',selectIdle);
 $('idleScouts').addEventListener('click',()=>selectIdleShips(idleScouts(human().id),'Nenhuma sonda ou nave científica ociosa.'));
 $('toggleBottomHud').addEventListener('click',()=>setBottomHud(!$('bottomHud').hidden));
@@ -461,6 +470,7 @@ document.addEventListener('keydown',event=>{
   if(code==='Escape'&&ui.orbitEdit) {closeOrbitSettings();event.preventDefault();return;}
   if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName)) return;
   if(code==='Space'&&!event.ctrlKey&&!event.metaKey&&!event.altKey) {
+    if(document.activeElement.closest('#hudAlerts')) return;
     event.preventDefault();
     if(!event.repeat) focusBase();
     return;

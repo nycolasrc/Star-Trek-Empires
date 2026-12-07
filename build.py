@@ -16,10 +16,7 @@ def font_face(family, asset, license_name, weight=400):
     license_text = (assets / license_name).read_text()
     return f'/*\n{license_text}\n*/\n@font-face{{font-family:"{family}";src:{font} format("woff2");font-weight:{weight};font-display:swap}}'
 
-fonts = '\n'.join([
-    font_face('Caveat Brush', 'caveat-brush.woff2', 'caveat-brush-OFL.txt'),
-    font_face('Barlow Condensed', 'barlow-condensed-semibold.woff2', 'barlow-condensed-OFL.txt', 600),
-])
+fonts = font_face('Barlow Condensed', 'barlow-condensed-semibold.woff2', 'barlow-condensed-OFL.txt', 600)
 background = embed(assets / 'home-background.jpg', 'image/jpeg')
 styles = (root / 'style.css').read_text().replace('/*MENU_FONT*/', fonts).replace('/*MENU_BACKGROUND*/', background)
 html = html.replace('/*STYLES*/', styles)

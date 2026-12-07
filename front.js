@@ -93,6 +93,7 @@ function showLibrary(page) {
     const cards=[
       ['Seleção e ordens',['Clique nas unidades ou arraste para selecionar um grupo. Shift acrescenta unidades e cria filas de ordens.','Clique direito para mover, atacar, construir ou atribuir coleta conforme o alvo.','Ao posicionar uma construção, segure Shift e clique em vários pontos para criar uma fila. Clique sem Shift para posicionar a última ou pressione Esc para sair.','Ctrl + 1–9 grava um grupo acima do painel inferior. Clique no grupo ou pressione seu número para selecionar. Duas vezes centraliza a câmera.']],
       ['Mineração orbital',['Selecione operárias, clique com o botão direito em um planeta escaneado e escolha um recurso.',
+        'Com várias operárias, a Extração automática divide os recursos disponíveis entre elas.',
         'Use uma sonda sua para liberar a extração, inclusive em planetas mapeados por aliados ou inimigos. Os planetas que você escanear ficam reservados às suas operárias.',
         'Para extrair depois de construir, segure Shift ao clicar no planeta e escolha o recurso. A extração entra depois das ordens que já estão na fila.',
         'Comece pelo Posto de Extração e pela Refinaria de Ligas. Operárias descarregam os minerais no Posto. Reserve ligas para construir refinarias de cristais e raros.',
