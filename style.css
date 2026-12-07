@@ -77,10 +77,11 @@
 .stock-item b{color:#ebf3ff;font:700 13px var(--mono);white-space:nowrap;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .stock-item small{font-size:9px;color:var(--sub);grid-column:2;white-space:nowrap;line-height:1.1}
 .gem{display:inline-block;color:var(--gem,#8bf0eb);font:17px var(--mono);text-shadow:0 0 10px color-mix(in srgb,var(--gem,#8bf0eb),transparent 60%);line-height:1}
-.gem[data-mineral]::before{content:"";display:block;width:1em;height:1em;background:var(--mineral-icon) center/contain no-repeat;image-rendering:pixelated}
-.gem[data-mineral="0"]{--mineral-icon:var(--mineral-0)}
-.gem[data-mineral="2"]{--mineral-icon:var(--mineral-2)}
-.gem[data-mineral="3"]{--mineral-icon:var(--mineral-3)}
+.gem[data-mineral]::before,.population-gem::before{content:"";display:block;width:1em;height:1em;background:var(--gem-icon) center/contain no-repeat;image-rendering:pixelated}
+.gem[data-mineral="0"]{--gem-icon:var(--hud-icon-0)}
+.gem[data-mineral="2"]{--gem-icon:var(--hud-icon-2)}
+.gem[data-mineral="3"]{--gem-icon:var(--hud-icon-3)}
+.population-gem{--gem-icon:var(--hud-icon-population)}
 .supply-stock small{display:flex;min-width:0;max-width:100%;align-items:center;gap:5px;overflow:hidden}
 .supply-label{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .supply-rate{font-family:var(--mono);font-size:.94em;min-width:0;overflow:hidden;text-overflow:ellipsis}

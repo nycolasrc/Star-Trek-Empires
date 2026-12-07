@@ -117,18 +117,21 @@ function paintPixelRows(ctx,rows,palette,scale) {
     }
   }
 }
-const MINERAL_ART = {
+const HUD_ICON_ART = {
   0:{rows:['.....####.','...##**+#.','..#*****+#','.#*****+o#','#*****+oo#','#o++++ooo#','.#oooooo#.','..######..'],
     palette:{'#':'#293e60','*':'#dfecfd','+':'#9bbde0',o:'#6487b5'}},
   2:{rows:['....#.....','...#*#....','..#**o#...','..#**o#...','.#***oo#..','.#*++oo#..','.#*++o+#..','..#+++#...','...###....'],
     palette:{'#':'#235062','*':'#d1ffff','+':'#78e8fa',o:'#3cacd1'}},
   3:{rows:['....#.....','...#*#.#..','..#*o##+#.','..#o+#++#.', '.#+++#+o##','#*#oooo+o#','#++o+++oo#','.#ooooo##.','..#####...'],
-    palette:{'#':'#523257','*':'#fff0fc','+':'#f1aae6',o:'#a862b9'}}
+    palette:{'#':'#523257','*':'#fff0fc','+':'#f1aae6',o:'#a862b9'}},
+  population:{rows:['.....*.....','....***....','...#***#...','...#+o+#...','....#.#....',
+    '.*.......*.','***.....***','#*#.....#*#','#o#.....#o#','.+.......+.'],
+    palette:{'#':'#a8784c','*':'#fce3b0','+':'#e6ae69',o:'#ffcf88'}}
 };
-for(const [resource,{rows,palette}] of Object.entries(MINERAL_ART)) {
+for(const [key,{rows,palette}] of Object.entries(HUD_ICON_ART)) {
   const sprite=canvas(11);
   paintPixelRows(sprite.getContext('2d'),rows,palette,1);
-  document.documentElement.style.setProperty('--mineral-'+resource,'url('+sprite.toDataURL()+')');
+  document.documentElement.style.setProperty('--hud-icon-'+key,'url('+sprite.toDataURL()+')');
 }
 function paintRoleSprite(ctx,art,civ,accent=art.color) {
   const [shadow,mid,light,edge]=CIVS[civ].hull;
@@ -240,7 +243,7 @@ function drawCommandIcon(icon,civ) {
     }
     return;
   }
-  const mineral=category==='mine'?MINERAL_ART[key]:null;
+  const mineral=category==='mine'?HUD_ICON_ART[key]:null;
   if(mineral) {
     paintPixelRows(ctx,mineral.rows,mineral.palette,2);
     return;

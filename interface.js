@@ -7,6 +7,7 @@ const ui = {
 const UNIT_MODES={idle:'Ociosa',travel:'Em trânsito',approach:'Aproximação',orbit:'Extração',delivery:'Em entrega',
   wait:'Aguardando descarga',build:'Construção',scan:'Escaneamento',assimilate:'Assimilação',patrol:'Patrulha orbital',trade:'Em rota comercial'};
 const RELATION_COLORS={ally:'#92e4c3',enemy:'#fb9a9e',neutral:'#e9c592'};
+const BUILD_CATALOG_ORDER=['hangar','post',...MINERAL_REFINERIES,'lab','bio','market','base','shipyard','turret'];
 const clockLabel=seconds=>String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(Math.floor(seconds%60)).padStart(2,'0');
 const formatWarpFactor = speed => clamp(10*speed/MAX_WARP_SPEED,0,10).toLocaleString('pt-BR',{maximumFractionDigits:1});
 function costText(cost) {
@@ -591,7 +592,7 @@ function refreshHud(force=false) {
     const stock=p.bank.map((value,index)=>index===1?'<div id="stockSupply" class="stock-item supply-stock'+(shortage?' supply-shortage':low?' supply-low':'')+
       '" title="'+supplyTitle+'">'+gem(index)+'<b>'+number(value)+'</b><small><span class="supply-label">Suprimentos</span><span class="supply-rate">−'+number(upkeep)+'/min</span></small></div>':
       '<div class="stock-item" title="'+RES[index].name+'">'+gem(index)+'<b>'+number(value)+'</b><small>'+RES[index].short+'</small></div>').join('')+
-      '<div class="stock-item'+(used+reserved>=cap?' pop-warning':'')+'" id="popStat" title="'+capTitle+'"><span class="gem" style="--gem:#f3c98d" aria-hidden="true">⌑</span><b>'+used+'/'+cap+'</b><small>População</small></div>';
+      '<div class="stock-item'+(used+reserved>=cap?' pop-warning':'')+'" id="popStat" title="'+capTitle+'"><span class="gem population-gem" style="--gem:#f3c98d" aria-hidden="true"></span><b>'+used+'/'+cap+'</b><small>População</small></div>';
     updateMarkup($('stock'),stock);
     $('inspectorLabel').textContent=planet?'INTELIGÊNCIA PLANETÁRIA':targetMeteor?'AMEAÇA ORBITAL':inspected?'CONSTRUÇÃO':'SELEÇÃO';
     const selection=planet?planetPanel(planet,known(p.id,planet)):targetMeteor?meteorPanel(targetMeteor):
@@ -626,10 +627,13 @@ function refreshHud(force=false) {
     else if(targetMeteor) commands=meteorCommands(entities);
     else if(inspected) commands=foreignStructureCommands(inspected,entities);
     else if(ui.mode?.catalog) {
-      commands='<div class="cmd-grid build-grid">'+Object.entries(BUILD).map(([key,def])=>cmd('build:'+key,safe(def.shortName||def.name),
-        p.stage<def.stage?'Requer estágio '+def.stage:costSummary(def.cost),{
-          disabled:p.stage<def.stage||!hasCost(p,def.cost),hot:key==='post'||key==='hangar',note:def.role,fullName:def.shortName?def.name:null})).join('')+
-        cmd('cancelMode','Voltar','Comandos da seleção')+'</div>';
+      const cards=BUILD_CATALOG_ORDER.map(key=>{
+        const def=BUILD[key];
+        return cmd('build:'+key,safe(def.shortName||def.name),
+          p.stage<def.stage?'Requer estágio '+def.stage:costSummary(def.cost),{
+            disabled:p.stage<def.stage||!hasCost(p,def.cost),hot:key==='post'||key==='hangar',note:def.role,fullName:def.shortName?def.name:null});
+      });
+      commands='<div class="cmd-grid build-grid">'+cards.join('')+cmd('cancelMode','Voltar','Comandos da seleção')+'</div>';
     } else if(entities[0]?.structure) commands=facilityCommands(entities[0]);
     else if(entities.length) commands=shipCommands(entities);
     const panel=$('commands'),focused=panel.contains(document.activeElement)?document.activeElement.dataset.cmd:null;
