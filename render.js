@@ -326,7 +326,7 @@ function drawWorld() {
   const attackTargets=attackAssignments(p.id);
   if(ui.routes) drawLogistics(ctx,seen,p.id);
   drawRefineryPipes(ctx,p.id,[left,top,right,bottom],t);
-  for(const planet of seen) {
+  if(ui.worldPlanets) for(const planet of seen) {
     const level=known(p.id,planet);
     if(level) drawPlanet(ctx,planet,level,thin,t,surveys.get(planet.id));
   }
@@ -925,6 +925,7 @@ function miniLayout() {
   const d=Math.max(1,Math.min(w-10,h-10));
   return {w,h,d,x:(w-d)/2,y:(h-d)/2};
 }
+const MINI_CONTACT_COLORS={own:'#bbf5ff',ally:'#77c9a9',enemy:'#ff8994',neutral:'#bdacd3'};
 function drawMini(attackTargets=attackAssignments(human().id)) {
   resetCanvas($('mini'),miniCtx,1.25);
   const m=miniLayout(),ctx=miniCtx,p=human(),scale=m.d/game.size;
@@ -939,31 +940,53 @@ function drawMini(attackTargets=attackAssignments(human().id)) {
       let end=i+1;
       while(end<n&&fogCell(p.id,y*n+end)===level) end++;
       if(level>0) {
-        ctx.fillStyle=level===2?'#234152':'#14283b';
+        ctx.fillStyle=level===2?'#1c3545':'#122335';
         ctx.fillRect(m.x+i*step,m.y+y*step,(end-i)*step+.2,step+.2);
       }
       i=end;
     }
   }
-  for(const planet of game.planets) {
+  const planetDots=new Set();
+  if(ui.miniPlanets) for(const planet of game.planets) {
     const level=known(p.id,planet);
     if(level===0) continue;
+    const scanned=hasOwnSurvey(p.id,planet);
+    const selected=ui.planet===planet.id;
+    if(!scanned&&!selected&&level<2) continue;
     const x=m.x+planet.x*scale,y=m.y+planet.y*scale;
-    if(level>=2&&!hasOwnSurvey(p.id,planet)) {
-      ctx.strokeStyle='#e1bf82';ctx.lineWidth=.8;ctx.strokeRect(x-1.15,y-1.15,2.3,2.3);
-    } else {
-      const dot=level>=3?2.55:1.1;
-      ctx.fillStyle=level>=3?'#9de9cb':'#647f99';ctx.fillRect(x-dot/2,y-dot/2,dot,dot);
+    if(selected) {
+      ctx.strokeStyle='#c8f0ff';ctx.lineWidth=1;circle(ctx,x,y,3.1);ctx.stroke();
+      continue;
     }
+    const dot=scanned?1.8:1.1;
+    const key=Number(scanned)+':'+Math.floor(x/2)+':'+Math.floor(y/2);
+    if(planetDots.has(key)) continue;
+    planetDots.add(key);
+    ctx.fillStyle=scanned?'#659ca4':'#4e637a';
+    ctx.fillRect(x-dot/2,y-dot/2,dot,dot);
   }
+  const contacts=new Map();
   for(const entity of [...game.buildings,...game.units]) {
     if(!alive(entity)||!visibleEntity(p.id,entity)) continue;
-    ctx.fillStyle=faction(entity.owner).color;
-    const r=entity.structure?2.5:1.25;
     const x=m.x+entity.x*scale,y=m.y+entity.y*scale;
-    ctx.fillRect(x-r/2,y-r/2,r,r);
     const target=attackTargets.get(entity.id);
-    if(target) {ctx.strokeStyle=target.active?'#ff909a':'#ffcc99';ctx.lineWidth=.85;circle(ctx,x,y,3.4);ctx.stroke();}
+    const selected=ui.selected.has(entity.id),station=entity.kind==='base';
+    const relation=relationTo(p.id,entity.owner);
+    const priority=target?5:selected?4:station?3:relation==='enemy'||relation==='own'?2:1;
+    const key=Math.floor(x/3)+':'+Math.floor(y/3);
+    if((contacts.get(key)?.priority||0)>=priority) continue;
+    contacts.set(key,{x,y,target,selected,station,relation,priority});
+  }
+  for(const {x,y,target,selected,station,relation} of [...contacts.values()].sort((a,b)=>a.priority-b.priority)) {
+    const color=MINI_CONTACT_COLORS[relation];
+    ctx.fillStyle=color;
+    const dot=station?3:2;
+    ctx.fillRect(x-dot/2,y-dot/2,dot,dot);
+    if(station||target||selected) {
+      ctx.strokeStyle=target?(target.active?'#ff909a':'#ffcc99'):color;
+      ctx.lineWidth=1;
+      circle(ctx,x,y,station?3.8:3);ctx.stroke();
+    }
   }
   for(const mark of game.markers) {
     ctx.fillStyle='#f7c886';ctx.fillRect(m.x+mark.x*scale-1,m.y+mark.y*scale-1,2,2);
@@ -972,7 +995,10 @@ function drawMini(attackTargets=attackAssignments(human().id)) {
     if(alive(meteor)) drawMeteorPing(ctx,m.x+clamp(meteor.x,0,game.size)*scale,m.y+clamp(meteor.y,0,game.size)*scale,.76,meteor);
   }
   const [left,top,right,bottom]=viewBounds().map(value=>clamp(value,0,game.size));
-  ctx.strokeStyle='#83ded999';ctx.lineWidth=1;
-  ctx.strokeRect(m.x+left*scale,m.y+top*scale,Math.max(2,(right-left)*scale),Math.max(2,(bottom-top)*scale));
+  const w=Math.min(m.d,Math.max(5,(right-left)*scale)),h=Math.min(m.d,Math.max(5,(bottom-top)*scale));
+  const x=clamp(m.x+(left+right)*scale/2-w/2,m.x,m.x+m.d-w);
+  const y=clamp(m.y+(top+bottom)*scale/2-h/2,m.y,m.y+m.d-h);
+  ctx.strokeStyle='#08121f';ctx.lineWidth=3;ctx.strokeRect(x,y,w,h);
+  ctx.strokeStyle='#e2fafc';ctx.lineWidth=1.2;ctx.strokeRect(x,y,w,h);
   ctx.strokeStyle='#3a5665';ctx.strokeRect(m.x-.5,m.y-.5,m.d+1,m.d+1);
 }

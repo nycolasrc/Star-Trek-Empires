@@ -86,6 +86,8 @@ const UNITS = [
   {key:'flagship',role:'Nave capitânia',description:'A unidade de combate mais resistente, com torpedos de longo alcance.',hp:845,shield:330,speed:76,warpSpeed:1420,vision:590,r:26,time:50,cost:[490,240,220,100],upkeep:26,stage:4,attack:91,reach:390,fire:1.75,damage:'torpedo'}
 ];
 const UNIT = Object.fromEntries(UNITS.map((unit,index)=>[unit.key,{...unit,index}]));
+const WARP_NETWORK_MULTIPLIER = 1.17;
+const MAX_WARP_SPEED = Math.round(Math.max(...UNITS.map(unit=>unit.warpSpeed||0))*WARP_NETWORK_MULTIPLIER);
 const STARTING_CAPACITY = 10;
 const HANGAR_CAPACITY = 5;
 const REFINERY_PIPE_RANGE = 420;

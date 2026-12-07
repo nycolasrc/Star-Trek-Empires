@@ -1,17 +1,19 @@
 const ui = {
   selected:new Set(),planet:null,meteor:null,inspectedStructure:null,orbitEdit:null,mode:null,paused:false,routes:false,
   selectionStamp:0,commandsKey:'',selectionKey:'',quick:null,drag:null,pointer:null,keys:new Set(),waypoints:[],
-  miniDirty:true,routeCache:new Map(),lastGroup:null,noticeIndex:0,drawer:null,holdPanel:false,
+  miniDirty:true,miniPlanets:false,worldPlanets:true,routeCache:new Map(),lastGroup:null,noticeIndex:0,drawer:null,holdPanel:false,
   commandPreview:null,commandDefault:null,commandContext:null
 };
 const UNIT_MODES={idle:'Ociosa',travel:'Em trânsito',approach:'Aproximação',orbit:'Extração',delivery:'Em entrega',
   wait:'Aguardando descarga',build:'Construção',scan:'Escaneamento',assimilate:'Assimilação',patrol:'Patrulha orbital',trade:'Em rota comercial'};
 const RELATION_COLORS={ally:'#92e4c3',enemy:'#fb9a9e',neutral:'#e9c592'};
 const clockLabel=seconds=>String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(Math.floor(seconds%60)).padStart(2,'0');
+const formatWarpFactor = speed => clamp(10*speed/MAX_WARP_SPEED,0,10).toLocaleString('pt-BR',{maximumFractionDigits:1});
 function costText(cost) {
   return cost.map((amount,r)=>amount?RES[r].short+' '+number(amount):'').filter(Boolean).join(' · ');
 }
-const gem = r => '<span class="gem" style="--gem:'+RES[r].color+'" aria-hidden="true">'+RES[r].symbol+'</span>';
+const gem = r => '<span class="gem" style="--gem:'+RES[r].color+'" aria-hidden="true"'+
+  (r===1?'>'+RES[r].symbol:' data-mineral="'+r+'">')+'</span>';
 function costSummary(cost) {
   return '<span class="visually-hidden">'+safe(costText(cost))+'</span><span class="cost-items" aria-hidden="true">'+
     cost.map((amount,r)=>amount?'<span class="cost-item">'+gem(r)+number(amount)+'</span>':'').join('')+'</span>';
@@ -145,12 +147,14 @@ function setSelection(entities,{append=false,planet=null}={}) {
   ui.meteor=null;
   ui.inspectedStructure=null;
   ui.selectionStamp++;
+  ui.miniDirty=true;
   ui.selectionKey='';
   ui.commandsKey='';
   refreshHud(true);
 }
 function keepSelectionFor(planet) {
   if(ui.orbitEdit&&ui.orbitEdit.planet!==planet.id) closeOrbitSettings();
+  ui.miniDirty=true;
   ui.planet=planet.id;ui.meteor=null;ui.inspectedStructure=null;ui.selectionStamp++;refreshHud(true);
 }
 function inspectMeteor(meteor) {
@@ -195,10 +199,21 @@ function setBottomHud(collapsed) {
   button.title=label;
   ui.miniDirty=true;
 }
+new ResizeObserver(([entry])=>{
+  $('operation').style.setProperty('--hud-actual-height',entry.borderBoxSize[0].blockSize+'px');
+}).observe($('bottomHud'));
+for(const [button,panel,back] of [['showSelection','selection','showOrders'],['showOrders','orders','showSelection']]) {
+  $(button).addEventListener('click',()=>{
+    $('bottomHud').dataset.panel=panel;
+    $(back).focus({preventScroll:true});
+  });
+}
 function resetUI() {
   closeOrbitSettings();
   ui.selected.clear();ui.planet=null;ui.meteor=null;ui.inspectedStructure=null;ui.paused=false;ui.routeCache.clear();ui.routes=false;
-  ui.miniDirty=true;ui.drag=null;ui.pointer=null;ui.quick=null;ui.commandsKey='';ui.selectionKey='';
+  ui.miniDirty=true;ui.miniPlanets=false;ui.worldPlanets=true;ui.drag=null;ui.pointer=null;ui.quick=null;ui.commandsKey='';ui.selectionKey='';
+  updatePlanetLayerButtons();
+  $('bottomHud').dataset.panel='orders';
   ui.waypoints=[];ui.keys.clear();ui.selectionStamp++;ui.lastGroup=null;ui.noticeIndex=0;
   ui.commandPreview=null;ui.commandDefault=null;ui.commandContext=null;
   setMode(null);hideDrawer();closeQuick();
@@ -305,11 +320,23 @@ function planetPanel(planet,level) {
       (data.waiting?'<span>• '+data.waiting+' em espera</span>':'')+
       '<span>• '+number(data.remaining)+' em reservas</span></div>';
   }
-  const minerals=scanned?'<div class="reserves">'+RES.map((r,index)=>{
-    const max=Math.max(1,...planet.original);
-    return '<div class="reserve"><span><small style="color:'+r.color+'">'+r.short+'</small><b>'+number(planet.reserves[index])+'</b></span>'+
-      statsBar(planet.reserves[index]/max,r.color)+'</div>';
-  }).join('')+'</div>':'';
+  let minerals='';
+  if(scanned) {
+    let share=0;
+    const slices=[];
+    const labels=RES.map((r,index)=>{
+      const amount=planet.reserves[index];
+      if(amount>0) {
+        const start=share;
+        share+=amount/data.remaining*100;
+        slices.push(r.color+' '+start+'% '+Math.min(100,share)+'%');
+      }
+      return '<div class="planet-reserve">'+gem(index)+'<span>'+r.short+'</span><b>'+number(amount)+'</b></div>';
+    }).join('');
+    const chart=slices.length?' style="--reserves:conic-gradient('+slices.join(',')+')"':'';
+    minerals='<div class="planet-reserves"><div class="planet-pie"'+chart+' aria-hidden="true"></div>'+
+      '<div class="planet-reserve-key" aria-label="Reservas restantes">'+labels+'</div></div>';
+  }
   const presence=[...data.present].map(id=>safe(faction(id).name));
   const scanners=unitsOf(human().id).filter(unit=>alive(unit)&&surveyingPlanet(unit,planet));
   const showSurvey=!ownScan&&(scanners.length||human().surveys[planet.id]>0);
@@ -317,7 +344,7 @@ function planetPanel(planet,level) {
     '</span><span>• Ef. logística '+(efficiency===null?'—':efficiency+'%')+'</span><span>• '+(station?number(station.distance)+' u até '+BUILD[station.building.kind].name:'Sem doca compatível')+'</span>'+
     '<span>• '+(presence.length?presence.join(', '):'Sem presença detectada')+'</span>'+
     (planet.influence===null?'':'<span>• Influência · '+safe(faction(planet.influence).name)+'</span>')+'</div>':'';
-  return '<div class="planet-info"><canvas id="portrait" width="64" height="64" aria-hidden="true"></canvas><div><h3>'+safe(title)+'</h3><p>'+category+(depletion?' · <span class="survey-state depleted">'+depletion+'</span>':'')+
+  return '<div class="planet-info planet-information"><canvas id="portrait" width="64" height="64" aria-hidden="true"></canvas><div><h3>'+safe(title)+'</h3><p>'+category+(depletion?' · <span class="survey-state depleted">'+depletion+'</span>':'')+
     '</p><p>'+(scanned?type.atmosphere+(planet.hazard?' · interferência local':''):level===2?'Predominância · '+dominant.slice(0,2).map(item=>RES[item.index].short).join(' e '):
     'Coordenadas '+number(planet.x)+' / '+number(planet.y))+'</p>'+traits+notes+'</div>'+minerals+
     (showSurvey?surveyProgress(human().id,planet,scanners):'')+'</div>'+metric;
@@ -372,7 +399,9 @@ function entitiesPanel(entities) {
   const patrol=e.current?.type==='patrol'?'<span>Raio orbital '+number(e.current.radius)+' u</span>':'';
   const surveying=e.current?.type==='scan'?planetAt(e.current.planet):null;
   const survey=surveying?surveyProgress(e.owner,surveying,unitsOf(e.owner).filter(unit=>alive(unit)&&surveyingPlanet(unit,surveying))):'';
-  const warp=!e.structure&&canWarp(e)?'<span>Dobra '+number(warpSpeed(e))+' u/s</span>':'';
+  const warpInFlight=e.warp==='cruise'||e.warp==='decel';
+  const warp=!e.structure&&canWarp(e)?'<span>Dobra '+formatWarpFactor(warpInFlight?e.travelSpeed||0:0)+
+    ' · máx. '+formatWarpFactor(warpSpeed(e))+'</span>':'';
   const route=e.current?.type==='trade'?e.current:null;
   const from=at(route?.from),target=at(route?.target);
   const income=route&&canTradeRoute(p.id,from,target)?'<span>Rota de '+number(dist(from,target))+' u</span>'+
@@ -560,7 +589,7 @@ function refreshHud(force=false) {
     const status=shortage?' · Suprimentos esgotados. Operárias em serviço.':low?' · Reserva baixa.':'';
     const supplyTitle='Suprimentos · Manutenção da frota '+number(upkeep)+'/min'+status;
     const stock=p.bank.map((value,index)=>index===1?'<div id="stockSupply" class="stock-item supply-stock'+(shortage?' supply-shortage':low?' supply-low':'')+
-      '" title="'+supplyTitle+'">'+gem(index)+'<b>'+number(value)+'</b><small><span class="supply-label">Suprimentos · </span>−'+number(upkeep)+'/min</small></div>':
+      '" title="'+supplyTitle+'">'+gem(index)+'<b>'+number(value)+'</b><small><span class="supply-label">Suprimentos</span><span class="supply-rate">−'+number(upkeep)+'/min</span></small></div>':
       '<div class="stock-item" title="'+RES[index].name+'">'+gem(index)+'<b>'+number(value)+'</b><small>'+RES[index].short+'</small></div>').join('')+
       '<div class="stock-item'+(used+reserved>=cap?' pop-warning':'')+'" id="popStat" title="'+capTitle+'"><span class="gem" style="--gem:#f3c98d" aria-hidden="true">⌑</span><b>'+used+'/'+cap+'</b><small>População</small></div>';
     updateMarkup($('stock'),stock);
@@ -739,7 +768,7 @@ function executeCommand(action,event) {
       if(target) openOrbitSettings(target,event.shiftKey);
       break;
     }
-    case 'planetBack':closeOrbitSettings();ui.planet=null;ui.meteor=null;ui.inspectedStructure=null;break;
+    case 'planetBack':closeOrbitSettings();ui.planet=null;ui.meteor=null;ui.inspectedStructure=null;ui.miniDirty=true;break;
     case 'warp':{
       const fleet=ships.filter(canWarp);
       if(!fleet.length) break;

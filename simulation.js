@@ -430,7 +430,7 @@ function unitSpeed(unit) {
   const def=UNIT[unit.kind];
   return def.speed*(factionData.tech.engine?1.23:1)*(factionData.civ===2&&def.index>=5?.86:1);
 }
-const warpSpeed = unit => Math.round(UNIT[unit.kind].warpSpeed*(faction(unit.owner).tech.warp_network?1.17:1));
+const warpSpeed = unit => Math.round(UNIT[unit.kind].warpSpeed*(faction(unit.owner).tech.warp_network?WARP_NETWORK_MULTIPLIER:1));
 function warpUnlocked(owner) {
   const {stage,tech}=faction(owner);
   return stage>=2&&Boolean(tech.warp);

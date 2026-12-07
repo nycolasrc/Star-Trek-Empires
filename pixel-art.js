@@ -117,6 +117,19 @@ function paintPixelRows(ctx,rows,palette,scale) {
     }
   }
 }
+const MINERAL_ART = {
+  0:{rows:['.....####.','...##**+#.','..#*****+#','.#*****+o#','#*****+oo#','#o++++ooo#','.#oooooo#.','..######..'],
+    palette:{'#':'#293e60','*':'#dfecfd','+':'#9bbde0',o:'#6487b5'}},
+  2:{rows:['....#.....','...#*#....','..#**o#...','..#**o#...','.#***oo#..','.#*++oo#..','.#*++o+#..','..#+++#...','...###....'],
+    palette:{'#':'#235062','*':'#d1ffff','+':'#78e8fa',o:'#3cacd1'}},
+  3:{rows:['....#.....','...#*#.#..','..#*o##+#.','..#o+#++#.', '.#+++#+o##','#*#oooo+o#','#++o+++oo#','.#ooooo##.','..#####...'],
+    palette:{'#':'#523257','*':'#fff0fc','+':'#f1aae6',o:'#a862b9'}}
+};
+for(const [resource,{rows,palette}] of Object.entries(MINERAL_ART)) {
+  const sprite=canvas(11);
+  paintPixelRows(sprite.getContext('2d'),rows,palette,1);
+  document.documentElement.style.setProperty('--mineral-'+resource,'url('+sprite.toDataURL()+')');
+}
 function paintRoleSprite(ctx,art,civ,accent=art.color) {
   const [shadow,mid,light,edge]=CIVS[civ].hull;
   paintPixelRows(ctx,art.rows,{'#':shadow,'+':mid,o:light,'*':accent,'@':edge,'!':CIVS[civ].weapon},2);
@@ -225,6 +238,11 @@ function drawCommandIcon(icon,civ) {
     } else {
       ctx.drawImage(sprite,-2,-2,32,32);
     }
+    return;
+  }
+  const mineral=category==='mine'?MINERAL_ART[key]:null;
+  if(mineral) {
+    paintPixelRows(ctx,mineral.rows,mineral.palette,2);
     return;
   }
   const rows=COMMAND_ART[category];

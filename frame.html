@@ -70,7 +70,7 @@
   </header>
   <div id="viewport">
     <canvas id="world" aria-label="Mapa estelar interativo" tabindex="0"></canvas>
-    <div class="viewbar"><div id="viewActions"><button data-zoom="tactical" title="Visão tática">Tática</button><button data-zoom="strategy" title="Visão estratégica">Estratégica</button><button data-zoom="galaxy" title="Visão galáctica">Galáctica</button><button id="routes" title="Rotas logísticas (L)">Rotas</button></div></div>
+    <div class="viewbar"><div id="viewActions"><button data-zoom="tactical" title="Visão tática">Tática</button><button data-zoom="strategy" title="Visão estratégica">Estratégica</button><button data-zoom="galaxy" title="Visão galáctica">Galáctica</button><button id="routes" title="Rotas logísticas (L)">Rotas</button><button id="mapPlanets" class="planet-toggle" type="button" aria-pressed="true" aria-label="Ocultar planetas no mapa" title="Ocultar planetas no mapa"><span class="planet-toggle-icon" aria-hidden="true"></span></button></div></div>
     <div class="battle-status">
       <div id="productionQueue" class="production-queue" role="group" aria-label="Fila de produção e pesquisas" hidden></div>
       <div id="mission"></div>
@@ -92,17 +92,17 @@
       </div>
     </div>
   </div>
-  <footer id="bottomHud" class="hud-bottom">
-    <section class="hud-panel orders" aria-label="Painel de comandos">
-      <div class="hud-title"><span id="commandTitle">COMANDOS</span></div>
+  <footer id="bottomHud" class="hud-bottom" data-panel="orders">
+    <section id="ordersPanel" class="hud-panel orders" aria-label="Painel de comandos">
+      <div class="hud-title"><span id="commandTitle">COMANDOS</span><button id="showSelection" class="quiet hud-panel-switch" type="button" aria-controls="inspectorPanel">Seleção ▸</button></div>
       <div id="commandBrief"><strong id="commandName"></strong><p id="commandDescription"></p></div>
       <div id="commands"></div>
     </section>
-    <section class="hud-panel inspector" aria-label="Seleção e inteligência"><div class="hud-title"><span id="inspectorLabel">SELEÇÃO</span></div><div id="selectionInfo"></div></section>
+    <section id="inspectorPanel" class="hud-panel inspector" aria-label="Seleção e inteligência"><div class="hud-title"><span id="inspectorLabel">SELEÇÃO</span><button id="showOrders" class="quiet hud-panel-switch" type="button" aria-controls="ordersPanel">◂ Comandos</button></div><div id="selectionInfo"></div></section>
     <section class="hud-panel minimap-panel">
-      <div class="hud-title"><span>MINIMAPA</span><button id="homeCam" class="quiet" title="Centralizar base (Espaço)" aria-keyshortcuts="Space">⌖ Base</button></div>
+      <div class="hud-title"><span>MINIMAPA</span><div class="mini-actions"><button id="miniPlanets" class="quiet planet-toggle" type="button" aria-pressed="false" aria-label="Mostrar planetas no minimapa" title="Mostrar planetas no minimapa"><span class="planet-toggle-icon" aria-hidden="true"></span><span class="mini-planet-label">Planetas</span></button><button id="homeCam" class="quiet" title="Centralizar base (Espaço)" aria-keyshortcuts="Space">⌖ Base</button></div></div>
       <canvas id="mini" aria-label="Minimapa interativo" tabindex="0"></canvas>
-      <div class="mini-legend"><span class="survey-state complete">Escaneado</span><span class="survey-state pending">Pendente</span><span class="radar-key">Meteoro</span></div>
+      <div class="mini-legend"><span class="mini-key-own">Sua frota</span><span class="mini-key-ally">Aliados</span><span class="mini-key-enemy">Inimigos</span><span class="radar-key">Meteoros</span></div>
     </section>
   </footer>
 </main>

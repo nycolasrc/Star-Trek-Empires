@@ -4,7 +4,8 @@ function clickedEntities(point) {
     dist(renderShipPose(entity),point)<=Math.max(entity.r+6,radius))
     .sort((a,b)=>dist(renderShipPose(a),point)-dist(renderShipPose(b),point));
 }
-function clickedPlanet(point) {
+function clickedPlanet(point,planetsVisible=ui.worldPlanets) {
+  if(!planetsVisible) return null;
   const radius=Math.max(132,10/view.zoom);
   return runtime.staticGrid.near(point,radius).filter(planet=>known(human().id,planet)>0&&dist(planet,point)<=Math.max(planet.r+12,9/view.zoom))
     .sort((a,b)=>dist(a,point)-dist(b,point))[0];
@@ -131,14 +132,14 @@ function openPlanetExtraction(planet,position,append) {
   chooseResource(planet,position.x,position.y,append);
   return true;
 }
-function orderAt(point,position,append,explicit=null) {
+function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlanets) {
   const p=human();
   const chosen=selectedEntities();
   const ships=chosen.filter(e=>!e.structure);
   const bases=chosen.filter(e=>e.structure&&(e.kind==='base'||e.kind==='shipyard'||e.kind==='market'));
   const hits=clickedEntities(point);
   const targeted=hits[0];
-  const planet=clickedPlanet(point);
+  const planet=clickedPlanet(point,planetsVisible);
   if(explicit==='ally') {
     const request=ui.mode.ally;
     const enemy=targeted&&opposed(p.id,targeted.owner)?targeted:null;
@@ -393,13 +394,28 @@ $('mini').addEventListener('pointerdown',event=>{
     return;
   }
   if(event.button===2||ui.mode?.order) {
-    if(orderAt(point,{x:worldWidth*.5,y:worldHeight*.55},event.shiftKey,ui.mode?.order)) setMode(null);
+    if(orderAt(point,{x:worldWidth*.5,y:worldHeight*.55},event.shiftKey,ui.mode?.order,ui.miniPlanets)) setMode(null);
   } else focusPoint(point);
 });
 $('mini').addEventListener('pointermove',event=>{
   if(game&&(event.buttons&1)&&!ui.mode) focusPoint(miniPoint(event));
 });
 $('mini').addEventListener('contextmenu',event=>event.preventDefault());
+const planetLayers=[['mapPlanets','worldPlanets','mapa'],['miniPlanets','miniPlanets','minimapa']];
+function updatePlanetLayerButtons() {
+  for(const [id,key,map] of planetLayers) {
+    const button=$(id),visible=ui[key];
+    const label=(visible?'Ocultar':'Mostrar')+' planetas no '+map;
+    button.setAttribute('aria-pressed',String(visible));
+    button.setAttribute('aria-label',label);
+    button.title=label;
+  }
+}
+for(const [id,key] of planetLayers) $(id).addEventListener('click',()=>{
+  ui[key]=!ui[key];
+  updatePlanetLayerButtons();
+  ui.miniDirty=true;
+});
 function selectIdleShips(ships,emptyMessage) {
   if(!ships.length) {toast(emptyMessage);return;}
   setMode(null);setSelection(ships);
