@@ -57,7 +57,7 @@ function planetAppearance(p) {
       type,r:clamp(size,7,24),seed:Math.floor(disposition()*2147483647),moon:true,
       orbit:Math.max(p.r*(1.9+disposition()*.30),p.r+59)+index*42,
       lean:(disposition()-.5)*.92,inclination:.27+disposition()*.42,
-      longitude:disposition()*TAU,period:125+disposition()*90+index*55,direction:disposition()<.14?-1:1
+      longitude:disposition()*TAU,period:(125+disposition()*90+index*55)/1.15,direction:disposition()<.14?-1:1
     };
   });
   const look={variant,name,palette:hex.split(' ').map(color=>rgb('#'+color)),tilt,ridges,phase,spin,direction,
