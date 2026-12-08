@@ -116,17 +116,23 @@ function generateGalaxy(config, slots) {
   return {size,seed,mode,starts,planets,stars:config.stars===false?[]:generateStars(size,seed,starts,planets)};
 }
 
+function startingResearch(civ,stage) {
+  const available=new Set(Object.keys(BUILD).flatMap(kind=>facilityTechnologies(kind,civ)));
+  return Object.fromEntries([...available].filter(key=>TECH[key].stage<=stage).map(key=>[key,true]));
+}
 function createGame(config, slots, mission=null) {
   if(config.victory==='domination') config={...config,dominationRule:'survey'};
   const generated=generateGalaxy(config,slots);
   const fogCells=Math.ceil(generated.size/FOG_SIZE);
+  const maxResearch=config.maxResearch===true;
+  const stage=maxResearch?config.maxStage:config.stage;
   const players=generated.starts.map(({slot,x,y})=>{
     const random=seeded(hash(config.seed+'civilização'+slot.id));
     const initial=[650,465,135,42].map(amount=>Math.round(amount*config.initial));
     const civ=slot.civ<0?Math.floor(random()*CIVS.length):slot.civ;
     const color=civ===FERENGI&&!slot.customColor?CIVS[civ].theme:slot.color;
     return {id:slot.id,name:slot.name,civ,color,team:Number(slot.team),
-      difficulty:Number(slot.difficulty),human:slot.control==='human',x,y,bank:initial, stage:config.stage,tech:{},defeated:false,
+      difficulty:Number(slot.difficulty),human:slot.control==='human',x,y,bank:initial,stage,tech:maxResearch?startingResearch(civ,stage):{},defeated:false,
       knowledge:Array(generated.planets.length).fill(config.visibility==='full'?2:config.visibility==='explored'?1:0),
       explored:new Uint8Array(fogCells*fogCells).fill(config.visibility!=='hidden'?1:0),
       discovered:0, discoveries:[], contacts:[], reports:[], deliveries:[], totalDelivered:0, standingOrders:null, intel:{},
@@ -238,6 +244,11 @@ const shipOperational = ship => ship.kind==='worker'||faction(ship.owner).supply
 const buildingsOf = id => runtime.structures.get(id)||[];
 const unitsOf = id => runtime.unitLists.get(id)||[];
 
+function grantCheatResources(player) {
+  if(game?.config.cheats!==true||!player?.human||player.defeated||game.result||game.lanWinners) return false;
+  for(let resource=0;resource<RES.length;resource++) player.bank[resource]+=CHEAT_RESOURCE_AMOUNT;
+  return true;
+}
 function borgSupportBonus(unit) {
   if(unit.structure||faction(unit.owner).civ!==2||!shipOperational(unit)) return 0;
   let support=0;

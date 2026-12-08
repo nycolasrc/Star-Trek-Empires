@@ -758,6 +758,9 @@ function refreshHud(force=false) {
   $('idle').setAttribute('aria-label','Selecionar naves de extração ociosas · '+idleCount);
   $('idleScouts').setAttribute('aria-label','Selecionar sondas ociosas · '+idleScoutCount);
   refreshFleetTotals(p.id);
+  const cheatButton=$('cheatResources');
+  cheatButton.hidden=game.config.cheats!==true;
+  cheatButton.disabled=Boolean(p.defeated||game.result);
   const stage=ROMAN_STAGES[p.stage-1]||p.stage,maxStage=ROMAN_STAGES[game.config.maxStage-1]||game.config.maxStage;
   $('stageNumber').textContent=stage;
   $('stageLimit').textContent='Limite '+maxStage;

@@ -104,6 +104,8 @@
 .supply-stock small{display:flex;align-items:center;gap:5px}
 .supply-rate{font-family:var(--mono);font-size:.94em}
 .stock-item .gem{grid-row:span 2;width:25px;height:25px;display:grid;place-items:center;background:#0a1320;border:1px solid color-mix(in srgb,var(--gem) 25%,#243449);border-radius:3px}
+.hud-cheat{align-self:center;flex:none;margin:0 4px;height:28px;padding:0 5px;color:#f6d59d;background:#322718;border-color:#6c522e;font:700 10px var(--mono);white-space:nowrap}
+.hud-cheat:hover:not(:disabled){background:#47351d;border-color:#c29754}
 .hud-idle{gap:2px;padding:0 4px}
 .hud-idle button{min-width:34px;height:29px;display:flex;align-items:center;justify-content:center;gap:1px;padding:0 2px;color:#c7e7f7;background:#152538;border-color:#2b475e}
 .hud-idle button:hover{background:#1e384a;border-color:#638ca2}
@@ -371,6 +373,7 @@ dialog{width:min(600px,calc(100% - 23px));max-height:80dvh;overflow:auto;color:v
   .stock-item.supply-stock small{display:flex;grid-column:1;font-size:8px}
   .supply-rate{font-size:clamp(5.5px,calc(100cqi / (var(--stock-chars) * .64)),8px)}
   .stock-item .gem{grid-row:auto;width:auto;height:auto;border:0;background:none;font-size:12px}
+  .hud-cheat{margin-inline:2px;padding-inline:2px;font-size:8px}
   .hud-stage{padding-inline:5px}
   .hud-stage-copy{display:none}
   .hud-idle button{min-width:27px;gap:0}
@@ -924,6 +927,9 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 #notices,#drawer{top:10px}
 @media(max-width:1800px){
   .fleet-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}
+@media(min-width:1401px) and (max-width:1650px){
+  .hud-economy:has(.hud-cheat:not([hidden])) .hud-stage-copy{display:none}
 }
 @media(min-width:1401px) and (max-width:1600px){
   #sectorLabel{display:none}

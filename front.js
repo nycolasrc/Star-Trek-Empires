@@ -73,8 +73,11 @@ function fields(settings=lobby,prefix='opt-') {
 }
 function lobbyRules(settings,prefix='opt-') {
   return '<div class="toggles">'+[['locked','Equipes bloqueadas'],['diplomacy','Diplomacia em partida'],['vision','Visão compartilhada'],
-    ['sharedWin','Vitória compartilhada'],['commerce','Comércio entre aliados'],['events','Eventos aleatórios'],['meteors','Meteoros'],['stars','Estrelas']].map(([key,label])=>
-    '<label><input type="checkbox" id="'+prefix+key+'" data-key="'+key+'"'+(settings[key]?' checked':'')+'><span>'+label+'</span></label>').join('')+'</div>';
+    ['sharedWin','Vitória compartilhada'],['commerce','Comércio entre aliados'],['events','Eventos aleatórios'],['meteors','Meteoros'],['stars','Estrelas'],
+    ['cheats','Cheats','Ativa o botão de +'+number(CHEAT_RESOURCE_AMOUNT)+' de cada recurso na barra superior.'],
+    ['maxResearch','Pesquisas no máximo','Todos começam no estágio máximo configurado, com as pesquisas disponíveis já concluídas.']].map(([key,label,description])=>
+    '<label'+(description?' title="'+safe(description)+'"':'')+'><input type="checkbox" id="'+prefix+key+'" data-key="'+key+'"'+
+    (description?' aria-description="'+safe(description)+'"':'')+(settings[key]?' checked':'')+'><span>'+label+'</span></label>').join('')+'</div>';
 }
 function renderLobby() {
   renderSlots();

@@ -106,6 +106,7 @@ function applyLanAction(owner,action) {
   const ship=owned&&!entity.structure?entity:null;
   const building=owned&&entity.structure?entity:null;
   switch(action.type) {
+    case 'cheatResources':return grantCheatResources(p);
     case 'planetSignal':return sendPlanetSignal(owner,action.planet,action.kind);
     case 'removePlanetSignal':return removePlanetSignal(owner,action.signal);
     case 'order': {
