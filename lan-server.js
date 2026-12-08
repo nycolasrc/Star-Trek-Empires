@@ -98,7 +98,7 @@ function startRoom(room) {
   const engine=context.engine;
   const game=engine.createGame(config,roster);
   const frame={engine,notices,version:0,elapsed:0,updated:performance.now(),published:0,records:{},fogKey:'',
-    meta:{version:game.version,config,size:game.size,seed:game.seed,mode:game.mode,fogCells:game.fogCells}};
+    meta:{version:game.version,config:game.config,size:game.size,seed:game.seed,mode:game.mode,fogCells:game.fogCells}};
   publish(frame);
   room.match=frame;
   room.revision++;
