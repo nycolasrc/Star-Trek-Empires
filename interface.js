@@ -986,7 +986,7 @@ function executeCommand(action,event) {
         break;
       }
       ui.fleetFormation=argument;
-      if(fleetCanAlign(fleet)) gameAction('formFleet',{ships:ids,formation:argument},
+      gameAction('formFleet',{ships:ids,formation:argument},
         ()=>formFleet(fleet,argument));
       break;
     }

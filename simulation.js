@@ -215,7 +215,7 @@ function initRuntime() {
   game.marketPrices??=[...MARKET_BASE_PRICES];
   runtime={
     entities:new Map(),players:new Map(game.players.map(p=>[p.id,p])),staticGrid:new Sectors(),dynamicGrid:new Sectors(380),
-    structures:new Map(), unitLists:new Map(), shipPoses:new Map(), formationDetours:new Map(), fog:new Map(), planets:new Map(game.planets.map(p=>[p.id,p])),
+    structures:new Map(), unitLists:new Map(), shipPoses:new Map(), fog:new Map(), planets:new Map(game.planets.map(p=>[p.id,p])),
     effects:[],refineryNetwork:null,fleetUpkeep:new Map(),nextSupplyAlert:0,nextAttackAlert:0,combatAlert:null,scanFlashes:new Map(),
     patrolRadii:new WeakMap(),satelliteRadii:new WeakMap(),nextVision:0,nextIndex:0,nextLogistics:0,nextVictory:0,layoutVersion:0
   };
@@ -638,7 +638,7 @@ function updateWarp(unit,dt) {
 
 function formationPathClear(ship,to,walls) {
   if(to.x<11.99||to.x>game.size-11.99||to.y<11.99||to.y>game.size-11.99||firstWallHit(ship,ship,to,walls)<1) return false;
-  const clearance=ship.r+18;
+  const clearance=18;
   return !nearNavigationBodies(ship,dist(ship,to)+278+clearance).some(body=>{
     const radius=body.r+clearance;
     // Allow a ship already inside the clearance margin to depart it.
@@ -647,7 +647,7 @@ function formationPathClear(ship,to,walls) {
   });
 }
 
-function planCombatFormation(id,ships,dt) {
+function planCombatFormation(ships,dt) {
   const pilot=ships[0],player=faction(pilot.owner);
   const impulse=Math.min(...ships.map(ship=>unitSpeed(ship)*stellarSpeedFactor(ship)));
   const engaged=ships.some(ship=>ship.current.type==='attackMove'&&!ship.cloak&&ship.warp==='idle'&&
@@ -657,7 +657,7 @@ function planCombatFormation(id,ships,dt) {
     if(ship.warp!=='idle') ship.travelSpeed=Math.min(impulse,ship.travelSpeed||0);
     cancelWarp(ship);
   };
-  if(engaged||game.time<(runtime.formationDetours.get(id)??0)) {
+  if(engaged) {
     for(const ship of ships) leaveWarp(ship);
     return solo;
   }
@@ -668,23 +668,6 @@ function planCombatFormation(id,ships,dt) {
   const ready=ships.every(ship=>ship.autoWarp&&canWarp(ship));
   const warpLimit=ready?Math.min(...ships.map(ship=>warpSpeed(ship)*stellarSpeedFactor(ship))):0;
   const mayWarp=!pilot.current.formationAlign&&ready&&player.bank[2]>=warpCrystalRate(warpLimit)*dt*ships.length;
-  const approach=distance?Math.min(1,Math.max(150,impulse*1.4,pilot.travelSpeed*.32)/distance):0;
-  const walls=wallSegments();
-  const clear=ships.every(ship=>{
-    const position=positions.get(ship.id);
-    const goal=assembled?{x:position.x+remaining.x*approach,y:position.y+remaining.y*approach}:position;
-    return formationPathClear(ship,goal,walls);
-  });
-  if(!clear) {
-    runtime.formationDetours.set(id,game.time+1.5);
-    for(const ship of ships) leaveWarp(ship);
-    return solo;
-  }
-  if(!assembled) {
-    for(const ship of ships) leaveWarp(ship);
-    return {...solo,positions};
-  }
-
   let phase=mayWarp&&ships.every(ship=>ship.warp===pilot.warp)?pilot.warp:'idle';
   let left=phase==='idle'?0:pilot.warpTime;
   if(phase==='charge'||phase==='decel') {
@@ -694,35 +677,45 @@ function planCombatFormation(id,ships,dt) {
   if(phase==='cruise'&&distance<330) {phase='decel';left=.58;}
   if(phase==='idle'&&mayWarp&&distance>920&&ships.every(ship=>game.time>=ship.warpReady)) {
     phase='charge';
-    left=player.tech.warp_network?.48:.7;
+    left=player.tech.warp_network?.15:.22;
   }
   const maneuver=player.tech.fleet_maneuvers?1.22:1;
   const previous=Math.min(!mayWarp&&pilot.warp!=='idle'?impulse:Infinity,...ships.map(ship=>ship.travelSpeed||0));
-  const speedGoal=phase==='cruise'?warpLimit:phase==='charge'?impulse*.37:
-    Math.min(impulse,Math.sqrt(14*impulse*maneuver*distance));
+  const pace=assembled?1:.72;
+  const speedGoal=pace*(phase==='cruise'?warpLimit:phase==='charge'?impulse*.37:
+    Math.min(impulse,Math.sqrt(14*impulse*maneuver*distance)));
   const acceleration=(phase==='cruise'?warpLimit*3.3:impulse*5.8)*maneuver;
   const brake=phase==='decel'?warpLimit*3.5:impulse*7*maneuver;
-  const speed=previous+clamp(speedGoal-previous,-brake*dt,acceleration*dt);
+  const adjustedSpeed=previous+clamp(speedGoal-previous,-brake*dt,acceleration*dt);
+  const speed=phase==='cruise'&&!assembled?Math.min(adjustedSpeed,warpLimit*.75):adjustedSpeed;
   const fraction=distance?Math.min(1,speed*dt/distance):1;
+  const x=remaining.x*fraction,y=remaining.y*fraction;
+  const correction=(phase==='cruise'?warpLimit*.25:impulse*.55)*dt;
+  const walls=wallSegments();
+  let settled=true;
+  for(const ship of ships) {
+    const slot=positions.get(ship.id);
+    const error=dist(ship,slot);
+    const adjustment=error<=correction?1:correction/error;
+    settled&&=adjustment===1;
+    const next={x:ship.x+x+(slot.x-ship.x)*adjustment,y:ship.y+y+(slot.y-ship.y)*adjustment};
+    // Use normal navigation where the actual next step cannot fit in formation.
+    if(!formationPathClear(ship,next,walls)) return null;
+    positions.set(ship.id,next);
+  }
   if(phase==='cruise') player.bank[2]-=warpCrystalRate(speed)*dt*ships.length;
-  return {positions,translation:{x:remaining.x*fraction,y:remaining.y*fraction,phase,left,speed,
-    angle:Math.atan2(remaining.y,remaining.x),finished:fraction===1}};
+  return {positions,translation:{x,y,phase,left,speed,angle:Math.atan2(y,x),finished:fraction===1&&settled}};
 }
 
 function flyInFormation(unit,flight,dt) {
-  const {translation,positions}=flight;
-  const position=positions.get(unit.id);
-  if(!translation) {
-    navigate(unit,position,dt,2,flight);
-    return false;
-  }
-  const {x,y,phase,left,speed,angle,finished}=translation;
+  const position=flight.positions.get(unit.id);
+  const {x,y,phase,left,speed,angle,finished}=flight.translation;
   if(phase==='idle') cancelWarp(unit);
   else {unit.warp=phase;unit.warpTime=left;}
-  unit.x=position.x+x;
-  unit.y=position.y+y;
+  unit.x=position.x;
+  unit.y=position.y;
   unit.travelSpeed=speed;
-  if(x||y) unit.angle+=clamp(turnDelta(unit.angle,angle),-5.7*dt,5.7*dt);
+  if(Math.hypot(x,y)>.01) unit.angle+=clamp(turnDelta(unit.angle,angle),-5.7*dt,5.7*dt);
   unit.nav=null;
   return finished;
 }
@@ -735,7 +728,6 @@ function updateFlightFormations(dt) {
     if(!groups.has(id)) groups.set(id,[]);
     groups.get(id).push(unit);
   }
-  for(const id of runtime.formationDetours.keys()) if(!groups.has(id)) runtime.formationDetours.delete(id);
   if(!groups.size) return groups;
   const waiting=new Set();
   for(const unit of game.units) {
@@ -753,7 +745,10 @@ function updateFlightFormations(dt) {
       if(pending) {
         for(const ship of ships) cancelWarp(ship);
         flights.set(id,{pending});
-      } else flights.set(id,planCombatFormation(id,ships,dt));
+      } else {
+        const flight=planCombatFormation(ships,dt);
+        if(flight) flights.set(id,flight);
+      }
       continue;
     }
     const distances=ships.map(ship=>dist(ship,ship.current));
@@ -1233,7 +1228,7 @@ function formationSlots(count,style) {
   });
 }
 
-function moveInFormation(ships,point,type,append,style,align) {
+function moveInFormation(ships,point,style,{type='move',append=false,align=false,reshape=false}={}) {
   const center=fleetCenter(ships);
   const angle=dist(center,point)<1?ships[0].angle:Math.atan2(point.y-center.y,point.x-center.x);
   const forwardX=Math.cos(angle),forwardY=Math.sin(angle);
@@ -1255,7 +1250,11 @@ function moveInFormation(ships,point,type,append,style,align) {
   for(const [index,ship] of ships.entries()) {
     const offset=offsets[index];
     const goal=navigablePoint(x+offset.x,y+offset.y);
-    command(ship,{type,...goal,formation,formationStyle:style,formationAlign:align},append);
+    const flight={...goal,formation,formationStyle:style,formationAlign:align,formationCenter:{x,y}};
+    if(reshape) {
+      Object.assign(ship.current,flight);
+      ship.nav=null;
+    } else command(ship,{type,...flight},append);
   }
 }
 
@@ -1263,7 +1262,7 @@ function moveFleet(ships,point,type,append=false,style=null) {
   let fleet=ships.filter(ship=>!append||canQueueOrder(ship));
   const combat=Object.hasOwn(SHIP_FORMATIONS,style)?fleet.filter(ship=>UNIT[ship.kind].attack):[];
   if(combat.length>=2) {
-    moveInFormation(combat,point,type,append,style,false);
+    moveInFormation(combat,point,style,{type,append});
     fleet=fleet.filter(ship=>!UNIT[ship.kind].attack);
   }
   fleet.sort((a,b)=>dist(a,point)-dist(b,point));
@@ -1276,13 +1275,29 @@ function moveFleet(ships,point,type,append=false,style=null) {
   return combat.length>=2||fleet.length>0;
 }
 
-function fleetCanAlign(ships) {
-  return ships.length>=2&&ships.every(ship=>!ship.queue.length&&(!ship.current||ship.current.formationAlign===true));
-}
-
 function formFleet(ships,style) {
-  if(!Object.hasOwn(SHIP_FORMATIONS,style)||!fleetCanAlign(ships)) return false;
-  moveInFormation(ships,fleetCenter(ships),'move',false,style,true);
+  if(!Object.hasOwn(SHIP_FORMATIONS,style)||ships.length<2) return false;
+  const idle=[];
+  const routes=new Map();
+  for(const ship of ships) {
+    const order=ship.current;
+    if(!ship.queue.length&&(!order||order.formationAlign===true)) {
+      idle.push(ship);
+      continue;
+    }
+    if(!['move','attackMove'].includes(order?.type)||order.formationAlign) continue;
+    const route=order.formation??order.formationRoute;
+    if(route===undefined) continue;
+    if(!routes.has(route)) routes.set(route,[]);
+    routes.get(route).push(ship);
+  }
+  for(const fleet of routes.values()) {
+    if(fleet.length<2) continue;
+    const orders=fleet.map(ship=>ship.current);
+    const goal=orders[0].formationCenter??fleetCenter(orders);
+    moveInFormation(fleet,goal,style,{reshape:true});
+  }
+  if(idle.length>=2) moveInFormation(idle,fleetCenter(idle),style,{align:true});
   return true;
 }
 function releaseFleetFormation(ships) {
@@ -1290,6 +1305,7 @@ function releaseFleetFormation(ships) {
     const aligning=ship.current?.formationAlign;
     for(const order of [ship.current,...ship.queue]) {
       if(!order?.formationStyle) continue;
+      order.formationRoute=order.formation;
       delete order.formation;
       delete order.formationStyle;
       delete order.formationAlign;
