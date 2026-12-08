@@ -32,6 +32,8 @@ const COMMAND_HELP = {
   patrolMode:['hold','Escolha um planeta e o raio da patrulha das naves armadas selecionadas.'],
   orbitStructure:['hold','Ajuste o raio da órbita desta instalação para as naves selecionadas.'],
   orbitStructureMode:['hold','Escolha uma construção própria ou aliada para orbitar.'],
+  orbitStar:['train:satellite','Envia os satélites selecionados para captar os pulsos desta estrela.'],
+  stellarOrbitMode:['train:satellite','Escolha uma estrela no mapa para captar seus pulsos em órbita.'],
   patrolOrbit:['hold','Mantém as naves armadas em órbita. Elas interceptam meteoros e atacam naves inimigas ao alcance.'],
   adjustOrbit:['hold','Altera o raio da patrulha das naves armadas selecionadas.'],
   hold:['hold','Mantém a posição e ataca apenas os inimigos ao alcance.'],
@@ -58,7 +60,6 @@ const COMMAND_HELP = {
 };
 function commandHelp(action) {
   const [type,key]=action.split(':');
-  if(type==='deploySatellite') return ['build:satellite',BUILD.satellite.description];
   if(type==='build') return [action,BUILD[key].description];
   if(type==='train') return [action,UNIT[key].description+' Manutenção base de '+formatSupplyRate(UNIT[key].upkeep)+' suprimentos/min.'];
   if(type==='planetSignal') return [action,PLANET_SIGNALS[key].description];
@@ -353,13 +354,12 @@ function planetTerritoryPanel(planet) {
   return '<div class="planet-territory"'+(active?' style="--territory-color:'+safe(controller.color)+'"':'')+'><b>'+
     (active?'Dominado por '+safe(controller.name):'Sem domínio')+'</b></div>';
 }
+function satelliteSummary(unit,player) {
+  const profile=STELLAR_PROFILES[starAt(unit.current?.star)?.type];
+  const income=profile?'<span>'+gem(2)+' <b>'+satelliteCrystalYield(profile,player)+' cristais por pulso</b></span>':'';
+  return '<div class="metric-row facility-economy">'+income+'<span>'+number(unit.crystalsHarvested||0)+' cristais captados</span></div>';
+}
 function economicFacilitySummary(entity,player) {
-  if(entity.kind==='satellite') {
-    const star=starAt(entity.stellarOrbit?.star),profile=STELLAR_PROFILES[star?.type];
-    return profile?'<div class="metric-row facility-economy"><span>'+gem(2)+' <b>'+profile.crystalYield+
-      ' cristais por pulso</b></span><span>Órbita · '+profile.name+'</span><span>'+
-      number(entity.crystalsHarvested||0)+' cristais captados</span></div>':'';
-  }
   if(entity.build<1) return '';
   if(entity.kind==='bio') {
     const rate=formatSupplyRate(bioSupplyRate(player));
@@ -391,7 +391,7 @@ function entitiesPanel(entities) {
   const p=human();
   const e=entities[0];
   const def=defFor(e);
-  const name=e.structure?def.name:CIVS[p.civ].hulls[def.index];
+  const name=e.structure?def.name:unitName(p.civ,e.kind);
   if(entities.length>1) {
     const merchants=entities.filter(u=>UNIT[u.kind]?.trade).length;
     const upkeep=sum(entities.map(shipUpkeep));
@@ -400,7 +400,7 @@ function entitiesPanel(entities) {
       entities.filter(u=>UNIT[u.kind]?.attack).length+' militares'+(merchants?' · '+merchants+' mercantes':'')+
       (upkeep?' · '+formatSupplyRate(upkeep)+' suprimentos/min':'')+'</div></div>'+
       '<div class="unit-list">'+entities.slice(0,21).map(unit=>'<button class="unit-chip" data-unit="'+unit.id+
-      '" title="'+safe((unit.structure?BUILD[unit.kind].name:CIVS[p.civ].hulls[UNIT[unit.kind].index])+' · '+defFor(unit).role)+'"><canvas width="28" height="28" data-unit-icon="'+unit.id+
+      '" title="'+safe((unit.structure?BUILD[unit.kind].name:unitName(p.civ,unit.kind))+' · '+defFor(unit).role)+'"><canvas width="28" height="28" data-unit-icon="'+unit.id+
       '"></canvas><span>'+Math.round(unit.hp/unit.maxHp*100)+'%</span></button>').join('')+(entities.length>21?'<span>+'+(entities.length-21)+'</span>':'')+'</div>';
   }
   const shipMode=e.autoRepair&&!e.current?'Aguardando reparo':UNIT_MODES[e.mode]||e.mode;
@@ -424,31 +424,25 @@ function entitiesPanel(entities) {
   const slowdown=speedFactor<1?'<span class="stellar-slow">Pulso estelar · −'+Math.round((1-speedFactor)*100)+'% velocidade</span>':'';
   return '<div class="planet-info"><canvas width="64" height="64" data-unit-icon="'+e.id+'" aria-hidden="true"></canvas><div><h3>'+safe(name)+'</h3><p>'+
     '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts"><span>Casco '+number(e.hp)+'/'+e.maxHp+'</span><span>Escudo '+number(e.shield)+'/'+e.maxShield+'</span>'+count+patrol+warp+income+upkeep+slowdown+
-    '</div>'+queue+(e.structure?economicFacilitySummary(e,p):'')+'</div><div class="reserves"><div class="reserve"><small>Integridade do casco</small>'+statsBar(e.hp/e.maxHp)+'</div>'+
+    '</div>'+queue+(e.structure?economicFacilitySummary(e,p):def.collector?satelliteSummary(e,p):'')+'</div><div class="reserves"><div class="reserve"><small>Integridade do casco</small>'+statsBar(e.hp/e.maxHp)+'</div>'+
     '<div class="reserve"><small>'+(e.kind==='worker'?'Carga':'Escudos')+'</small>'+
     statsBar(e.kind==='worker'?e.cargo/cargoCapacity(e):e.shield/e.maxShield,e.kind==='worker'?'#f1c786':'#8bbbf5')+'</div></div>'+survey+'</div>';
 }
 function facilityCommands(entity) {
   const p=human();
-  if(entity.build<1) return '<p class="action-hint">'+(entity.stellarOrbit?
-    'Montagem em órbita · '+Math.floor(entity.build*100)+'%':'Atribua operárias para concluir a construção.')+'</p>';
+  if(entity.build<1) return '<p class="action-hint">Atribua operárias para concluir a construção.</p>';
   const commandButtons=[];
   const capacity=populationCapacity(p.id);
   const noSlots=populationCommitted(p.id)>=capacity;
   if(entity.kind==='market') commandButtons.push(cmd('openMarket','Comprar e vender','Abrir câmbio',{hot:true}));
-  if(entity.kind==='bio') {
-    const hasDwarfs=game.stars.some(star=>STELLAR_PROFILES[star.type].crystalYield);
-    commandButtons.push(cmd('deploySatellite','Lançar satélite',hasDwarfs?costSummary(BUILD.satellite.cost):'Sem estrelas anãs no mapa',{
-      hot:true,disabled:!hasDwarfs||!hasCost(p,BUILD.satellite.cost),note:'Captura cristais de pulsos'}));
-  }
-  if(entity.kind==='base'||entity.kind==='shipyard'||entity.kind==='market') {
+  if(canSetRally(entity)) {
     for(const unit of UNITS) {
       if(!stationCanTrain(entity,unit.key)||p.stage<unit.stage) continue;
       const cost=costFor(p,'unit',unit.key);
       const detail=noSlots?(capacity>=game.config.pop?'Teto da partida atingido':'Requer vagas no hangar'):costSummary(cost);
-      commandButtons.push(cmd('train:'+unit.key,safe(CIVS[p.civ].hulls[UNIT[unit.key].index]),detail,{
+      commandButtons.push(cmd('train:'+unit.key,safe(unitName(p.civ,unit.key)),detail,{
         disabled:!hasCost(p,cost)||entity.queue.length>=8||noSlots,
-        hot:unit.key==='worker',note:unit.role}));
+        hot:unit.key==='worker'||unit.collector,note:unit.collector?'Produção em '+satelliteAssemblyTime(p)+' s':unit.role}));
     }
     commandButtons.push(cmd('rally','Ponto de reunião','Selecione o destino'));
   }
@@ -464,11 +458,12 @@ function shipCommands(ships) {
   const military=ships.some(u=>UNIT[u.kind].attack);
   const warpFleet=ships.filter(canWarp);
   const actions=[cmd('move','Mover'),cmd('stop','Parar')];
+  if(ships.some(ship=>UNIT[ship.kind].collector)) actions.push(cmd('stellarOrbitMode','Orbitar estrela','Captar pulsos',{hot:true}));
   if(ships.some(ship=>ship.kind!=='worker')) actions.push(cmd('orbitStructureMode','Orbitar construção','Própria ou aliada'));
   if(military) {
     actions.push(cmd('attackMove','Avançar e atacar'),cmd('hold','Manter posição','Defender em alcance'),cmd('patrolMode','Patrulhar planeta','Defesa orbital'));
   }
-  if(ships.some(ship=>ship.kind!=='worker'&&ship.current?.type==='patrol')) actions.push(cmd('adjustOrbit','Ajustar órbita'));
+  if(ships.some(ship=>ship.kind!=='worker'&&ship.current?.type==='patrol'&&ship.current.star===undefined)) actions.push(cmd('adjustOrbit','Ajustar órbita'));
   if(warpFleet.length) actions.push(cmd('warp','Dobra automática',warpFleet.some(ship=>ship.autoWarp)?'Ativa':'Desativada'));
   if(scouts.length) {
     const exploring=scouts.every(unit=>unit.autoScout==='explore');
@@ -486,7 +481,7 @@ function shipCommands(ships) {
       cmd('autoRepairShips','Reparar naves',repairShips?'Auto ativo':'Automático',{pressed:repairShips}));
   }
   if(ships.some(ship=>UNIT[ship.kind].trade)) actions.push(cmd('trade','Definir rota comercial','Origem e destino',{hot:true}));
-  if(p.tech.cloak&&ships.some(u=>UNIT[u.kind].index>=4)) actions.push(cmd('cloak','Camuflagem','Ativar / desativar',{hot:true}));
+  if(p.tech.cloak&&ships.some(canUseTacticalSystems)) actions.push(cmd('cloak','Camuflagem','Ativar / desativar',{hot:true}));
   if(p.tech.assimilate&&p.civ===2&&military) actions.push(cmd('assimilate','Assimilar','Alvo com casco abaixo de 30%',{hot:true}));
   if(p.tech.intel&&p.civ===3&&scouts.length) actions.push(cmd('intel','Espionar','Instalação inimiga',{hot:true}));
   return '<div class="cmd-grid">'+actions.join('')+'</div>';
@@ -559,7 +554,7 @@ function starPanel(star) {
     profile.name+'</h3><p class="stellar-status">'+status+'</p><div class="facts"><span>Alcance '+number(profile.range)+' u</span>'+
     '<span>Casco −'+profile.hullLoss+'</span><span>Escudo −'+profile.shieldLoss+'</span>'+
     '<span>Velocidade −'+Math.round(profile.slow*100)+'% por '+profile.slowTime+' s</span>'+
-    (profile.crystalYield?'<span>'+profile.crystalYield+' cristais por satélite a cada pulso</span>':'')+'</div></div></div>';
+    (profile.crystalYield?'<span>'+satelliteCrystalYield(profile,human())+' cristais por satélite a cada pulso</span>':'')+'</div></div></div>';
 }
 function meteorPanel(meteor) {
   const profile=METEORS[meteor.type];
@@ -576,7 +571,7 @@ function meteorCommands(entities) {
 }
 function foreignEntityPanel(entity,viewer) {
   const owner=faction(entity.owner),def=defFor(entity),civ=CIVS[owner.civ];
-  const name=entity.structure?def.name:civ.hulls[def.index];
+  const name=entity.structure?def.name:unitName(owner.civ,entity.kind);
   const classification=entity.structure?(entity.build<1?' · Em construção':''):' · '+def.role;
   const relation=relationTo(viewer,owner.id);
   const label={ally:'Aliada',enemy:'Inimiga',neutral:'Neutra'}[relation];
@@ -706,7 +701,9 @@ function refreshHud(force=false) {
     let commands='';
     if(planet) commands=planetCommands(planet,entities);
     else if(targetMeteor) commands=meteorCommands(entities);
-    else if(ui.star) commands='<div class="cmd-grid">'+cmd('planetBack','Voltar à seleção')+'</div>';
+    else if(ui.star) commands='<div class="cmd-grid">'+
+      (entities.some(entity=>UNIT[entity.kind]?.collector)?cmd('orbitStar','Orbitar estrela','Captar pulsos',{hot:true}):'')+
+      cmd('planetBack','Voltar à seleção')+'</div>';
     else if(inspected) commands=foreignEntityCommands(inspected,entities);
     else if(ui.mode?.catalog) {
       const cards=BUILD_CATALOG_ORDER.map(key=>{
@@ -749,7 +746,7 @@ function refreshHud(force=false) {
   $('pause').title=isLanGame()?'A partida LAN funciona em tempo real.':ui.paused?'Retomar partida (P)':'Pausar (P)';
   $('touchSelect').setAttribute('aria-pressed',String(ui.touchSelect));
   $('touchOrder').setAttribute('aria-pressed',String(ui.mode?.order==='context'));
-  $('touchOrder').disabled=!entities.some(entity=>!entity.structure||['base','shipyard','market'].includes(entity.kind));
+  $('touchOrder').disabled=!entities.some(entity=>!entity.structure||canSetRally(entity));
   $('touchQueue').setAttribute('aria-pressed',String(ui.touchQueue));
   $('touchCancel').hidden=!(ui.mode||ui.touchSelect);
   $('pause').setAttribute('aria-pressed',String(ui.paused));
@@ -765,10 +762,11 @@ function refreshHud(force=false) {
   const title=game.mission?.name||{conquest:'Conquista',domination:'Dominação por planetas',economy:'Supremacia econômica',science:'Supremacia científica',sandbox:'Partida livre'}[game.config.victory];
   const goal=game.mission?.goal||game.config.victory;
   if(goal==='domination') {
-    const controlled=dominationCounts().get(p.id)||0;
+    const {own,allied,total:controlled,hasAllies}=dominationStanding(p.id);
     const percent=Math.floor(controlled*100/game.planets.length);
     const required=dominationRequired();
-    updateMarkup($('mission'),'<b>'+title+'</b><br>'+number(controlled)+' / '+number(game.planets.length)+' planetas · '+percent+'%'+
+    updateMarkup($('mission'),'<b>'+title+'</b><br>'+(hasAllies?'Equipe · ':'')+number(controlled)+' / '+number(game.planets.length)+' planetas · '+percent+'%'+
+      (hasAllies?'<br>Você '+number(own)+' · Aliados '+number(allied):'')+
       '<br>Meta '+dominationPercent(game.config.domination)+'% · '+number(required)+(required===1?' planeta':' planetas')+
       '<progress value="'+controlled+'" max="'+required+'" aria-label="Progresso da dominação"></progress>'+
       '<span class="mission-scan-key">Em escaneamento</span>');
@@ -852,7 +850,8 @@ function executeCommand(action,event) {
     case 'train':if(!orderProduction(base,'unit',argument)) toast('Produção indisponível.','warn');break;
     case 'openResearch':if(base) openResearch(base);break;
     case 'openMarket':if(base) showMarket(base.id);break;
-    case 'deploySatellite':if(satelliteCenter(base)) setMode({order:type,source:base.id},orderPrompt('Escolha uma estrela anã'));break;
+    case 'stellarOrbitMode':setMode({order:type},orderPrompt('Escolha uma estrela'));break;
+    case 'orbitStar':if(ui.star) assignStellarOrbit(ui.star,append);break;
     case 'buildMenu':setMode({catalog:true});break;
     case 'build':setMode({build:argument},orderPrompt(BUILD[argument].refines===undefined?'Posicione a construção':
       'Refinaria a até '+REFINERY_PIPE_RANGE+' u de um Posto', '+ Fila para repetir')+(touchLayout.matches?'':' · Shift repete'));break;
@@ -884,7 +883,7 @@ function executeCommand(action,event) {
     }
     case 'orbitStructureMode':setMode({order:type},orderPrompt('Escolha uma construção própria ou aliada'));break;
     case 'adjustOrbit': {
-      const guard=ships.find(ship=>ship.kind!=='worker'&&ship.current?.type==='patrol');
+      const guard=ships.find(ship=>ship.kind!=='worker'&&ship.current?.type==='patrol'&&ship.current.star===undefined);
       const target=guard&&orbitalBody(guard.current);
       if(target) openOrbitSettings(target,append);
       break;
@@ -917,7 +916,7 @@ function executeCommand(action,event) {
       break;
     }
     case 'cloak':{
-      const fleet=ships.filter(ship=>UNIT[ship.kind].index>=4);
+      const fleet=ships.filter(canUseTacticalSystems);
       const enable=!fleet.every(unit=>unit.cloak);
       for(const ship of fleet) orderFleetMode(ship,'cloak',enable);
       break;

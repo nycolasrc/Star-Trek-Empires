@@ -291,7 +291,8 @@ function updateAI(player) {
       const militaryMinimum=player.civ===1?5:3;
       if(fleet.length<militaryMinimum&&building.queue.length<2) enqueue(building,'unit','frigate');
     } else if(BUILD[building.kind].refines!==undefined) ['industry','deep_mining','bulk_cargo'].some(key=>enqueue(building,'tech',key));
-    else if(building.kind==='turret'||building.kind==='bio') facilityTechnologies(building.kind,player.civ).some(key=>enqueue(building,'tech',key));
+    else if(building.kind==='turret'||building.kind==='bio') facilityTechnologies(building.kind,player.civ)
+      .some(key=>(!key.startsWith('satellite_')||units.some(unit=>UNIT[unit.kind].collector))&&enqueue(building,'tech',key));
   }
   if(aiCooperation(player,fleet,scouts)) return;
   if(!fleet.length) return;

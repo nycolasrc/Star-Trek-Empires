@@ -129,7 +129,7 @@ function advanceMeteors(dt,previousPositions) {
       const y=location.y+(target.y-location.y)*scale;
       runtime.effects.push({type:'impact',meteor:true,x,y,time:game.time,size:Math.min(target.r,meteor.r)*.85,style:'#ffc49e'});
       if(faction(target.owner).human) {
-        const name=target.structure?BUILD[target.kind].name:CIVS[faction(target.owner).civ].hulls[UNIT[target.kind].index];
+        const name=target.structure?BUILD[target.kind].name:unitName(faction(target.owner).civ,target.kind);
         const shieldLost=Math.round(shieldBefore-target.shield);
         const hullLost=Math.round(hullBefore-target.hp);
         const losses=[shieldLost?'Escudo −'+number(shieldLost):'',hullLost?'Casco −'+number(hullLost):''].filter(Boolean);

@@ -118,14 +118,9 @@ $('orbitEditor').addEventListener('submit',event=>{
   assignOrbitalPatrol(orbitalBody(edit),edit.radius,edit.append||event.shiftKey,edit.fleet.map(at));
 });
 function movement(ships,point,type,append) {
-  const ordered=[...ships].sort((a,b)=>dist(a,point)-dist(b,point));
-  for(const [index,ship] of ordered.entries()) {
-    const ring=Math.sqrt(index)*24;
-    const angle=index*2.39996;
-    const goal=navigablePoint(point.x+Math.cos(angle)*ring,point.y+Math.sin(angle)*ring);
-    orderShip(ship,{type,x:goal.x,y:goal.y},append);
-  }
-  ui.waypoints.push({x:point.x,y:point.y,time:renderTime});
+  const goal={x:clamp(point.x,0,game.size),y:clamp(point.y,0,game.size)};
+  gameAction('moveFleet',{ships:ships.map(ship=>ship.id),point:goal,order:type,append},()=>moveFleet(ships,goal,type,append));
+  ui.waypoints.push({...goal,time:renderTime});
 }
 function assignTradeRoute(ships,target,append,origin=null) {
   let assigned=0;
@@ -145,29 +140,33 @@ function openPlanetExtraction(planet,position,append) {
   chooseResource(planet,position.x,position.y,append);
   return true;
 }
-function launchSelectedSatellite(star) {
-  const center=at(ui.mode?.source);
-  if(!satelliteCenter(center)||center.owner!==human().id) {
-    toast('Selecione um Centro Biológico operacional.','warn');
+function assignStellarOrbit(star,append=false) {
+  const satellites=selectedShips().filter(ship=>UNIT[ship.kind].collector);
+  if(!satellites.length) {
+    toast('Selecione um Satélite Coletor.','warn');
     return false;
   }
-  if(!STELLAR_PROFILES[star?.type]?.crystalYield) {
-    toast('Escolha uma estrela anã para lançar o satélite.','warn');
+  if(!star) {
+    toast('Escolha uma estrela para orbitar.','warn');
     return false;
   }
-  if(!nextSatelliteOrbit(star)) {toast('A órbita dessa estrela está sem espaço.','warn');return false;}
-  if(!hasCost(human(),BUILD.satellite.cost)) {toast('Recursos insuficientes para lançar o satélite.','warn');return false;}
-  const launched=gameAction('deploySatellite',{entity:center.id,star:star.id},()=>deploySatellite(center,star));
-  if(launched) toast(isLanGame()?'Lançamento solicitado.':'Satélite em montagem na órbita da '+STELLAR_PROFILES[star.type].name.toLowerCase()+'.');
-  return Boolean(launched);
+  const radius=satelliteOrbitRadius(star);
+  if(radius===null) {toast('Sem espaço para orbitar perto dessa estrela.','warn');return false;}
+  for(const [index,ship] of satellites.entries()) {
+    const spacing=(index-(satellites.length-1)/2)*Math.min(.32,44/radius);
+    orderShip(ship,{type:'patrol',star:star.id,radius,spacing},append);
+  }
+  toast('Satélite a caminho · '+STELLAR_PROFILES[star.type].name+'.');
+  return true;
 }
 function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlanets,touch=false) {
-  if(explicit==='deploySatellite') return launchSelectedSatellite(clickedStar(point,(touch?16:8)/view.zoom));
   if(explicit==='context') explicit=null;
   const p=human();
   const chosen=selectedEntities();
   const ships=chosen.filter(e=>!e.structure);
-  const bases=chosen.filter(e=>e.structure&&(e.kind==='base'||e.kind==='shipyard'||e.kind==='market'));
+  const bases=chosen.filter(canSetRally);
+  const star=clickedStar(point,(touch?16:8)/view.zoom);
+  if(explicit==='stellarOrbitMode'||!explicit&&star&&ships.some(ship=>UNIT[ship.kind].collector)) return assignStellarOrbit(star,append);
   const hits=clickedEntities(point,touch?19:13);
   const targeted=hits[0];
   const planet=clickedPlanet(point,planetsVisible,touch?16:9);
@@ -242,7 +241,7 @@ function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlan
       return false;
     }
     if(explicit==='intel'&&!targeted.structure) return false;
-    const eligible=ships.filter(ship=>explicit==='intel'?UNIT[ship.kind].scan:UNIT[ship.kind].index>=4);
+    const eligible=ships.filter(ship=>explicit==='intel'?UNIT[ship.kind].scan:canUseTacticalSystems(ship));
     if(eligible[0]) orderShip(eligible[0],{type:explicit,target:targeted.id},append);
     return true;
   }
@@ -254,7 +253,6 @@ function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlan
     return true;
   }
   if(targeted?.structure&&ally(p.id,targeted.owner)&&workers.length) {
-    if(targeted.stellarOrbit&&targeted.build<1) {toast('O satélite está em montagem orbital.');return true;}
     if(targeted.build<1||targeted.hp<targeted.maxHp) {
       const type=targeted.build<1?'build':'repair';
       for(const unit of workers) orderShip(unit,{type,target:targeted.id},append);
@@ -461,8 +459,8 @@ function miniPoint(event) {
 $('mini').addEventListener('pointerdown',event=>{
   if(!game) return;
   const point=miniPoint(event);
-  if(ui.mode?.order==='deploySatellite') {
-    if(launchSelectedSatellite(clickedStar(point,6*game.size/miniLayout().d))) setMode(null);
+  if(ui.mode?.order==='stellarOrbitMode') {
+    if(assignStellarOrbit(clickedStar(point,6*game.size/miniLayout().d),event.shiftKey||ui.touchQueue)) setMode(null);
     refreshHud(true);return;
   }
   const meteor=clickedMeteor(point,6*game.size/miniLayout().d);
@@ -512,6 +510,20 @@ function selectIdle() {selectIdleShips(idleWorkers(human().id),'Nenhuma nave de 
 function togglePause() {if(!isLanGame()) {ui.paused=!ui.paused;refreshHud(true);}}
 function toggleRoutes() {ui.routes=!ui.routes;refreshHud(true);}
 function focusBase() {focusPoint(firstBase()||human());}
+function saveControlGroup(index) {
+  const members=new Set(selectedEntities().map(entity=>entity.id));
+  for(const [key,ids] of Object.entries(game.groups)) {
+    if(key===index) continue;
+    const remaining=ids.filter(id=>!members.has(id));
+    if(remaining.length) game.groups[key]=remaining;
+    else delete game.groups[key];
+  }
+  if(members.size) game.groups[index]=[...members];
+  else delete game.groups[index];
+  ui.lastGroup=null;
+  toast('Grupo '+index+(members.size?' salvo · '+members.size+(members.size===1?' unidade.':' unidades.'):' liberado.'));
+  refreshHud(true);
+}
 function recallGroup(index,append=false) {
   const group=controlGroup(index);
   if(!group.length) return;
@@ -607,13 +619,8 @@ document.addEventListener('keydown',event=>{
   if(/^(Digit|Numpad)[1-9]$/.test(code)) {
     event.preventDefault();
     const index=code.slice(-1);
-    if(event.ctrlKey) {
-      const members=selectedEntities();
-      game.groups[index]=members.map(entity=>entity.id);
-      ui.lastGroup=null;
-      toast('Grupo '+index+(members.length?' salvo · '+members.length+(members.length===1?' unidade.':' unidades.'):' liberado.'));
-      refreshHud(true);
-    } else recallGroup(index,event.shiftKey);
+    if(event.ctrlKey) saveControlGroup(index);
+    else recallGroup(index,event.shiftKey);
     return;
   }
   const actions={KeyI:selectIdle,KeyL:toggleRoutes,KeyP:togglePause,

@@ -209,7 +209,7 @@ function shipSprite(civ,kind,structure=false) {
   const art=structure?FACILITY_ART[resource===undefined?kind:'refinery']:HULL_ART[kind];
   if(commandStation) {
     paintCommandStation(ctx,civ);
-  } else if(civ===FERENGI&&!structure&&UNIT[kind]) {
+  } else if(civ===FERENGI&&!structure&&!UNIT[kind]?.collector) {
     paintFerengiShip(ctx,kind);
   } else if(art) {
     paintRoleSprite(ctx,art,civ,resource===undefined?art.color:RES[resource].color);
@@ -338,7 +338,7 @@ function drawPreviewMap() {
 }
 
 function renderShipPose(entity) {
-  const previous=entity.structure&&!entity.stellarOrbit?null:runtime.shipPoses.get(entity.id);
+  const previous=entity.structure?null:runtime.shipPoses.get(entity.id);
   if(!previous||shipBlend===1) return entity;
   return {
     x:previous.x+(entity.x-previous.x)*shipBlend,
@@ -427,12 +427,13 @@ function drawDefenseOrbits(ctx,viewer,[left,top,right,bottom]) {
     if(!alive(unit)||order?.type!=='patrol'||!ally(viewer,unit.owner)) continue;
     const body=orbitalBody(order);
     if(!canOrbit(unit,body)) continue;
-    const inspected=body.structure?ui.inspectedEntity===body.id:ui.planet===body.id;
+    const stellar=order.star!==undefined;
+    const inspected=stellar?ui.star===body:body.structure?ui.inspectedEntity===body.id:ui.planet===body.id;
     if(!ui.routes&&!inspected&&!ui.selected.has(unit.id)) continue;
-    if(body.structure?!visibleEntity(viewer,body):known(viewer,body)===0) continue;
+    if(!stellar&&(body.structure?!visibleEntity(viewer,body):known(viewer,body)===0)) continue;
     const radius=order.radius??patrolLimits(body).initial;
     if(body.x+radius<left||body.x-radius>right||body.y+radius<top||body.y-radius>bottom) continue;
-    const key=(body.structure?'s':'p')+body.id+':'+radius+':'+unit.owner;
+    const key=(stellar?'star':body.structure?'s':'p')+body.id+':'+radius+':'+unit.owner;
     if(rings.has(key)) continue;
     rings.add(key);
     ctx.strokeStyle=faction(unit.owner).color+'a6';
@@ -865,7 +866,7 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
     if(thin) {
       const radius=2.4/view.zoom;
       ctx.fillStyle=color;
-      if(e.structure) {
+      if(e.structure||UNIT[e.kind].collector) {
         const size=15/view.zoom;
         ctx.imageSmoothingEnabled=false;
         ctx.drawImage(structureMarkerSprite(e.kind,color),x-size/2,y-size/2,size,size);
@@ -886,7 +887,7 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
       const size=e.r*(e.structure?2.22:sensor?3.58:e.kind==='worker'?3.18:2.8);
       ctx.save();
       ctx.translate(x,y);
-      if(!e.structure||e.stellarOrbit) ctx.rotate(angle);
+      if(!e.structure) ctx.rotate(angle);
       if(!e.structure&&operating&&e.current&&e.mode!=='wait'&&e.mode!=='build'&&e.mode!=='scan') {
         const tail=6+3*Math.sin(t*25+e.id)+(e.warp==='cruise'?41:0);
         const flame=ctx.createLinearGradient(-size*.28,0,-size*.28-tail,0);
@@ -899,7 +900,7 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
       }
       ctx.imageSmoothingEnabled=false;ctx.drawImage(sprite,-size/2,-size/2,size,size);
       ctx.restore();
-      if(e.stellarOrbit&&game.time-e.lastHarvestAt<1.3) {
+      if(!e.structure&&UNIT[e.kind].collector&&game.time-e.lastHarvestAt<1.3) {
         const progress=clamp((game.time-e.lastHarvestAt)/1.3,0,1);
         ctx.strokeStyle='rgba(147,240,255,'+(.8*(1-progress))+')';ctx.lineWidth=1.6/view.zoom;
         circle(ctx,x,y,e.r*(1.4+(prefs.motion?progress*.95:0)));ctx.stroke();

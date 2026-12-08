@@ -41,8 +41,11 @@ function revealResult() {
   ui.paused=true;
   if($('researchPanel').open) $('researchPanel').close();
   const conqueror=faction(game.dominationWinner);
-  const reason=game.config.victory==='domination'&&conqueror?
-    '<p>'+safe(conqueror.name)+' dominou '+number(dominationCounts().get(conqueror.id)||0)+' de '+number(game.planets.length)+' planetas.</p>':'';
+  let reason='';
+  if(game.config.victory==='domination'&&conqueror) {
+    const {hasAllies,total}=dominationStanding(conqueror.id);
+    reason='<p>'+(hasAllies?'A equipe de ':'')+safe(conqueror.name)+' dominou '+number(total)+' de '+number(game.planets.length)+' planetas.</p>';
+  }
   dialog('<h2>'+(game.result==='win'?'Vitória':'Derrota')+'</h2><p>'+clockLabel(game.time)+' de operação · '+
     number(human().totalDelivered)+' recursos entregues · '+human().scanCount+' planetas escaneados.</p>'+reason+
     '<div class="cmd-grid">'+(isLanGame()?cmd('dialog:leaveLan','Sair da partida'):cmd('dialog:menu','Menu principal')+
@@ -68,7 +71,7 @@ function validSnapshot(candidate) {
   if(candidate.units.some(e=>!entityShape(e)||!UNIT[e.kind]||
     (e.stellarSlow!==undefined&&(!Number.isFinite(e.stellarSlow?.until)||
       !Number.isFinite(e.stellarSlow.factor)||e.stellarSlow.factor<=0||e.stellarSlow.factor>1)))||
-    candidate.buildings.some(e=>!entityShape(e)||!BUILD[e.kind]||!e.structure)) return false;
+    candidate.buildings.some(e=>!entityShape(e)||!e.structure||(e.kind!=='satellite'&&!BUILD[e.kind]))) return false;
   if(candidate.buildings.some(building=>building.ore!==undefined&&(
     building.kind!=='post'||!building.ore||typeof building.ore!=='object'||Array.isArray(building.ore)||
     Object.entries(building.ore).some(([resource,lots])=>![0,2,3].includes(Number(resource))||!Array.isArray(lots)||
@@ -91,7 +94,8 @@ function validSnapshot(candidate) {
     }
     const star=candidate.stars?.find(star=>star.id===orbit?.star);
     const profile=STELLAR_PROFILES[star?.type];
-    if(!profile?.crystalYield||![orbit.radius,orbit.phase,building.angle,building.crystalsHarvested].every(Number.isFinite)||
+    if(!profile?.crystalYield||![orbit.radius,orbit.phase,building.angle,building.crystalsHarvested,building.maxHp,building.maxShield].every(Number.isFinite)||
+      building.maxHp<=0||building.maxShield<=0||
       !Number.isInteger(orbit.slot)||orbit.slot<0||orbit.radius<=star.r||orbit.radius>=profile.range||
       building.crystalsHarvested<0||building.lastHarvestAt!==undefined&&!Number.isFinite(building.lastHarvestAt)) return false;
   }
@@ -110,6 +114,17 @@ function loadSnapshot(text) {
     try {
       game=candidate;
       initRuntime();rebuildSectors();updateVision();updateLogistics();
+      const assigned=new Set();
+      const groups={};
+      for(let index=1;index<=9;index++) {
+        const members=controlGroup(index).filter(entity=>{
+          if(assigned.has(entity.id)) return false;
+          assigned.add(entity.id);
+          return true;
+        });
+        if(members.length) groups[index]=members.map(entity=>entity.id);
+      }
+      game.groups=groups;
     } catch(error) {
       game=previous;
       if(game) {initRuntime();rebuildSectors();updateVision();updateLogistics();}

@@ -18,11 +18,6 @@ const FACILITY_ART = {
     '#o+o**+***+**o+o#','####o*******o####',
     '...##o+++++o##...','.....#######.....'
   ]},
-  satellite:{color:'#8fefff',rows:[
-    '.......#@#.......','......#o*o#......','......#***#......',
-    '#####..#+#..#####','#o*o#####o#####o#','#@++o+o@@@o+o++@#',
-    '#o*o#####o#####o#','#####..#+#..#####','......#ooo#......','.......###.......'
-  ]},
   market:{color:'#ffd689',rows:[
     '..####.......####..','.#o++o#.....#o++o#.','#o**+o+#####+o+**o#',
     '#o@*o+ooooooo+o*@o#','##o*+o+*****+o+*o##','..#o+o+*@@@*+o+o#..',
@@ -86,13 +81,18 @@ function structureMarkerSprite(kind,color) {
   for(const [y,row] of rows.entries()) for(let x=0;x<row.length;x++) {
     if(row[x]!=='.') ctx.fillRect(x,y,3,3);
   }
-  const resource=BUILD[kind].refines;
+  const resource=BUILD[kind]?.refines;
   paintPixelRows(ctx,rows,{o:color,'@':RES[resource]?.color||'#e2f2fa'},1);
   structureMarkerCache.set(key,sprite);
   return sprite;
 }
 
 const HULL_ART = {
+  satellite:{color:'#8fefff',rows:[
+    '.......#@#.......','......#o*o#......','......#***#......',
+    '#####..#+#..#####','#o*o#####o#####o#','#@++o+o@@@o+o++@#',
+    '#o*o#####o#####o#','#####..#+#..#####','......#ooo#......','.......###.......'
+  ]},
   worker:{color:'#ffc07b',rows:[
     '..#########....','..#o+***+o##...','###o+***+o++##.',
     '#*o+oooo++o#..#','#@+oo**oooo+#+#','#@+oo**oooo+#+#',

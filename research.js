@@ -8,6 +8,7 @@ const RESEARCH_ICONS={age:'rally',mining:'mine',cargo:'unload',engine:'move',
   scan_calibration:'scan',scan_automation:'research',stellar_mapping:'explore',deep_space_survey:'scan',sensor:'intel',
   warp:'warp',warp_network:'warp',shields:'hold',armor:'hold',adapt:'hold',
   weapons:'attack',targeting:'attack',defense_grid:'hold',industry:'build',production_line:'build',
+  satellite_collectors:'mine:2',satellite_armor:'hold',satellite_assembly:'train:satellite',
   fire_control:'attack',cloak:'cloak',intel:'intel',assimilate:'assimilate',trade:'trade',
   mobilize:'rally',conquest:'attack',biology:'mine',biosynthesis:'mine',deep_mining:'mine',fleet_maneuvers:'move',bulk_cargo:'unload'};
 
@@ -25,7 +26,7 @@ function tokenForTask(task) {
   return taskTokens.get(task);
 }
 function taskName(player,task) {
-  if(task.type==='unit') return CIVS[player.civ].hulls[UNIT[task.key].index];
+  if(task.type==='unit') return unitName(player.civ,task.key);
   if(task.key==='age') return 'Estágio '+ROMAN_STAGES[player.stage];
   return TECH[task.key].name;
 }
@@ -85,11 +86,19 @@ function researchNodes(building,player) {
     if(key==='age') {
       for(let stage=2;stage<=4;stage++) {
         result.push({key,id:'age-'+stage,stage,name:'Alcançar estágio '+ROMAN_STAGES[stage-1],
-          previous:stage===2?'stage-1':'age-'+(stage-1),description:tech.description});
+          previous:stage>2?'age-'+(stage-1):null,description:tech.description});
       }
     } else result.push({key,id:key,stage:tech.stage,name:tech.name,previous:tech.requires,description:tech.description});
   }
   return result;
+}
+function researchLanes(nodes) {
+  const lanes=new Map();
+  let count=0;
+  for(const node of [...nodes].sort((a,b)=>a.stage-b.stage)) {
+    lanes.set(node.id,lanes.get(node.previous)??++count);
+  }
+  return {lanes,count};
 }
 function technologyState(building,player,node,cost) {
   const advancement=node.key==='age';
@@ -120,11 +129,11 @@ function technologyMark(state) {
 function technologyProgress(node) {
   return '<progress class="tech-progress" data-tech-progress="'+node.id+'" max="100" value="0" aria-label="Andamento da pesquisa"></progress>';
 }
-function technologyNode(node) {
+function technologyNode(node,lane) {
   const {state,label}=node;
   const short=TECH_STATES[state].short;
   const selected=selectedResearchId===node.id;
-  return '<button type="button" class="tech-node '+state+'" data-tree-node="'+node.id+'" data-select-tech="'+node.id+'"'+
+  return '<button type="button" class="tech-node '+state+'" data-tree-node="'+node.id+'" data-select-tech="'+node.id+'" style="grid-column:'+lane+'"'+
     (node.previous?' data-previous="'+node.previous+'"':'')+' aria-pressed="'+selected+'" aria-label="'+
     safe(node.name+' · '+short+(label===short?'':' · '+label))+'">'+
     '<span class="tech-symbol"><span class="tech-diamond"><canvas width="28" height="28" data-command-icon="'+(RESEARCH_ICONS[node.key]||'research')+
@@ -174,13 +183,12 @@ function renderResearchQueue(building,player) {
 function researchConnector(ctx,origin,to,layout) {
   const start=origin.getBoundingClientRect(),end=to.getBoundingClientRect();
   const x=(start.left+start.right)/2-layout.left,y=start.bottom-layout.top;
-  const nextX=(end.left+end.right)/2-layout.left,nextY=end.top-layout.top-2;
+  const nextY=end.top-layout.top-2;
   if(nextY<=y) return;
-  const middle=y+(nextY-y)*.5;
   ctx.beginPath();
-  ctx.moveTo(x,y);ctx.lineTo(x,middle);ctx.lineTo(nextX,middle);ctx.lineTo(nextX,nextY);
+  ctx.moveTo(x,y);ctx.lineTo(x,nextY);
   ctx.stroke();
-  ctx.beginPath();ctx.moveTo(nextX-3,nextY-4);ctx.lineTo(nextX,nextY);ctx.lineTo(nextX+3,nextY-4);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(x-3,nextY-4);ctx.lineTo(x,nextY);ctx.lineTo(x+3,nextY-4);ctx.stroke();
 }
 function drawResearchLinks() {
   const tree=$('researchGraph'),art=$('researchLinks');
@@ -221,6 +229,8 @@ function refreshResearch() {
     const [state,label,task]=technologyState(building,player,node,cost);
     return {...node,cost,state,label,task};
   });
+  const {lanes,count}=researchLanes(nodes);
+  $('researchGraph').style.setProperty('--research-lanes',Math.max(1,count));
   if(!nodes.some(node=>node.id===selectedResearchId)) {
     selectedResearchId=(nodes.find(node=>node.state==='available')||nodes[0])?.id;
   }
@@ -229,7 +239,8 @@ function refreshResearch() {
     const status=stage>game.config.maxStage?'Fora do teto':stage===player.stage?'Estágio atual':reached?'Alcançado':'Bloqueado';
     return '<section class="research-tier" data-stage="'+stage+'"><header class="tech-stage'+(reached?' reached':'')+'" data-tree-node="stage-'+stage+'">'+
       '<strong>Estágio '+ROMAN_STAGES[index]+'</strong><span>'+status+'</span></header><div class="tech-row">'+
-      nodes.filter(node=>node.stage===stage).map(technologyNode).join('')+'</div></section>';
+      nodes.filter(node=>node.stage===stage).sort((a,b)=>lanes.get(a.id)-lanes.get(b.id))
+        .map(node=>technologyNode(node,lanes.get(node.id))).join('')+'</div></section>';
   }).join('');
   const columns=$('researchColumns');
   const focused=columns.contains(document.activeElement)?document.activeElement.closest('[data-tree-node]')?.dataset.treeNode:null;

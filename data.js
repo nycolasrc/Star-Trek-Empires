@@ -89,9 +89,15 @@ const UNITS = [
   {key:'tactical',role:'Nave tática',description:'Ataca com plasma. Algumas civilizações podem habilitar habilidades especiais nesta classe.',hp:220,shield:90,speed:157,warpSpeed:1120,vision:520,r:13,time:23,cost:[160,85,55,10],upkeep:13,stage:2,attack:28,reach:276,fire:1.2,damage:'plasma'},
   {key:'cruiser',role:'Cruzador',description:'Nave de combate de médio porte com maior alcance e resistência.',hp:375,shield:150,speed:118,warpSpeed:1220,vision:535,r:17,time:30,cost:[245,125,100,35],upkeep:18,stage:3,attack:43,reach:315,fire:1.32,damage:'feixe'},
   {key:'heavy',role:'Cruzador pesado',description:'Nave blindada de longo alcance armada com torpedos.',hp:600,shield:245,speed:88,warpSpeed:1320,vision:555,r:21,time:38,cost:[370,160,145,70],upkeep:26,stage:4,attack:66,reach:350,fire:1.55,damage:'torpedo'},
-  {key:'flagship',role:'Nave capitânia',description:'A unidade de combate mais resistente, com torpedos de longo alcance.',hp:845,shield:330,speed:76,warpSpeed:1420,vision:590,r:26,time:50,cost:[490,240,220,100],upkeep:34,stage:4,attack:91,reach:390,fire:1.75,damage:'torpedo'}
+  {key:'flagship',role:'Nave capitânia',description:'A unidade de combate mais resistente, com torpedos de longo alcance.',hp:845,shield:330,speed:76,warpSpeed:1420,vision:590,r:26,time:50,cost:[490,240,220,100],upkeep:34,stage:4,attack:91,reach:390,fire:1.75,damage:'torpedo'},
+  {key:'satellite',name:'Satélite Coletor',role:'Coleta energia estelar',
+    description:'Produzido no Centro Biológico. Leve-o até uma estrela e ordene a órbita para converter os pulsos em cristais.',
+    hp:190,shield:50,speed:120,warpSpeed:620,vision:280,r:18,time:18,cost:[95,55,20,0],upkeep:2,stage:2,collector:true}
 ];
 const UNIT = Object.fromEntries(UNITS.map((unit,index)=>[unit.key,{...unit,index}]));
+const unitName=(civ,kind)=>UNIT[kind].name??CIVS[civ].hulls[UNIT[kind].index];
+const isHeavyShip=def=>Boolean(def.attack&&def.index>=5);
+const canUseTacticalSystems=unit=>Boolean(UNIT[unit.kind].attack&&UNIT[unit.kind].index>=4);
 const WARP_NETWORK_MULTIPLIER = 1.17;
 const MAX_WARP_SPEED = Math.round(Math.max(...UNITS.map(unit=>unit.warpSpeed||0))*WARP_NETWORK_MULTIPLIER);
 const STARTING_CAPACITY = 10;
@@ -114,9 +120,6 @@ const BUILD = {
   bio:{shortName:'Centro Biológico',role:BIO_SUPPLIES_PER_MINUTE+' suprimentos/min',
     description:'Cultiva '+BIO_SUPPLIES_PER_MINUTE+' suprimentos por minuto assim que fica pronto, mesmo sem entregas. Também recebe suprimentos de operárias e pesquisa melhorias de cultivo.',
     name:'Centro de Processamento Biológico',hp:535,shield:115,vision:460,r:31,meteorRadiusScale:1.03,cost:[135,100,30,0],time:23,stage:2,accept:[1]},
-  satellite:{name:'Satélite Coletor',role:'Converte pulsos estelares em cristais',
-    description:'Lançado pelo Centro Biológico. Orbita uma estrela anã e produz cristais energéticos quando a onda do pulso o alcança.',
-    hp:190,shield:50,vision:280,r:18,cost:[95,55,20,0],time:18,stage:2,accept:[]},
   market:{name:'Centro Comercial',role:'Câmbio e rotas mercantes',description:'Compra e vende ligas, cristais e raros usando suprimentos. Produz naves Nova e serve de terminal para rotas comerciais.',hp:635,shield:145,vision:540,r:39,meteorRadiusScale:1.15,cost:[160,100,30,0],time:24,stage:2,accept:[]},
   shipyard:{role:'Produção militar',description:'Produz naves de combate e pesquisa melhorias para a fabricação e os armamentos da frota.',name:'Estaleiro de Defesa',hp:740,shield:175,vision:510,r:37,meteorRadiusScale:1.05,cost:[205,115,45,0],time:25,stage:1,accept:[]},
   hangar:{role:'+'+HANGAR_CAPACITY+' vagas para naves',description:'Amplia em '+HANGAR_CAPACITY+' naves a capacidade da frota assim que a construção fica pronta.',name:'Hangar',hp:360,shield:95,vision:360,r:25,meteorRadiusScale:1.11,cost:[75,20,0,0],time:14,stage:1,accept:[],capacity:HANGAR_CAPACITY},
@@ -159,6 +162,9 @@ const TECH = {
   deep_mining:{name:'Perfuração profunda',time:28,cost:[145,85,95,20],stage:3,requires:'mining',description:'Eleva a extração orbital em mais 20%.'},
   bulk_cargo:{name:'Cargueiros modulares',time:35,cost:[215,150,135,48],stage:4,requires:'cargo',description:'Eleva a capacidade de carga de 150 para 190 unidades por operária.'},
   biosynthesis:{name:'Biossíntese em escala',time:29,cost:[100,155,75,28],stage:3,requires:'biology',description:'Eleva em mais 20% a extração de suprimentos e a produção dos Centros Biológicos.'},
+  satellite_collectors:{name:'Coletores de banda larga',time:24,cost:[110,80,60,0],stage:2,description:'Aumenta em 25% a quantidade de cristais que os satélites captam de cada pulso.'},
+  satellite_armor:{name:'Blindagem orbital',time:30,cost:[155,105,90,15],stage:3,description:'Aumenta em 30% o casco e em 20% os escudos de todos os seus satélites.'},
+  satellite_assembly:{name:'Montagem modular',time:36,cost:[190,140,135,30],stage:4,requires:'satellite_armor',description:'Reduz a produção de cada satélite no Centro Biológico de 18 para 12 segundos.'},
   production_line:{name:'Linha de montagem militar',time:26,cost:[130,90,85,15],stage:2,description:'Reduz em 12% o tempo de produção de naves no estaleiro.'},
   fire_control:{name:'Ciclo de disparo avançado',time:32,cost:[185,116,105,34],stage:3,requires:'production_line',description:'As naves de combate disparam 15% mais rápido.'},
   targeting:{name:'Mira de longo alcance',time:25,cost:[125,65,75,12],stage:2,description:'Aumenta em 15% o alcance das plataformas defensivas.'},
@@ -172,7 +178,7 @@ const ECONOMIC_RESEARCH = new Set(['mining','cargo','industry','trade','deep_min
 const RESEARCH_FACILITIES = {
   base:['age','mining','cargo','industry'],
   refinery:['mining','cargo','industry','deep_mining','bulk_cargo'],
-  bio:['biology','biosynthesis'],
+  bio:['biology','satellite_collectors','biosynthesis','satellite_armor','satellite_assembly'],
   shipyard:['production_line','fire_control'],
   lab:['scan_calibration','engine','sensor','warp','scan_automation','fleet_maneuvers','stellar_mapping','deep_space_survey','warp_network'],
   turret:['targeting','defense_grid']

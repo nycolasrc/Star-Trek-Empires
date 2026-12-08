@@ -35,7 +35,7 @@ function lanShipOrder(unit,raw) {
     case 'attack':
       return def.attack&&attackable(unit,target)&&(target.meteor||visibleEntity(owner,target))?{type,target:target.id}:null;
     case 'build':
-      return unit.kind==='worker'&&alive(target)&&target.structure&&!target.stellarOrbit&&target.build<1&&ally(owner,target.owner)?{type,target:target.id}:null;
+      return unit.kind==='worker'&&alive(target)&&target.structure&&target.build<1&&ally(owner,target.owner)?{type,target:target.id}:null;
     case 'repair':
       return canRepair(unit,target)?{type,target:target.id}:null;
     case 'unload':
@@ -47,11 +47,14 @@ function lanShipOrder(unit,raw) {
     case 'scan':
       return def.scan&&canSurveyPlanet(owner,planet)?{type,planet:planet.id}:null;
     case 'patrol': {
-      const body=planet||(target?.structure?target:null);
+      const star=starAt(raw.star);
+      if(raw.star!==undefined&&!star) return null;
+      const body=star||planet||(target?.structure?target:null);
       if(!canOrbit(unit,body)) return null;
       const limits=patrolLimits(body);
-      return {type,...(planet?{planet:planet.id}:{target:target.id}),
-        radius:Number.isFinite(raw.radius)?clamp(raw.radius,limits.min,limits.max):limits.initial,
+      const radius=star?satelliteOrbitRadius(star):Number.isFinite(raw.radius)?clamp(raw.radius,limits.min,limits.max):limits.initial;
+      if(radius===null) return null;
+      return {type,...(star?{star:star.id}:planet?{planet:planet.id}:{target:target.id}),radius,
         patrolSpeed:Number.isFinite(raw.patrolSpeed)?clamp(raw.patrolSpeed,1,unitSpeed(unit)*.70):undefined,
         spacing:Number.isFinite(raw.spacing)?clamp(raw.spacing,-Math.PI,Math.PI):0};
     }
@@ -60,7 +63,7 @@ function lanShipOrder(unit,raw) {
       return def.trade&&canTradeRoute(owner,from,target)?{type,from:from.id,target:target.id}:null;
     }
     case 'assimilate':
-      return p.civ===2&&p.tech.assimilate&&def.index>=4&&alive(target)&&!target.structure&&!target.meteor&&
+      return p.civ===2&&p.tech.assimilate&&canUseTacticalSystems(unit)&&alive(target)&&!target.structure&&!target.meteor&&
         hostile(owner,target.owner)&&visibleEntity(owner,target)?{type,target:target.id}:null;
     case 'intel':
       return p.civ===3&&p.tech.intel&&def.scan&&alive(target)&&target.structure&&opposed(owner,target.owner)&&
@@ -103,13 +106,18 @@ function applyLanAction(owner,action) {
   const ship=owned&&!entity.structure?entity:null;
   const building=owned&&entity.structure?entity:null;
   switch(action.type) {
-    case 'deploySatellite':return Boolean(building&&deploySatellite(building,starAt(action.star)));
     case 'planetSignal':return sendPlanetSignal(owner,action.planet,action.kind);
     case 'removePlanetSignal':return removePlanetSignal(owner,action.signal);
     case 'order': {
       const order=ship&&lanShipOrder(ship,action.order);
       if(!order||action.append&&!canQueueOrder(ship)) return false;
       command(ship,order,action.append===true);return true;
+    }
+    case 'moveFleet': {
+      if(!Array.isArray(action.ships)||action.ships.length>game.config.pop||!lanPoint(action.point)||
+        !['move','attackMove'].includes(action.order)) return false;
+      const fleet=[...new Set(action.ships)].map(at).filter(unit=>alive(unit)&&!unit.structure&&!unit.meteor&&unit.owner===owner);
+      return moveFleet(fleet,action.point,action.order,action.append===true);
     }
     case 'fleet':
       if(!ship||!['stop','warp','cloak','redirect','scout','repair'].includes(action.mode)) return false;
@@ -129,7 +137,7 @@ function applyLanAction(owner,action) {
       cancelQueue(building,index);return true;
     }
     case 'rally': {
-      if(!building||!['base','shipyard','market'].includes(building.kind)) return false;
+      if(!building||!canSetRally(building)) return false;
       const order=action.order;
       if(order?.type==='move'&&lanPoint(order)) building.rally={type:'move',...navigablePoint(order.x,order.y)};
       else if(order?.type==='gather'&&building.kind==='base'&&canMinePlanet(owner,planetAt(order.planet))&&lanResource(order.resource))
