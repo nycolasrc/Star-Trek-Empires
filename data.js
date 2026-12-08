@@ -104,7 +104,9 @@ const SHIP_FORMATIONS = {
   line:{name:'Linha',description:'Alinha as naves lado a lado em fileiras.'},
   box:{name:'Caixa',description:'Distribui as naves num perímetro quadrado.'},
   staggered:{name:'Escalonada',description:'Desloca as fileiras alternadas para aumentar o espaçamento.'},
-  flank:{name:'Flancos',description:'Divide a frota em duas alas com uma abertura no centro.'}
+  flank:{name:'Flancos',description:'Divide a frota em duas alas com uma abertura no centro.'},
+  wedge:{name:'Cunha',description:'Posiciona uma nave na ponta e as demais em diagonais atrás dela.'},
+  column:{name:'Coluna',description:'Organiza as naves uma atrás da outra. Frotas grandes formam colunas paralelas.'}
 };
 const UNIT = Object.fromEntries(UNITS.map((unit,index)=>[unit.key,{...unit,index}]));
 const unitName=(civ,kind)=>UNIT[kind].name??CIVS[civ].hulls[UNIT[kind].index];

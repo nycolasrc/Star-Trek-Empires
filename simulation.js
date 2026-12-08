@@ -1200,6 +1200,20 @@ function fleetCenter(ships) {
 }
 
 function formationSlots(count,style) {
+  if(style==='column') {
+    const depth=Math.max(12,Math.ceil(Math.sqrt(count*1.5)));
+    const columns=Math.ceil(count/depth);
+    return range(count,i=>({side:i%columns,forward:-Math.floor(i/columns)}));
+  }
+  if(style==='wedge') {
+    const wingLength=Math.max(4,Math.ceil(Math.sqrt(count/2)));
+    const width=2*wingLength+1;
+    return range(count,i=>{
+      const rank=Math.floor(i/width),slot=i%width;
+      const wing=Math.ceil(slot/2);
+      return {side:wing*(slot%2?-1:1),forward:-wing*.8-rank*1.4};
+    });
+  }
   if(style==='box') {
     const side=Math.max(2,Math.ceil(Math.sqrt(count*1.5)));
     const slots=[];
