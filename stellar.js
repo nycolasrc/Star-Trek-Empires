@@ -56,7 +56,11 @@ function generateStars(size,seed,starts,planets,time=0,buildings=[]) {
 const stellarSpeedFactor = unit => unit.stellarSlow?.until>game.time?unit.stellarSlow.factor:1;
 const stellarWaveRadius = (star,profile,time) => clamp((time-star.pulseAt)*profile.waveSpeed,0,profile.range);
 const starAt=id=>game.stars.find(star=>star.id===id);
-const satelliteCrystalYield=(profile,player)=>Math.round(profile.crystalYield*(player.tech.satellite_collectors?1.25:1));
+const collectingSatellite=(ship,star)=>UNIT[ship.kind].collector&&ship.mode==='patrol'&&ship.current?.type==='patrol'&&ship.current.star===star;
+const stellarCollectorCount=star=>game.units.filter(ship=>alive(ship)&&collectingSatellite(ship,star)&&
+  shipOperational(ship)&&!faction(ship.owner).defeated).length;
+const satelliteCrystalYield=(profile,player,collectors=1)=>Math.round(profile.crystalYield*(player.tech.satellite_collectors?1.25:1))/
+  (1+Math.max(0,collectors-1)*.5);
 const satelliteAssemblyTime=player=>player.tech.satellite_assembly?12:UNIT.satellite.time;
 
 function applySatelliteArmor(satellite) {
@@ -137,16 +141,17 @@ function advanceStellarPulses(dt) {
     const outer=stellarWaveRadius(star,profile,game.time);
     const hit=new Set(star.pulseHits);
     const harvested=new Map();
+    const collectors=outer>inner?stellarCollectorCount(star.id):0;
     if(outer>inner) for(const ship of game.units) {
       if(!alive(ship)||hit.has(ship.id)) continue;
       const previous=runtime.shipPoses.get(ship.id)||ship;
       if(!stellarWaveTouches(star,previous,ship,inner,outer)) continue;
       star.pulseHits.push(ship.id);
-      if(UNIT[ship.kind].collector&&ship.mode==='patrol'&&ship.current?.type==='patrol'&&ship.current.star===star.id) {
+      if(collectingSatellite(ship,star.id)) {
         const player=faction(ship.owner);
         if(shipOperational(ship)&&!player.defeated) {
-          const amount=satelliteCrystalYield(profile,player);
-          player.bank[2]+=amount;
+          const amount=satelliteCrystalYield(profile,player,collectors);
+          creditProduction(player,2,amount);
           ship.crystalsHarvested=(ship.crystalsHarvested||0)+amount;
           ship.lastHarvestAt=game.time;
           harvested.set(player.id,(harvested.get(player.id)||0)+amount);
@@ -160,7 +165,8 @@ function advanceStellarPulses(dt) {
       ship.stellarSlow={factor:Math.min(factor,1-profile.slow),until:Math.max(game.time+profile.slowTime,ship.stellarSlow?.until||0)};
       if(!alive(ship)) destroy(ship);
     }
-    for(const [owner,amount] of harvested) notifyPlayer(owner,profile.name+' · +'+amount+' cristais captados do pulso.','info');
+    for(const [owner,amount] of harvested) notifyPlayer(owner,profile.name+' · +'+amount.toLocaleString('pt-BR',{maximumFractionDigits:1})+
+      ' cristais captados do pulso.','info');
     if(outer>=profile.range) {star.pulseAt=null;star.pulseHits=[];}
   }
 }

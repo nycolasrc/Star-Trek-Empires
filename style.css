@@ -103,6 +103,7 @@
 .population-gem{--gem-icon:var(--hud-icon-population)}
 .supply-stock small{display:flex;align-items:center;gap:5px}
 .supply-rate{font-family:var(--mono);font-size:.94em}
+.supply-rate[data-surplus]{color:#a5e6b4}
 .stock-item .gem{grid-row:span 2;width:25px;height:25px;display:grid;place-items:center;background:#0a1320;border:1px solid color-mix(in srgb,var(--gem) 25%,#243449);border-radius:3px}
 .hud-cheat{align-self:center;flex:none;margin:0 4px;height:28px;padding:0 5px;color:#f6d59d;background:#322718;border-color:#6c522e;font:700 10px var(--mono);white-space:nowrap}
 .hud-cheat:hover:not(:disabled){background:#47351d;border-color:#c29754}
@@ -251,9 +252,10 @@ dialog{width:min(600px,calc(100% - 23px));max-height:80dvh;overflow:auto;color:v
 .planet-pie{width:48px;aspect-ratio:1;border:1px solid #435970;border-radius:50%;background:var(--reserves,#28384a)}
 .planet-information .survey-state{white-space:normal}
 .planet-reserve-key{display:grid;grid-template-columns:minmax(0,1fr);gap:3px 9px}
-.planet-reserve{display:grid;grid-template-columns:11px minmax(0,1fr) auto;align-items:center;gap:4px;font-size:9px;color:#afc7de}
+.planet-reserve{display:grid;grid-template-columns:11px minmax(0,1fr) auto 23px;align-items:center;gap:4px;font-size:9px;color:#afc7de}
 .planet-reserve .gem{font-size:10px}
 .planet-reserve b{font:700 9px var(--mono);color:#e5f0fc}
+.planet-reserve small{font-size:8px;color:#94b3bf;text-align:right}
 @container(min-width:315px){.planet-reserve-key{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container(min-width:470px){
   .planet-information:has(.planet-reserves){grid-template-columns:68px minmax(0,1fr) minmax(180px,.8fr)}

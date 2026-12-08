@@ -32,8 +32,7 @@ function aiMiningArea(player,base) {
     return distance<=AI_HOME_MINING_RANGE?0:1;
   };
 }
-function aiMining(player,worker,planets,areas,load,assignments,resource=null) {
-  const targets=[550,420,250,100];
+function aiMining(player,worker,planets,areas,load,assignments,targets,resource=null) {
   let best=null;
   let area=Infinity;
   let priority=-Infinity;
@@ -48,8 +47,8 @@ function aiMining(player,worker,planets,areas,load,assignments,resource=null) {
       const congestion=planet.assigned.length/planet.capacity;
       const available=player.bank[r]+targets[r]*.34;
       const supplyNeed=targets[r]/available;
-      const score=supplyNeed*planet.rate*Math.min(1,planet.reserves[r]/700)/
-        (1+congestion*.5+transit/1600+distance/880+assignments[r]*.25);
+      const score=supplyNeed*planet.rate*depositGrade(planet,r)*Math.min(1,planet.reserves[r]/250)/
+        (1+congestion*.8+transit/1450+distance/730+assignments[r]*.44);
       if(region<area||score>priority) {
         area=region;
         priority=score;
@@ -128,8 +127,9 @@ function aiCooperation(player,fleet,scouts) {
   }
   if(game.config.commerce&&friends.length&&game.time>(player.civ===FERENGI?60:90)&&game.time>(player.aiGoals.trade||0)) {
     const friend=friends.sort((a,b)=>dist(a,player)-dist(b,player))[0];
-    const resource=player.bank.findIndex((value,index)=>value>500&&friend.bank[index]<140);
-    if(resource>=0) transferResources(player,friend,resource,130);
+    const savings=[750,800,475,260];
+    const resource=player.bank.findIndex((value,index)=>value>savings[index]&&friend.bank[index]<140);
+    if(resource>=0) transferResources(player,friend,resource,100);
     else if(CIVS[player.civ].tradeYield>=1) {
       const home=buildingsOf(player.id).find(tradeCenter);
       const target=home&&friends.flatMap(p=>buildingsOf(p.id)).find(center=>canTradeRoute(player.id,home,center));
@@ -165,16 +165,23 @@ function updateAI(player) {
   const areas=new Map(chart.map(planet=>[planet.id,miningArea(planet)]));
   const miningChart=chart.filter(p=>canMinePlanet(player.id,p)&&(!needsAlloyRefinery||areas.get(p.id)<2));
   const goals=player.aiGoals;
+  const upkeep=fleetUpkeep(player.id);
+  const reserve=Math.max(95,upkeep*1.8);
+  const ageCost=player.stage<game.config.maxStage?costFor(player,'tech','age'):EMPTY_RES();
+  const targets=[Math.max(300,ageCost[0]),Math.max(230,reserve,ageCost[1]),Math.max(110,ageCost[2]),Math.max(65,ageCost[3])];
+  const attacked=player.combatSignal&&game.time-player.combatSignal.time<28;
+  const pursuingStage=ageCost[0]>0&&!needsAlloyRefinery&&workers.length>=5&&!base.queue.some(task=>task.key==='age');
+  const savingForStage=pursuingStage&&!attacked&&(player.stage===1||player.bank[3]>=ageCost[3]*.4);
   const load=new Map();
   if(workers.length) {
     for(const p of miningChart) {
-      const docks=range(4,r=>p.reserves[r]>15?bestDrop(player.id,r,p)?.distance??Infinity:Infinity);
+      const docks=range(4,r=>p.reserves[r]>15?bestDrop(player.id,r,p,true)?.distance??Infinity:Infinity);
       load.set(p.id,docks);
     }
   }
   for(const scout of scouts) if(!scout.current) scout.autoScout='autoScan';
   const capacity=populationCapacity(player.id);
-  if(!needsAlloyRefinery&&capacity<game.config.pop&&capacity-populationCommitted(player.id)<=2) {
+  if(!savingForStage&&!needsAlloyRefinery&&capacity<game.config.pop&&capacity-populationCommitted(player.id)<=2) {
     const stalled=buildings.find(b=>b.kind==='hangar'&&b.build<1);
     if(!stalled) aiConstruction(player,'hangar',base,workers);
     else if(!workers.some(unit=>unit.current?.type==='build'&&unit.current.target===stalled.id)) {
@@ -182,40 +189,54 @@ function updateAI(player) {
       if(worker) command(worker,{type:'build',target:stalled.id});
     }
   }
-  const upkeep=fleetUpkeep(player.id);
-  const reserve=Math.max(95,upkeep*1.5);
   const lowSupplies=player.bank[1]<reserve;
   const market=buildings.find(tradeCenter);
   if(market&&game.time>=(goals.exchange||0)) {
     if(lowSupplies) {
       const surplus=[2,3,0].find(resource=>player.bank[resource]>=MARKET_LOT+200);
       if(surplus!==undefined) marketExchange(player,market,surplus,false);
-    } else if(player.bank[0]<110&&player.bank[1]>=reserve+marketQuote(0,true)) marketExchange(player,market,0,true);
+    } else {
+      const shortage=MARKET_RESOURCES.find(r=>player.bank[r]<targets[r]*.5&&
+        !miningChart.some(world=>Number.isFinite(load.get(world.id)?.[r]))&&player.bank[1]>=reserve+marketQuote(r,true));
+      if(shortage!==undefined) marketExchange(player,market,shortage,true);
+    }
     goals.exchange=game.time+12;
   }
-  const workingLimit=Math.min(7+player.difficulty*3+(player.civ===2?3:0)+Math.floor(game.time/90),Math.floor(game.config.pop*.42));
+  const workingLimit=Math.min(savingForStage?5+player.stage:7+player.difficulty*3+(player.civ===2?2:0)+Math.floor(game.time/135),
+    Math.floor(game.config.pop*.42));
   const queuedWorkers=base.queue.filter(task=>task.key==='worker').length;
+  const defenseMinimum=attacked?3:player.civ===1?2:1;
+  const queuedDefense=base.queue.filter(task=>task.key==='frigate').length;
+  const defenseCost=costFor(player,'unit','frigate');
+  const defenseReserve=[attacked?0:60,Math.round(reserve*.55),attacked?0:player.stage===1?50:15,0];
+  const hiredDefense=!needsAlloyRefinery&&game.time>=65&&fleet.length+queuedDefense<defenseMinimum&&base.queue.length<2&&
+    hasCost(player,defenseCost.map((cost,index)=>cost+defenseReserve[index]))&&enqueue(base,'unit','frigate');
   const scoutLimit=needsAlloyRefinery?1:game.time>240&&miningChart.length<3?3:2;
   const scoutQueued=base.queue.some(task=>UNIT[task.key]?.scan);
-  const trainedScout=workers.length>0&&!scoutQueued&&scouts.length<scoutLimit&&
+  const trainedScout=!hiredDefense&&workers.length>0&&!scoutQueued&&scouts.length<scoutLimit&&
     (!scouts.length||!lowSupplies)&&(!needsAlloyRefinery||player.bank[0]>=BUILD.post.cost[0]+BUILD.refinery.cost[0]+UNIT.scout.cost[0])&&
     enqueue(base,'unit','scout');
-  if(!trainedScout&&(!needsAlloyRefinery||!workers.length&&!queuedWorkers)&&workers.length+queuedWorkers<workingLimit&&base.queue.length<2) {
+  if(!hiredDefense&&!trainedScout&&(!needsAlloyRefinery||!workers.length&&!queuedWorkers)&&workers.length+queuedWorkers<workingLimit&&base.queue.length<2) {
     enqueue(base,'unit','worker');
   }
   const assignments=RES.map((_,resource)=>workers.filter(worker=>worker.current?.type==='gather'&&worker.current.resource===resource&&
     Number.isFinite(load.get(worker.current.planet)?.[resource])).length);
-  let missingSuppliers=lowSupplies?Math.max(0,Math.ceil(upkeep/250)-assignments[1]):0;
+  let missingSuppliers=Math.max(0,Math.ceil(upkeep/160)+(lowSupplies?1:0)-assignments[1]);
+  const deficits=targets.some((target,r)=>player.bank[r]<target*.6&&miningChart.some(world=>Number.isFinite(load.get(world.id)?.[r])));
   for(const worker of workers) {
     const current=worker.current;
-    if(worker.cargo>0||(current&&current.type!=='gather')) continue;
+    if(worker.cargo>0) {
+      if(!current) command(worker,{type:'unload'});
+      continue;
+    }
+    if(current&&current.type!=='gather') continue;
     const old=planetAt(current?.planet);
     const r=current?.resource;
     const oldArea=areas.get(old?.id)??Infinity;
     const hasRoute=Number.isFinite(load.get(old?.id)?.[r]);
-    const keepResource=hasRoute&&!(player.bank[r]>1000&&Math.min(...player.bank)<110);
+    const keepResource=hasRoute&&!(deficits&&player.bank[r]>targets[r]*1.25&&assignments[r]>1);
     if(missingSuppliers>0&&!(keepResource&&r===1)) {
-      const supplyOrder=aiMining(player,worker,miningChart,areas,load,assignments,1);
+      const supplyOrder=aiMining(player,worker,miningChart,areas,load,assignments,targets,1);
       if(supplyOrder) {
         command(worker,supplyOrder);
         if(hasRoute) assignments[r]--;
@@ -225,7 +246,7 @@ function updateAI(player) {
       }
     }
     if(keepResource&&(oldArea===0||lowSupplies&&r===1)) continue;
-    const order=aiMining(player,worker,miningChart,areas,load,assignments);
+    const order=aiMining(player,worker,miningChart,areas,load,assignments,targets);
     if(order&&(!keepResource||areas.get(order.planet)<oldArea)&&
       (order.planet!==current?.planet||order.resource!==r)) {
       command(worker,order);
@@ -233,14 +254,13 @@ function updateAI(player) {
       assignments[order.resource]++;
     }
   }
-  if(!needsAlloyRefinery&&player.stage<game.config.maxStage&&workers.length>=5&&game.time>(player.civ===0?33:54)&&base.queue.length<3) enqueue(base,'tech','age');
+  if(pursuingStage&&base.queue.length<2) enqueue(base,'tech','age');
   if((goals.build||0)<=game.time) {
-    const candidates=miningChart.filter(p=>areas.get(p.id)<2&&Math.min(...(load.get(p.id)||[0]))>690&&sum(p.reserves)>2100&&
-      !outposts.some(b=>dist(b,p)<440)&&workers.some(w=>dist(w,p)<1900));
+    const candidates=miningChart.filter(p=>areas.get(p.id)<2&&!outposts.some(b=>dist(b,p)<450)&&workers.some(w=>dist(w,p)<2100)&&
+      MARKET_RESOURCES.some(r=>p.reserves[r]>180&&(load.get(p.id)?.[r]??Infinity)>690&&player.bank[r]<targets[r]*1.8));
     candidates.sort((a,b)=>(sum(b.reserves)/(dist(b,base)+450))-(sum(a.reserves)/(dist(a,base)+450)));
     const yard=buildings.some(b=>b.kind==='shipyard');
     const lab=buildings.some(b=>b.kind==='lab');
-    const attacked=player.combatSignal&&game.time-player.combatSignal.time<28;
     let built=false;
     if(hasCost(player,BUILD.post.cost)&&!outposts.some(post=>miningArea(post)<2)) {
       const sites=miningChart.filter(p=>areas.get(p.id)<2).sort((a,b)=>
@@ -253,7 +273,13 @@ function updateAI(player) {
         if(!pipes||pipes.length>=EXTRACTION_PIPE_LIMIT) continue;
         const kind=MINERAL_REFINERIES.find(kind=>{
           const resource=BUILD[kind].refines;
-          return !pipes.some(refinery=>refinery.kind===kind)&&(resource===0||storedOre(post,resource)>0);
+          const matching=pipes.filter(refinery=>refinery.kind===kind);
+          if(matching.length) return !needsAlloyRefinery&&matching.every(refinery=>refinery.build>=1)&&
+            storedOre(post,resource)>POST_ORE_CAPACITY*.6&&player.bank[resource]<targets[resource]*.75;
+          if(needsAlloyRefinery) return resource===0&&miningChart.some(world=>world.reserves[0]>0&&dist(post,world)<780);
+          return storedOre(post,resource)>0||player.bank[resource]<targets[resource]&&miningChart.some(world=>
+            world.reserves[resource]>120&&dist(post,world)<780&&
+            !(load.get(world.id)?.[resource]<670));
         });
         if(kind&&aiConstruction(player,kind,post,workers)) {built=true;break;}
       }
@@ -262,12 +288,14 @@ function updateAI(player) {
       goals.build=game.time+(built?12:5);
       return;
     }
-    if(!built&&upkeep>=75&&player.bank[1]<reserve*2&&!buildings.some(b=>b.kind==='bio')) built=aiConstruction(player,'bio',base,workers);
-    if(!built&&!yard&&game.time>(player.civ===1?25:57)) built=aiConstruction(player,'shipyard',base,workers);
+    if(!built&&upkeep>=65&&player.bank[1]<reserve*1.5&&!buildings.some(b=>b.kind==='bio')) built=aiConstruction(player,'bio',base,workers);
+    if(!built&&!yard&&(!savingForStage||player.stage>=2&&fleet.length<3)&&game.time>80) built=aiConstruction(player,'shipyard',base,workers);
     if(!built&&attacked&&!buildings.some(b=>b.kind==='turret')&&workers.length>3) built=aiConstruction(player,'turret',base,workers);
-    if(!built&&candidates[0]&&outposts.length<2+player.difficulty) built=aiConstruction(player,'post',candidates[0],workers);
-    if(!built&&!lab&&player.stage>=BUILD.lab.stage&&game.time>73) built=aiConstruction(player,'lab',base,workers);
-    if(!built&&game.time>100&&workers.length>=5&&!buildings.some(b=>b.kind==='market')&&
+    if(!built&&candidates.length&&outposts.filter(post=>miningChart.some(world=>dist(post,world)<730)).length<3+player.difficulty) {
+      built=candidates.some(world=>aiConstruction(player,'post',world,workers));
+    }
+    if(!built&&!lab&&player.stage>=2&&(!savingForStage||player.scanCount<2)) built=aiConstruction(player,'lab',base,workers);
+    if(!built&&!savingForStage&&game.time>100&&workers.length>=5&&!buildings.some(b=>b.kind==='market')&&
       (player.bank[1]>=reserve*2||game.config.commerce&&game.players.some(p=>p.id!==player.id&&!p.defeated&&ally(p.id,player.id)))) {
       built=aiConstruction(player,'market',base,workers);
     }
@@ -276,6 +304,7 @@ function updateAI(player) {
   if(needsAlloyRefinery) return;
   for(const building of buildings) {
     if(building.build<1||building.queue.length>1) continue;
+    if(savingForStage&&!(building.kind==='lab'&&!player.tech.scan_calibration)) continue;
     if(building.kind==='shipyard') {
       if(fleet.length>=5&&facilityTechnologies(building.kind,player.civ).some(key=>enqueue(building,'tech',key))) continue;
       const wanted=UNITS.filter(def=>def.attack&&def.stage<=player.stage);
@@ -288,8 +317,6 @@ function updateAI(player) {
       facilityTechnologies('lab',player.civ).some(key=>enqueue(building,'tech',key));
     } else if(building.kind==='base'&&workers.length>=5) {
       facilityTechnologies('base',player.civ).some(key=>key!=='age'&&enqueue(building,'tech',key));
-      const militaryMinimum=player.civ===1?5:3;
-      if(fleet.length<militaryMinimum&&building.queue.length<2) enqueue(building,'unit','frigate');
     } else if(BUILD[building.kind].refines!==undefined) ['industry','deep_mining','bulk_cargo'].some(key=>enqueue(building,'tech',key));
     else if(building.kind==='turret'||building.kind==='bio') facilityTechnologies(building.kind,player.civ)
       .some(key=>(!key.startsWith('satellite_')||units.some(unit=>UNIT[unit.kind].collector))&&enqueue(building,'tech',key));

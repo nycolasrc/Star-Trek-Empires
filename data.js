@@ -74,7 +74,7 @@ const CIVS = [
   {name:'Coletivo Borg',tradeYield:.75,people:'Borgs',theme:'#8cfa9b',hull:['#233537','#3f5c51','#6b8b70','#a2b6a0'],engine:'#80fa8a',weapon:'#89fc86',note:'Explora reservas com eficiência, adapta defesas e assimila naves enfraquecidas.',detail:'Extração base 15% maior. Cada nave Borg amiga operacional a até 280 u soma 5% à extração das operárias e ao dano das naves de combate, até 20%. Os cascos regeneram e se adaptam a ataques repetidos. Unidades pesadas mais lentas e caras.',hulls:['Drone de extração','Sonda Borg','Nova Borg','Interceptador Borg','Nave assimiladora','Esfera Borg','Cubo tático','Cubo Borg'],tech:['industry','adapt','assimilate','cargo','armor']},
   {name:'Império Estelar Romulano',tradeYield:1,people:'Romulanos',theme:'#72e8b3',hull:['#143f3c','#297459','#5a9c6d','#a4c995'],engine:'#c6ef84',weapon:'#d9f589',note:'Usa reconhecimento, espionagem e camuflagem para criar emboscadas.',detail:'Camuflagem consome menos energia, sensores científicos maiores e armas de maior alcance. Produção pesada mais demorada.',hulls:['Operária de fronteira','Sonda Romulana','Nova Romulana','Ave de Rapina Romulana','Cruzador de inteligência',"D’deridex",'Valdore','Cruzador imperial'],tech:['cloak','intel','sensor','weapons','warp']},
   {name:'Aliança Ferengi',people:'Ferengis',theme:'#ffa35b',hull:['#542b21','#b2542f','#ef8b43','#ffd192'],
-    engine:'#ffd163',weapon:'#ffaf62',tradeYield:1.35,workerCargo:115,
+    engine:'#ffd163',weapon:'#ffaf62',tradeYield:1.35,workerCargo:92,
     note:'Fortalece a economia com cargueiros de casco de cobre e rotas comerciais.',
     detail:'Recebe 35% mais suprimentos nas rotas comerciais e transporta 15% mais recursos por operária.',
     hulls:['Mercador de Doca','Sonda de Mercado','Nova Ferengi','Escolta de Câmbio','Patrulha da Guilda',
@@ -85,17 +85,17 @@ const BORG_SUPPORT_RADIUS = 280;
 const BORG_SUPPORT_BONUS = .05;
 const BORG_SUPPORT_LIMIT = 4;
 const UNITS = [
-  {key:'worker',role:'Nave operária',description:'Extrai e transporta recursos. Também constrói e repara instalações.',hp:100,shield:40,speed:113,warpSpeed:650,vision:385,r:10,time:12,cost:[65,25,0,0],upkeep:4,stage:1, cargo:100},
-  {key:'scout',role:'Sonda de exploração',description:'Nave veloz de reconhecimento. Descobre sistemas e escaneia planetas.',hp:80,shield:35,speed:195,warpSpeed:805,vision:735,r:9,time:14,cost:[55,55,0,0],upkeep:3,stage:1,scan:1},
-  {key:'science',role:'Nave mercante',description:'Transporta mercadorias entre Centros Comerciais e recebe suprimentos a cada chegada da rota. Voa com impulso convencional.',hp:115,shield:75,speed:144,vision:450,r:12,time:21,cost:[100,60,40,0],upkeep:5,stage:2,trade:true},
-  {key:'frigate',role:'Escolta leve',description:'Defende cargueiros e instalações próximas com feixes de curto alcance.',hp:165,shield:67,speed:143,warpSpeed:1020,vision:495,r:12,time:17,cost:[110,50,15,0],upkeep:9,stage:1,attack:18,reach:238,fire:1.08,damage:'feixe'},
-  {key:'tactical',role:'Nave tática',description:'Ataca com plasma. Algumas civilizações podem habilitar habilidades especiais nesta classe.',hp:220,shield:90,speed:157,warpSpeed:1120,vision:520,r:13,time:23,cost:[160,85,55,10],upkeep:13,stage:2,attack:28,reach:276,fire:1.2,damage:'plasma'},
-  {key:'cruiser',role:'Cruzador',description:'Nave de combate de médio porte com maior alcance e resistência.',hp:375,shield:150,speed:118,warpSpeed:1220,vision:535,r:17,time:30,cost:[245,125,100,35],upkeep:18,stage:3,attack:43,reach:315,fire:1.32,damage:'feixe'},
-  {key:'heavy',role:'Cruzador pesado',description:'Nave blindada de longo alcance armada com torpedos.',hp:600,shield:245,speed:88,warpSpeed:1320,vision:555,r:21,time:38,cost:[370,160,145,70],upkeep:26,stage:4,attack:66,reach:350,fire:1.55,damage:'torpedo'},
-  {key:'flagship',role:'Nave capitânia',description:'A unidade de combate mais resistente, com torpedos de longo alcance.',hp:845,shield:330,speed:76,warpSpeed:1420,vision:590,r:26,time:50,cost:[490,240,220,100],upkeep:34,stage:4,attack:91,reach:390,fire:1.75,damage:'torpedo'},
+  {key:'worker',role:'Nave operária',description:'Extrai e transporta recursos. Também constrói e repara instalações.',hp:100,shield:40,speed:113,warpSpeed:650,vision:385,r:10,time:12,cost:[55,40,0,0],upkeep:4,stage:1, cargo:80},
+  {key:'scout',role:'Sonda de exploração',description:'Nave veloz de reconhecimento. Descobre sistemas e escaneia planetas.',hp:80,shield:35,speed:195,warpSpeed:805,vision:735,r:9,time:14,cost:[50,65,0,0],upkeep:5,stage:1,scan:1},
+  {key:'science',role:'Nave mercante',description:'Recebe suprimentos após atracar nos Centros Comerciais da rota. Voa com impulso convencional.',hp:115,shield:75,speed:144,vision:450,r:12,time:21,cost:[135,105,55,0],upkeep:7,stage:2,trade:true},
+  {key:'frigate',role:'Escolta leve',description:'Defende cargueiros e instalações próximas com feixes de curto alcance.',hp:165,shield:67,speed:143,warpSpeed:1020,vision:495,r:12,time:17,cost:[135,80,25,0],upkeep:15,stage:1,attack:18,reach:238,fire:1.08,damage:'feixe'},
+  {key:'tactical',role:'Nave tática',description:'Ataca com plasma. Algumas civilizações podem habilitar habilidades especiais nesta classe.',hp:220,shield:90,speed:157,warpSpeed:1120,vision:520,r:13,time:23,cost:[205,125,75,18],upkeep:23,stage:2,attack:28,reach:276,fire:1.2,damage:'plasma'},
+  {key:'cruiser',role:'Cruzador',description:'Nave de combate de médio porte com maior alcance e resistência.',hp:375,shield:150,speed:118,warpSpeed:1220,vision:535,r:17,time:30,cost:[320,200,145,46],upkeep:35,stage:3,attack:43,reach:315,fire:1.32,damage:'feixe'},
+  {key:'heavy',role:'Cruzador pesado',description:'Nave blindada de longo alcance armada com torpedos.',hp:600,shield:245,speed:88,warpSpeed:1320,vision:555,r:21,time:38,cost:[490,310,220,105],upkeep:52,stage:4,attack:66,reach:350,fire:1.55,damage:'torpedo'},
+  {key:'flagship',role:'Nave capitânia',description:'A unidade de combate mais resistente, com torpedos de longo alcance.',hp:845,shield:330,speed:76,warpSpeed:1420,vision:590,r:26,time:50,cost:[650,460,330,165],upkeep:72,stage:4,attack:91,reach:390,fire:1.75,damage:'torpedo'},
   {key:'satellite',name:'Satélite Coletor',role:'Coleta energia estelar',
     description:'Produzido no Centro Biológico. Leve-o até uma estrela e ordene a órbita para converter os pulsos em cristais.',
-    hp:190,shield:50,speed:120,warpSpeed:620,vision:280,r:18,time:18,cost:[95,55,20,0],upkeep:2,stage:2,collector:true}
+    hp:190,shield:50,speed:120,warpSpeed:620,vision:280,r:18,time:18,cost:[120,85,38,0],upkeep:4,stage:2,collector:true}
 ];
 const UNIT = Object.fromEntries(UNITS.map((unit,index)=>[unit.key,{...unit,index}]));
 const unitName=(civ,kind)=>UNIT[kind].name??CIVS[civ].hulls[UNIT[kind].index];
@@ -107,29 +107,37 @@ const STARTING_CAPACITY = 10;
 const HANGAR_CAPACITY = 5;
 const REFINERY_PIPE_RANGE = 420;
 const EXTRACTION_PIPE_LIMIT = 3;
-const REFINERY_RATE = 12;
-const BIO_SUPPLIES_PER_MINUTE = 60;
+const STARTING_RESOURCES = [430,325,60,0];
+const HOME_DEPOSITS = [2600,4500,650,0];
+const PLANET_DEPOSITS = [2500,3600,1500,850];
+const HARVEST_RATES = [6,7,3.8,2.4];
+const POST_ORE_CAPACITY = 480;
+const REFINING = {0:{rate:5,yield:.8},2:{rate:3.4,yield:.7},3:{rate:2.2,yield:.6}};
+const BIO_SUPPLIES_PER_MINUTE = 36;
+const BIO_DIMINISHING_RETURN = .4;
+const WARP_UPKEEP_MULTIPLIER = 1.5;
 const CHEAT_RESOURCE_AMOUNT = 1000;
 const MARKET_LOT = 100;
 const MARKET_RESOURCES = [0,2,3];
-const MARKET_BASE_PRICES = [100,0,125,150];
+const MARKET_BASE_PRICES = [100,0,150,210];
 const MARKET_PRICE_LIMITS = [20,300];
 const MARKET_PRICE_STEP = 3;
 const MARKET_FEE = 30;
 const TRADE_MIN_DISTANCE = 280;
-const TRADE_DISTANCE_PER_SUPPLY = 55;
+const TRADE_DOCK_TIME = 8;
+const TRADE_DISTANCE_SCALE = 1200;
 const BUILD = {
   base:{role:'Base e doca de suprimentos',description:'Produz operárias, sondas e unidades leves. Recebe suprimentos e pesquisa avanços de estágio e melhorias econômicas.',name:'Estação de Comando',hp:1700,shield:420,vision:870,r:65,meteorRadiusScale:1.34,cost:[520,260,90,0],time:42,stage:1,accept:[1],attack:28,reach:330,fire:1.4,damage:'feixe'},
-  post:{shortName:'Posto de Extração',role:'Armazém bruto · '+EXTRACTION_PIPE_LIMIT+' tubos',description:'Recebe todos os recursos. Suprimentos entram no estoque na hora. Ligas, cristais e raros aguardam refino em até '+EXTRACTION_PIPE_LIMIT+' tubos.',name:'Posto Avançado de Extração',hp:345,shield:80,vision:415,r:27,cost:[105,35,0,0],time:13,stage:1,accept:[0,1,2,3]},
-  refinery:{role:'Processa ligas brutas',name:'Refinaria de Ligas',hp:515,shield:110,vision:475,r:30,cost:[105,30,0,0],time:18,stage:1,accept:[],refines:0},
-  refinery_crystal:{role:'Processa cristais brutos',name:'Refinaria de Cristais',hp:515,shield:110,vision:475,r:30,cost:[110,35,0,0],time:18,stage:1,accept:[],refines:2},
-  refinery_rare:{role:'Processa minerais raros',name:'Refinaria de Raros',hp:515,shield:110,vision:475,r:30,cost:[115,40,0,0],time:18,stage:1,accept:[],refines:3},
-  bio:{shortName:'Centro Biológico',role:BIO_SUPPLIES_PER_MINUTE+' suprimentos/min',
-    description:'Cultiva '+BIO_SUPPLIES_PER_MINUTE+' suprimentos por minuto assim que fica pronto, mesmo sem entregas. Também recebe suprimentos de operárias e pesquisa melhorias de cultivo.',
-    name:'Centro de Processamento Biológico',hp:535,shield:115,vision:460,r:31,meteorRadiusScale:1.03,cost:[135,100,30,0],time:23,stage:2,accept:[1]},
-  market:{name:'Centro Comercial',role:'Câmbio e rotas mercantes',description:'Compra e vende ligas, cristais e raros usando suprimentos. Produz naves Nova e serve de terminal para rotas comerciais.',hp:635,shield:145,vision:540,r:39,meteorRadiusScale:1.15,cost:[160,100,30,0],time:24,stage:2,accept:[]},
-  shipyard:{role:'Produção militar',description:'Produz naves de combate e pesquisa melhorias para a fabricação e os armamentos da frota.',name:'Estaleiro de Defesa',hp:740,shield:175,vision:510,r:37,meteorRadiusScale:1.05,cost:[205,115,45,0],time:25,stage:1,accept:[]},
-  hangar:{role:'+'+HANGAR_CAPACITY+' vagas para naves',description:'Amplia em '+HANGAR_CAPACITY+' naves a capacidade da frota assim que a construção fica pronta.',name:'Hangar',hp:360,shield:95,vision:360,r:25,meteorRadiusScale:1.11,cost:[75,20,0,0],time:14,stage:1,accept:[],capacity:HANGAR_CAPACITY},
+  post:{shortName:'Posto de Extração',role:POST_ORE_CAPACITY+' u brutas · '+EXTRACTION_PIPE_LIMIT+' tubos',description:'Armazena até '+POST_ORE_CAPACITY+' unidades de minério bruto e alimenta até '+EXTRACTION_PIPE_LIMIT+' refinarias. Suprimentos entram direto no estoque.',name:'Posto Avançado de Extração',hp:345,shield:80,vision:415,r:27,cost:[105,45,0,0],time:13,stage:1,accept:[0,1,2,3]},
+  refinery:{role:'Processa ligas brutas',name:'Refinaria de Ligas',hp:515,shield:110,vision:475,r:30,cost:[105,35,0,0],time:18,stage:1,accept:[],refines:0},
+  refinery_crystal:{role:'Processa cristais brutos',name:'Refinaria de Cristais',hp:515,shield:110,vision:475,r:30,cost:[125,55,0,0],time:18,stage:1,accept:[],refines:2},
+  refinery_rare:{role:'Processa minerais raros',name:'Refinaria de Raros',hp:515,shield:110,vision:475,r:30,cost:[145,80,20,0],time:18,stage:1,accept:[],refines:3},
+  bio:{shortName:'Centro Biológico',role:'Cultivo de suprimentos',
+    description:'O primeiro Centro cultiva '+BIO_SUPPLIES_PER_MINUTE+' suprimentos por minuto. Centros adicionais aumentam a produção total com retornos decrescentes. A instalação também recebe entregas de suprimentos.',
+    name:'Centro de Processamento Biológico',hp:535,shield:115,vision:460,r:31,meteorRadiusScale:1.03,cost:[175,125,45,0],time:23,stage:2,accept:[1]},
+  market:{name:'Centro Comercial',role:'Câmbio e rotas mercantes',description:'Compra e vende ligas, cristais e raros usando suprimentos. Produz naves Nova e serve de terminal para rotas comerciais.',hp:635,shield:145,vision:540,r:39,meteorRadiusScale:1.15,cost:[190,125,45,0],time:24,stage:2,accept:[]},
+  shipyard:{role:'Produção militar',description:'Produz naves de combate e pesquisa melhorias para a fabricação e os armamentos da frota.',name:'Estaleiro de Defesa',hp:740,shield:175,vision:510,r:37,meteorRadiusScale:1.05,cost:[235,135,55,0],time:25,stage:1,accept:[]},
+  hangar:{role:'+'+HANGAR_CAPACITY+' vagas para naves',description:'Amplia em '+HANGAR_CAPACITY+' naves a capacidade da frota assim que a construção fica pronta.',name:'Hangar',hp:360,shield:95,vision:360,r:25,meteorRadiusScale:1.11,cost:[95,30,0,0],time:14,stage:1,accept:[],capacity:HANGAR_CAPACITY},
   lab:{role:'Ciência e tecnologia',description:'Pesquisa escaneamento, sensores, propulsão e tecnologias da civilização. Pode ser construído desde o estágio I.',name:'Instituto de Pesquisa',hp:575,shield:130,vision:590,r:34,cost:[165,110,55,0],time:24,stage:1,accept:[]},
   turret:{role:'Defesa automática',description:'Defende a região e pesquisa melhorias para o alcance e o dano das plataformas.',name:'Plataforma defensiva',hp:410,shield:115,vision:450,r:24,meteorRadiusScale:1.21,cost:[135,45,20,0],time:16,stage:1,accept:[],attack:30,reach:405,fire:1.35,damage:'plasma'}
 };
@@ -137,7 +145,9 @@ const MINERAL_REFINERIES = Object.keys(BUILD).filter(kind=>BUILD[kind].refines!=
 for(const kind of MINERAL_REFINERIES) {
   const refinery=BUILD[kind];
   refinery.meteorRadiusScale=1.03;
-  refinery.description='Processa '+RES[refinery.refines].name.toLowerCase()+' a '+REFINERY_RATE+' u/s. Conecta-se a um Posto próprio a até '+REFINERY_PIPE_RANGE+' u com um tubo livre.';
+  const processing=REFINING[refinery.refines];
+  refinery.description='Processa '+RES[refinery.refines].name.toLowerCase()+' a '+processing.rate.toLocaleString('pt-BR')+
+    ' u brutas/s, com '+Math.round(processing.yield*100)+'% de aproveitamento. Conecta-se a um Posto próprio a até '+REFINERY_PIPE_RANGE+' u com um tubo livre.';
 }
 
 const METEORS = [
@@ -146,14 +156,14 @@ const METEORS = [
   {name:'Meteoro grande',r:[38,56],speed:[76,105],damage:[270,415],hp:[185,278],planetLoss:.25}
 ];
 const TECH = {
-  age:{name:'Próximo estágio',time:37,cost:[195,145,70,0],description:'Libera unidades, construções e pesquisas do próximo estágio.'},
-  mining:{name:'Mineração orbital',time:22,cost:[100,55,35,0],stage:1,description:'Aumenta a extração em 30%.'},
-  cargo:{name:'Porões ampliados',time:22,cost:[120,70,20,0],stage:1,description:'Aumenta a capacidade de carga em 50%.'},
+  age:{name:'Próximo estágio',time:37,costs:[[320,250,95,0],[560,440,240,45],[950,740,460,130]],description:'Libera unidades, construções e pesquisas do próximo estágio.'},
+  mining:{name:'Mineração orbital',time:22,cost:[115,70,40,0],stage:1,description:'Aumenta a extração em 25%.'},
+  cargo:{name:'Porões ampliados',time:22,cost:[135,90,30,0],stage:1,description:'Aumenta a capacidade de carga em 35%.'},
   engine:{name:'Impulso aprimorado',time:21,cost:[125,65,25,0],stage:1,description:'Aumenta a velocidade convencional em 23%.'},
   sensor:{name:'Sensores de longo alcance',time:24,cost:[85,80,50,0],stage:2,description:'Amplia em 25% o alcance dos sensores.'},
   warp:{name:'Propulsão de dobra',time:30,cost:[150,100,90,0],stage:2,description:'Libera a viagem em dobra. Naves de combate atingem velocidades maiores que as operárias.'},
   shields:{name:'Escudos regenerativos',time:28,cost:[135,80,65,5],stage:2,description:'Recupera escudos mais rapidamente após combate.'},
-  industry:{name:'Replicação industrial',time:30,cost:[150,90,70,0],stage:2,description:'Acelera construção e descarregamento.'},
+  industry:{name:'Replicação industrial',time:30,cost:[150,90,70,0],stage:2,description:'Acelera construção e descarregamento e aumenta em 20% a velocidade do refino.'},
   trade:{name:'Redes diplomáticas',time:27,cost:[105,155,50,0],stage:2,description:'Aumenta o retorno comercial.'},
   cloak:{name:'Camuflagem tática',time:29,cost:[145,75,75,15],stage:2,description:'Permite a naves táticas e maiores passar despercebidas pelos inimigos. As armas voltam a funcionar quando a camuflagem termina.'},
   weapons:{name:'Disruptores aprimorados',time:28,cost:[160,90,80,10],stage:2,description:'Aumenta em 25% o dano das armas.'},
@@ -167,7 +177,7 @@ const TECH = {
   fleet_maneuvers:{name:'Manobras de frota',time:27,cost:[140,85,100,20],stage:3,requires:'engine',description:'As naves aceleram e giram 22% mais rápido.'},
   warp_network:{name:'Rede de dobra profunda',time:40,cost:[240,155,185,60],stage:4,requires:'warp',description:'Aumenta em 17% a velocidade em dobra de cada classe e encurta a preparação.'},
   deep_mining:{name:'Perfuração profunda',time:28,cost:[145,85,95,20],stage:3,requires:'mining',description:'Eleva a extração orbital em mais 20%.'},
-  bulk_cargo:{name:'Cargueiros modulares',time:35,cost:[215,150,135,48],stage:4,requires:'cargo',description:'Eleva a capacidade de carga de 150 para 190 unidades por operária.'},
+  bulk_cargo:{name:'Cargueiros modulares',time:35,cost:[245,185,160,55],stage:4,requires:'cargo',description:'Eleva a capacidade de carga para 70% acima do valor inicial.'},
   biosynthesis:{name:'Biossíntese em escala',time:29,cost:[100,155,75,28],stage:3,requires:'biology',description:'Eleva em mais 20% a extração de suprimentos e a produção dos Centros Biológicos.'},
   satellite_collectors:{name:'Coletores de banda larga',time:24,cost:[110,80,60,0],stage:2,description:'Aumenta em 25% a quantidade de cristais que os satélites captam de cada pulso.'},
   satellite_armor:{name:'Blindagem orbital',time:30,cost:[155,105,90,15],stage:3,description:'Aumenta em 30% o casco e em 20% os escudos de todos os seus satélites.'},

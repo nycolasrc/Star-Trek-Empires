@@ -53,22 +53,24 @@ function generateGalaxy(config, slots) {
     if (x<radius+28||y<radius+28||x>size-radius-28||y>size-radius-28) return false;
     if (placement.near(point,325).some(p=>dist(p,point)<p.r+radius+(owner===null?146:112))) return false;
     if (starts.some(start=>dist(start,point)<radius+(owner===null?425:138))) return false;
+    const home=owner!==null&&guaranteed.includes(0);
     const reserves=RES.map((_,resource)=>{
       const probability=def.weights[resource]*(.66+.53*random());
-      if (!guaranteed.includes(resource)&&random()>probability) return 0;
-      const base=guaranteed.includes(resource)?10500:5700*def.rich[resource];
-      return Math.max(100,Math.round(base*rich*config.deposits*(.35+random()*1.1)/10)*10);
+      if(home) return Math.round(HOME_DEPOSITS[resource]*config.deposits*(.9+random()*.2)/10)*10;
+      if(!guaranteed.includes(resource)&&random()>probability) return 0;
+      const base=PLANET_DEPOSITS[resource]*(guaranteed.includes(resource)?Math.max(1.5,def.rich[resource]):def.rich[resource]);
+      return Math.max(80,Math.round(base*rich*config.deposits*(.55+random()*.8)/10)*10);
     });
     if(!reserves.some(Boolean)) {
       const index=def.weights.indexOf(Math.max(...def.weights));
-      reserves[index]=Math.round((2800+5300*random())*rich*config.deposits);
+      reserves[index]=Math.round(PLANET_DEPOSITS[index]*(.75+random()*.75)*rich*config.deposits);
     }
     let name=choose(random,names)+'-'+(random()<.38?choose(random,endings):Math.floor(5+random()*995));
     if(used.has(name)) name+=' '+(planets.length+1);
     used.add(name);
     const color=def.air;
     const p={id:planets.length,x,y,r:radius,type,name,color,reserves,original:[...reserves],
-      seed:Math.floor(random()*2147483647),rings:random()<(type===5?.52:.11), capacity:clamp(Math.round(radius/15),3,10),
+      seed:Math.floor(random()*2147483647),rings:random()<(type===5?.52:.11), capacity:clamp(Math.round(radius/20),3,7),
       rate:def.rate*(.86+.31*random()),startFor:owner,influence:null,controlled:[],
       orbiters:[],assigned:[],pulse:0,hazard:(mode==='hostile'||alternate==='hostile')&&random()<.22, anomaly:type===8&&random()<.7};
     if(config.victory==='domination') p.controller=null;
@@ -128,7 +130,7 @@ function createGame(config, slots, mission=null) {
   const stage=maxResearch?config.maxStage:config.stage;
   const players=generated.starts.map(({slot,x,y})=>{
     const random=seeded(hash(config.seed+'civilização'+slot.id));
-    const initial=[650,465,135,42].map(amount=>Math.round(amount*config.initial));
+    const initial=STARTING_RESOURCES.map(amount=>Math.round(amount*config.initial));
     const civ=slot.civ<0?Math.floor(random()*CIVS.length):slot.civ;
     const color=civ===FERENGI&&!slot.customColor?CIVS[civ].theme:slot.color;
     return {id:slot.id,name:slot.name,civ,color,team:Number(slot.team),
@@ -200,6 +202,7 @@ function initRuntime() {
   for(const p of game.players) {
     p.surveys??={};
     p.supplyCoverage??=1;
+    p.production??={pending:EMPTY_RES(),rates:EMPTY_RES(),sampleAt:game.time};
     runtime.fog.set(p.id,new Uint8Array(game.fogCells*game.fogCells));
     if(!(p.explored instanceof Uint8Array)) p.explored=Uint8Array.from(p.explored);
   }
@@ -622,6 +625,7 @@ const PLANET_ORBIT_ORDERS = {orbit:'gather',scan:'scan',patrol:'patrol'};
 function shipUpkeep(unit) {
   if(unit.structure) return 0;
   const upkeep=UNIT[unit.kind].upkeep;
+  if(unit.warp==='cruise') return upkeep*WARP_UPKEEP_MULTIPLIER;
   if(!faction(unit.owner).tech.orbital_logistics) return upkeep;
   const order=unit.current;
   const inPlanetOrbit=order&&order.type===PLANET_ORBIT_ORDERS[unit.mode]&&planetAt(order.planet);
@@ -673,8 +677,8 @@ function costFor(player,type,key) {
     return def.cost.map((value,index)=>Math.round(value*(player.civ===2&&heavy?1.2:1)*(player.civ===3&&heavy&&index===2?1.3:1)));
   }
   if(type==='build') return BUILD[key].cost;
-  const cost=TECH[key].cost;
-  const scale=(key==='age'?1+(player.stage-1)*.64:1)*(player.civ===1?1.15:1);
+  const cost=key==='age'?TECH.age.costs[player.stage-1]:TECH[key].cost;
+  const scale=player.civ===1?1.15:1;
   return cost.map(value=>Math.round(value*scale));
 }
 const hasCost = (player,cost) => cost.every((value,index)=>player.bank[index]>=value);
@@ -790,7 +794,7 @@ function finish(unit) {
 }
 function miningResourcePriorities(owner,planet) {
   const p=faction(owner);
-  const desired=[450,300,160,85];
+  const desired=[450,Math.max(280,fleetUpkeep(owner)*2),190,95];
   const assigned=EMPTY_RES();
   for(const id of planet.assigned) {
     const unit=at(id),order=unit?.current;
@@ -801,7 +805,8 @@ function miningResourcePriorities(owner,planet) {
   return planet.reserves.flatMap((reserve,resource)=>{
     if(reserve<=0) return [];
     const need=desired[resource]/(p.bank[resource]+desired[resource]*.32);
-    const score=need*Math.min(1,reserve/340)/(1+assigned[resource]*.38);
+    const route=bestDrop(owner,resource,planet,true);
+    const score=need*depositGrade(planet,resource)*Math.min(1,reserve/250)*(route?1/(1+route.distance/1200):.15)/(1+assigned[resource]*.5);
     return [{resource,score}];
   }).sort((a,b)=>b.score-a.score).map(item=>item.resource);
 }
@@ -818,7 +823,10 @@ function compatibleDock(dock,owner,resource) {
   return alive(dock)&&dock.structure&&dock.build>=1&&ally(owner,dock.owner)&&BUILD[dock.kind].accept.includes(resource);
 }
 const supplyEfficiency = tech => (tech.biology?1.30:1)*(tech.biosynthesis?1.20:1);
-const bioSupplyRate = player => BIO_SUPPLIES_PER_MINUTE*supplyEfficiency(player.tech);
+function bioSupplyRate(player) {
+  const centers=buildingsOf(player.id).filter(b=>b.kind==='bio'&&alive(b)&&b.build>=1).length;
+  return BIO_SUPPLIES_PER_MINUTE*supplyEfficiency(player.tech)/(1+Math.max(0,centers-1)*BIO_DIMINISHING_RETURN);
+}
 function freePipePost(posts,connections,owner,point) {
   let best=null,distance=REFINERY_PIPE_RANGE;
   for(const post of posts) {
@@ -851,6 +859,27 @@ function nextPipePost(owner,point) {
 function storedOre(post,resource) {
   return sum((post.ore?.[resource]||[]).map(lot=>lot.remaining));
 }
+const oreStock=post=>sum(MARKET_RESOURCES.map(resource=>storedOre(post,resource)));
+const dockHasSpace=(dock,resource,amount)=>resource===1||POST_ORE_CAPACITY-oreStock(dock)>=amount-.001;
+const refiningRate=(player,resource)=>REFINING[resource].rate*(player.tech.industry?1.2:1);
+function connectedRefiners(post,resource) {
+  return (refineryNetwork().connections.get(post.id)||[]).filter(b=>alive(b)&&b.build>=1&&BUILD[b.kind].refines===resource).length;
+}
+function creditProduction(player,resource,amount) {
+  player.bank[resource]+=amount;
+  player.production.pending[resource]+=amount;
+}
+function updateProductionRates() {
+  for(const player of game.players) {
+    const {production}=player,elapsed=game.time-production.sampleAt;
+    if(elapsed<5) continue;
+    for(let i=0;i<RES.length;i++) {
+      production.rates[i]=production.rates[i]*.72+production.pending[i]*60/elapsed*.28;
+      production.pending[i]=0;
+    }
+    production.sampleAt=game.time;
+  }
+}
 function recordDelivery(player,delivery,station) {
   const {resource,amount,planet,seconds}=delivery;
   player.deliveries.push({time:game.time,resource,amount,planet,seconds,station:station.id});
@@ -861,31 +890,37 @@ function refineOre(refinery,dt) {
   const post=refineryNetwork().links.get(refinery.id);
   const lots=post?.ore?.[resource];
   if(!lots?.length) return;
-  let capacity=REFINERY_RATE*dt;
+  const processing=REFINING[resource];
+  let capacity=refiningRate(faction(refinery.owner),resource)*dt;
   while(capacity>0&&lots.length) {
     const lot=lots[0];
     const player=faction(lot.owner);
     const amount=Math.min(lot.remaining,capacity);
+    const usable=amount*processing.yield;
+    lot.credited=(lot.credited??lot.amount-lot.remaining)+usable;
     lot.remaining-=amount;
     capacity-=amount;
-    player.bank[resource]+=amount;
-    player.totalDelivered+=amount;
-    refinery.refined=(refinery.refined||0)+amount;
+    creditProduction(player,resource,usable);
+    player.totalDelivered+=usable;
+    refinery.refined=(refinery.refined||0)+usable;
     refinery.lastRefinedAt=game.time;
     if(lot.remaining<=0) {
-      recordDelivery(player,lot,post);
+      recordDelivery(player,{...lot,amount:lot.credited},post);
       lots.shift();
     }
   }
 }
-function bestDrop(owner,resource,from) {
-  const choices=[];
+function bestDrop(owner,resource,from,refiningOnly=false) {
+  const linked=[],storage=[];
+  const cargo=from.cargoType===resource?from.cargo:0;
   for(const p of game.players) {
     if(!ally(owner,p.id)) continue;
     for(const b of buildingsOf(p.id)) {
-      if(compatibleDock(b,owner,resource)) choices.push(b);
+      if(!compatibleDock(b,owner,resource)||cargo>0&&!dockHasSpace(b,resource,cargo)) continue;
+      (resource===1||connectedRefiners(b,resource)?linked:storage).push(b);
     }
   }
+  const choices=linked.length||refiningOnly?linked:storage;
   choices.sort((a,b)=>dist(a,from)-dist(b,from));
   let best=null, distance=Infinity;
   for(const b of choices) {
@@ -908,20 +943,25 @@ function tradeOrigin(ship,target) {
 }
 function tradeIncome(player,from,to) {
   const multiplier=CIVS[player.civ].tradeYield*(player.tech.trade?1.3:1);
-  return Math.round(dist(from,to)*multiplier/TRADE_DISTANCE_PER_SUPPLY);
+  return Math.round((8+24*Math.log1p(dist(from,to)/TRADE_DISTANCE_SCALE))*multiplier);
 }
 function tradeTrip(unit,order,dt) {
   const home=at(order.from), target=at(order.target);
   if(!UNIT[unit.kind].trade||!canTradeRoute(unit.owner,home,target)) {finish(unit);return;}
   const destination=!order.departed||order.back?home:target;
   unit.mode='trade';
-  if(!navigate(unit,destination,dt,destination.r+21)) return;
+  if(order.dockUntil===undefined) {
+    if(navigate(unit,destination,dt,destination.r+21)) order.dockUntil=game.time+TRADE_DOCK_TIME;
+    return;
+  }
+  if(game.time<order.dockUntil) return;
+  delete order.dockUntil;
   if(!order.departed) {order.departed=true;return;}
   const player=faction(unit.owner);
   const amount=tradeIncome(player,home,target);
-  player.bank[1]+=amount;
+  creditProduction(player,1,amount);
   player.lastTrade=game.time;
-  if(!order.back&&target.owner!==unit.owner) faction(target.owner).bank[1]+=Math.floor(amount*.25);
+  if(!order.back&&target.owner!==unit.owner) creditProduction(faction(target.owner),1,Math.floor(amount*.10));
   if(order.back&&unit.queue.length) {finish(unit);return;}
   order.back=!order.back;
 }
@@ -943,7 +983,7 @@ function marketExchange(player,center,resource,buy) {
 function cargoCapacity(unit) {
   const {tech,civ}=faction(unit.owner);
   const capacity=CIVS[civ].workerCargo??UNIT.worker.cargo;
-  return Math.round(capacity*(tech.bulk_cargo?1.9:tech.cargo?1.5:1));
+  return Math.round(capacity*(tech.bulk_cargo?1.7:tech.cargo?1.35:1));
 }
 function orbitalBody(order) {
   if(!order) return null;
@@ -1005,8 +1045,9 @@ function patrolOrbit(unit,order,dt) {
   }
 }
 function extractionEfficiency(planet) {
-  return Math.max(.28,1/(1+Math.max(0,planet.orbiters.length-planet.capacity)*.19));
+  return Math.max(.2,1/(1+Math.max(0,planet.orbiters.length-planet.capacity)*.48));
 }
+const depositGrade=(planet,resource)=>.55+.45*Math.sqrt(clamp(planet.reserves[resource]/(planet.original[resource]||1),0,1));
 function updateLogistics() {
   for(const planet of game.planets) {
     planet.orbiters=[];
@@ -1060,11 +1101,12 @@ function dominationStanding(owner,counts=dominationCounts()) {
 const dominationRequired=()=>Math.ceil(game.planets.length*dominationPercent(game.config.domination)/100);
 function deliverCargo(unit,dt) {
   if(unit.cargo<=0||unit.cargoType===null) return true;
-  const invalidDock=unit.drop!==null&&!compatibleDock(at(unit.drop),unit.owner,unit.cargoType);
+  const dock=at(unit.drop);
+  const invalidDock=unit.drop!==null&&(!compatibleDock(dock,unit.owner,unit.cargoType)||!dockHasSpace(dock,unit.cargoType,unit.cargo));
   const check=game.time>=(unit.routeCheck||0)||unit.routeLayout!==runtime.layoutVersion||invalidDock;
   if(check) {
     const requested=unit.current?.type==='unload'?at(unit.current.target):null;
-    const route=compatibleDock(requested,unit.owner,unit.cargoType)?
+    const route=compatibleDock(requested,unit.owner,unit.cargoType)&&dockHasSpace(requested,unit.cargoType,unit.cargo)?
       {building:requested,distance:pathDistance(unit,requested)}:bestDrop(unit.owner,unit.cargoType,unit);
     const id=route?.building.id??null;
     if(unit.drop!==id) { unit.nav=null; unit.unloadAt=null; }
@@ -1075,7 +1117,7 @@ function deliverCargo(unit,dt) {
   }
   const destination=at(unit.drop);
   if(!alive(destination)) {
-    if(unit.mode!=='wait') notifyPlayer(unit.owner,unit.cargoType===1?'Cargueiro aguardando uma doca de suprimentos.':'Cargueiro aguardando um Posto de Extração para descarregar minerais.','warn');
+    if(unit.mode!=='wait') notifyPlayer(unit.owner,unit.cargoType===1?'Cargueiro aguardando uma doca de suprimentos.':'Cargueiro aguardando espaço em um Posto de Extração.','warn');
     unit.mode='wait';
     cancelWarp(unit);
     return false;
@@ -1094,7 +1136,7 @@ function deliverCargo(unit,dt) {
   }
   const delivery={resource,amount:unit.cargo,planet:unit.cargoPlanet,seconds:game.time-unit.tripStart};
   if(resource===1) {
-    p.bank[1]+=unit.cargo;
+    creditProduction(p,1,unit.cargo);
     p.totalDelivered+=unit.cargo;
     recordDelivery(p,delivery,destination);
   } else {
@@ -1123,7 +1165,7 @@ function gather(unit,order,dt) {
   let resource=order.resource;
   if(resource==='auto') {
     const preferred=planet.reserves[order.preferredResource]>0?order.preferredResource:null;
-    if(unit.cargo<=0) order.selected=preferred??miningResourcePriorities(unit.owner,planet)[0]??null;
+    if(unit.cargo<=0&&!planet.reserves[order.selected]) order.selected=preferred??miningResourcePriorities(unit.owner,planet)[0]??null;
     resource=preferred??unit.cargoType??order.selected;
   }
   const exhausted=resource===null||!planet.reserves[resource];
@@ -1172,8 +1214,8 @@ function gather(unit,order,dt) {
   const p=faction(unit.owner);
   const hazard=((planet.hazard&&game.hazardUntil>game.time)||planet.type===2)&&
     Math.sin(game.time*.7+planet.seed*.013)>.82;
-  const rate=14*planet.rate*extractionEfficiency(planet)*
-    (p.civ===2?1.15:1)*(1+borgSupportBonus(unit))*(p.tech.mining?1.30:1)*(p.tech.deep_mining?1.20:1)*
+  const rate=HARVEST_RATES[resource]*planet.rate*extractionEfficiency(planet)*depositGrade(planet,resource)*
+    (p.civ===2?1.15:1)*(1+borgSupportBonus(unit))*(p.tech.mining?1.25:1)*(p.tech.deep_mining?1.20:1)*
     (resource===1?supplyEfficiency(p.tech):1)*(hazard?.58:1);
   const extracted=Math.min(planet.reserves[resource],cargoCapacity(unit)-unit.cargo,rate*dt);
   unit.cargoType=resource;
@@ -1481,7 +1523,7 @@ function advanceConstruction(building,amount) {
 function updateBuilding(building,dt) {
   if(!alive(building)||building.build<1) return;
   const p=faction(building.owner);
-  if(building.kind==='bio') p.bank[1]+=bioSupplyRate(p)*dt/60;
+  if(building.kind==='bio') creditProduction(p,1,bioSupplyRate(p)*dt/60);
   if(BUILD[building.kind].refines!==undefined) refineOre(building,dt);
   recover(building,dt);
   const task=building.queue[0];
@@ -1733,6 +1775,7 @@ function tick(dt) {
   if(game.guidedMissiles.length) advanceGuidedMissiles(dt);
   advanceStellarPulses(dt);
   advanceSurveys(dt);
+  updateProductionRates();
   chargeFleetUpkeep(dt);
   for(const player of game.players) {
     if(!player.human&&!player.defeated&&game.time>=player.aiNext) updateAI(player);

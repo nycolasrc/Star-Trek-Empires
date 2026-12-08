@@ -86,6 +86,8 @@ function validSnapshot(candidate) {
   if(ids.size!==candidate.players.length||candidate.players.some(p=>!CIVS[p.civ]||!p.tech||
     !Array.isArray(p.bank)||p.bank.length!==4||!p.bank.every(Number.isFinite)||!Array.isArray(p.knowledge)||p.knowledge.length!==candidate.planets.length||
     (p.supplyCoverage!==undefined&&(!Number.isFinite(p.supplyCoverage)||p.supplyCoverage<0||p.supplyCoverage>1))||
+    (p.production!==undefined&&(!Number.isFinite(p.production?.sampleAt)||
+      [p.production.pending,p.production.rates].some(values=>!Array.isArray(values)||values.length!==4||!values.every(Number.isFinite))))||
     !Array.isArray(p.explored)||p.explored.length!==candidate.fogCells*candidate.fogCells)) return false;
   const entityShape=e=>e&&ids.has(e.owner)&&Number.isFinite(e.x)&&Number.isFinite(e.y)&&Number.isFinite(e.hp)&&Array.isArray(e.queue);
   if(candidate.units.some(e=>!entityShape(e)||!UNIT[e.kind]||
@@ -96,7 +98,8 @@ function validSnapshot(candidate) {
     building.kind!=='post'||!building.ore||typeof building.ore!=='object'||Array.isArray(building.ore)||
     Object.entries(building.ore).some(([resource,lots])=>![0,2,3].includes(Number(resource))||!Array.isArray(lots)||
       lots.some(lot=>!lot||!ids.has(lot.owner)||lot.resource!==Number(resource)||
-        !Number.isFinite(lot.amount)||!Number.isFinite(lot.remaining)||lot.remaining<0||lot.remaining>lot.amount))))) return false;
+        !Number.isFinite(lot.amount)||!Number.isFinite(lot.remaining)||lot.remaining<0||lot.remaining>lot.amount||
+        (lot.credited!==undefined&&(!Number.isFinite(lot.credited)||lot.credited<0||lot.credited>lot.amount+.001))))))) return false;
   if(candidate.meteors!==undefined&&(!Array.isArray(candidate.meteors)||candidate.meteors.length>3||candidate.meteors.some(m=>
     !m?.meteor||!METEORS[m.type]||!Array.isArray(m.contacts)||
     ![m.id,m.x,m.y,m.hp,m.maxHp,m.r,m.speed,m.damage,m.angle,m.remaining].every(Number.isFinite)))) return false;

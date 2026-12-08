@@ -333,7 +333,8 @@ function planetPanel(planet,level) {
         share+=amount/remaining*100;
         slices.push(r.color+' '+start+'% '+Math.min(100,share)+'%');
       }
-      return '<div class="planet-reserve">'+gem(index)+'<span>'+r.short+'</span><b>'+number(amount)+'</b></div>';
+      const grade=amount>0?'<small title="Rendimento do depósito">'+Math.round(depositGrade(planet,index)*100)+'%</small>':'';
+      return '<div class="planet-reserve">'+gem(index)+'<span>'+r.short+'</span><b>'+number(amount)+'</b>'+grade+'</div>';
     }).join('');
     const chart=slices.length?' style="--reserves:conic-gradient('+slices.join(',')+')"':'';
     minerals='<div class="planet-reserves"><div class="planet-pie"'+chart+' aria-hidden="true"></div>'+
@@ -355,8 +356,9 @@ function planetTerritoryPanel(planet) {
     (active?'Dominado por '+safe(controller.name):'Sem domínio')+'</b></div>';
 }
 function satelliteSummary(unit,player) {
-  const profile=STELLAR_PROFILES[starAt(unit.current?.star)?.type];
-  const income=profile?'<span>'+gem(2)+' <b>'+satelliteCrystalYield(profile,player)+' cristais por pulso</b></span>':'';
+  const star=starAt(unit.current?.star),profile=STELLAR_PROFILES[star?.type];
+  const income=profile?'<span>'+gem(2)+' <b>'+formatSupplyRate(satelliteCrystalYield(profile,player,stellarCollectorCount(star.id)))+
+    ' cristais por pulso</b></span>':'';
   return '<div class="metric-row facility-economy">'+income+'<span>'+number(unit.crystalsHarvested||0)+' cristais captados</span></div>';
 }
 function economicFacilitySummary(entity,player) {
@@ -366,22 +368,25 @@ function economicFacilitySummary(entity,player) {
     return '<div class="metric-row facility-economy"><span>'+gem(1)+' Cultivo ativo · <b>'+rate+' suprimentos/min</b></span></div>';
   }
   if(entity.kind==='post') {
+    const stock=oreStock(entity);
     const pipes=refineryNetwork().connections.get(entity.id)||[];
     const minerals=MINERAL_REFINERIES.map(kind=>{
       const resource=BUILD[kind].refines;
       const count=pipes.filter(refinery=>refinery.build>=1&&BUILD[refinery.kind].refines===resource).length;
       return '<span>'+gem(resource)+' '+RES[resource].short+' brutos <b>'+number(storedOre(entity,resource))+'</b> · '+
-        (count?number(count*REFINERY_RATE)+' u/s':'aguardando refino')+'</span>';
+        (count?formatSupplyRate(count*refiningRate(player,resource))+' u brutas/s':'aguardando refino')+'</span>';
     });
-    return '<div class="metric-row facility-economy pipe-summary"><span><b>'+pipes.length+' / '+EXTRACTION_PIPE_LIMIT+
-      ' tubos</b> · alcance '+REFINERY_PIPE_RANGE+' u</span>'+minerals.join('')+'</div>';
+    return '<div class="metric-row facility-economy pipe-summary"><span><b>'+number(stock)+' / '+POST_ORE_CAPACITY+
+      ' u armazenadas</b>'+(stock>=POST_ORE_CAPACITY?' · Armazém cheio':'')+' · '+pipes.length+' / '+EXTRACTION_PIPE_LIMIT+
+      ' tubos</span>'+minerals.join('')+'</div>';
   }
   const resource=BUILD[entity.kind].refines;
   if(resource!==undefined) {
     const post=refineryNetwork().links.get(entity.id);
     const connection=post?'Conectada ao Posto · '+number(storedOre(post,resource))+' u brutas aguardando':
       'Sem conexão · precisa de um Posto próprio a até '+REFINERY_PIPE_RANGE+' u com tubo livre';
-    return '<div class="metric-row facility-economy"><span>'+gem(resource)+' <b>'+REFINERY_RATE+' u/s</b></span>'+
+    return '<div class="metric-row facility-economy"><span>'+gem(resource)+' <b>'+formatSupplyRate(refiningRate(player,resource))+
+      ' u brutas/s</b> · '+Math.round(REFINING[resource].yield*100)+'% de aproveitamento</span>'+
       '<span>'+connection+'</span><span>'+number(entity.refined||0)+' u refinadas nesta partida</span></div>';
   }
   return '';
@@ -416,10 +421,12 @@ function entitiesPanel(entities) {
   const route=e.current?.type==='trade'?e.current:null;
   const from=at(route?.from),target=at(route?.target);
   const income=route&&canTradeRoute(p.id,from,target)?'<span>Rota de '+number(dist(from,target))+' u</span>'+
-    '<span>+'+number(tradeIncome(p,from,target))+' suprimentos por trecho</span>':'';
+    '<span>+'+number(tradeIncome(p,from,target))+' suprimentos por trecho</span>'+
+    (route.dockUntil?'<span>Atracada · '+Math.max(0,Math.ceil(route.dockUntil-game.time))+' s</span>':''):'';
   const queue=!e.structure&&e.queue.length?'<div class="metric-row"><span>'+e.queue.length+' em fila</span></div>':'';
   const rate=shipUpkeep(e);
-  const upkeep=rate?'<span>'+formatSupplyRate(rate)+' suprimentos/min'+(rate<def.upkeep?' · −50% em órbita':'')+'</span>':'';
+  const upkeep=rate?'<span>'+formatSupplyRate(rate)+' suprimentos/min'+
+    (rate<def.upkeep?' · −50% em órbita':rate>def.upkeep?' · +50% em dobra':'')+'</span>':'';
   const speedFactor=stellarSpeedFactor(e);
   const slowdown=speedFactor<1?'<span class="stellar-slow">Pulso estelar · −'+Math.round((1-speedFactor)*100)+'% velocidade</span>':'';
   const support=p.civ===2&&!e.structure&&(e.kind==='worker'||def.attack)?'<span>Coletivo Borg · +'+Math.round(borgSupportBonus(e)*100)+
@@ -565,7 +572,8 @@ function starPanel(star) {
     profile.name+'</h3><p class="stellar-status">'+status+'</p><div class="facts"><span>Alcance '+number(profile.range)+' u</span>'+
     '<span>Casco −'+profile.hullLoss+'</span><span>Escudo −'+profile.shieldLoss+'</span>'+
     '<span>Velocidade −'+Math.round(profile.slow*100)+'% por '+profile.slowTime+' s</span>'+
-    (profile.crystalYield?'<span>'+satelliteCrystalYield(profile,human())+' cristais por satélite a cada pulso</span>':'')+'</div></div></div>';
+    (profile.crystalYield?'<span>'+formatSupplyRate(satelliteCrystalYield(profile,human(),stellarCollectorCount(star.id)))+
+      ' cristais por satélite a cada pulso</span>':'')+'</div></div></div>';
 }
 function meteorPanel(meteor) {
   const profile=METEORS[meteor.type];
@@ -676,15 +684,19 @@ function refreshHud(force=false) {
     if(force) countFleetUpkeep();
     const upkeep=fleetUpkeep(p.id);
     const upkeepLabel=formatSupplyRate(upkeep)+'/min';
+    const income=p.production.rates[1];
+    const net=Math.round(income-upkeep);
+    const netLabel=(net<0?'−':net>0?'+':'')+number(Math.abs(net))+'/min';
     const shortage=p.supplyCoverage<.999;
-    const low=upkeep>0&&p.bank[1]<upkeep/2;
+    const low=net<0&&p.bank[1]<-net/2;
     const status=shortage?' · Suprimentos esgotados. Operárias em serviço.':low?' · Reserva baixa.':'';
-    const supplyTitle='Suprimentos · Manutenção da frota '+upkeepLabel+status;
+    const supplyTitle='Suprimentos · Entrada estimada '+formatSupplyRate(income)+'/min · Manutenção '+upkeepLabel+status;
     const stockAmount=value=>'<b style="--stock-chars:'+value.length+'">'+value+'</b>';
     const stock=p.bank.map((value,index)=>index===1?'<div id="stockSupply" class="stock-item supply-stock'+(shortage?' supply-shortage':low?' supply-low':'')+
       '" title="'+supplyTitle+'">'+gem(index)+stockAmount(number(value))+
-      '<small><span class="supply-label">Suprimentos</span><span class="supply-rate" style="--stock-chars:'+(upkeepLabel.length+1)+'">−'+upkeepLabel+'</span></small></div>':
-      '<div class="stock-item" title="'+RES[index].name+'">'+gem(index)+stockAmount(number(value))+'<small>'+RES[index].short+'</small></div>').join('')+
+      '<small><span class="supply-label">Suprimentos</span><span class="supply-rate"'+(net>0?' data-surplus':'')+' style="--stock-chars:'+netLabel.length+'">'+netLabel+'</span></small></div>':
+      '<div class="stock-item" title="'+RES[index].name+' · Produção estimada '+formatSupplyRate(p.production.rates[index])+'/min">'+
+      gem(index)+stockAmount(number(value))+'<small>'+RES[index].short+'</small></div>').join('')+
       '<div class="stock-item'+(used+reserved>=cap?' pop-warning':'')+'" id="popStat" title="'+capTitle+'"><span class="gem population-gem" style="--gem:#f3c98d" aria-hidden="true"></span>'+
       stockAmount(used+'/'+cap)+'<small>População</small></div>';
     updateMarkup($('stock'),stock);
