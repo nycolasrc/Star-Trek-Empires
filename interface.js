@@ -29,7 +29,7 @@ const COMMAND_HELP = {
   attackStructure:['attack','Ordena que as naves armadas selecionadas ataquem esta construção.'],
   attackShip:['attack','Ordena que as naves armadas selecionadas ataquem esta nave.'],
   intercept:['attack','Envia as naves armadas selecionadas para destruir o meteoro antes do impacto.'],
-  patrolMode:['hold','Escolha um planeta e o raio da patrulha das naves armadas selecionadas.'],
+  patrolMode:['hold','Escolha um planeta e o raio da patrulha. Requer Patrulha planetária na Estação de Comando.'],
   orbitStructure:['hold','Ajuste o raio da órbita desta instalação para as naves selecionadas.'],
   orbitStructureMode:['hold','Escolha uma construção própria ou aliada para orbitar.'],
   orbitStar:['train:satellite','Envia os satélites selecionados para captar os pulsos desta estrela.'],
@@ -424,8 +424,9 @@ function entitiesPanel(entities) {
   const slowdown=speedFactor<1?'<span class="stellar-slow">Pulso estelar · −'+Math.round((1-speedFactor)*100)+'% velocidade</span>':'';
   const support=p.civ===2&&!e.structure&&(e.kind==='worker'||def.attack)?'<span>Coletivo Borg · +'+Math.round(borgSupportBonus(e)*100)+
     '% '+(e.kind==='worker'?'extração':'dano')+'</span>':'';
+  const armament=e.kind==='turret'&&p.tech.guided_missiles?'<span>Armamento · '+TECH.guided_missiles.name+'</span>':'';
   return '<div class="planet-info"><canvas width="64" height="64" data-unit-icon="'+e.id+'" aria-hidden="true"></canvas><div><h3>'+safe(name)+'</h3><p>'+
-    '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts"><span>Casco '+number(e.hp)+'/'+e.maxHp+'</span><span>Escudo '+number(e.shield)+'/'+e.maxShield+'</span>'+count+patrol+warp+income+upkeep+slowdown+support+
+    '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts"><span>Casco '+number(e.hp)+'/'+e.maxHp+'</span><span>Escudo '+number(e.shield)+'/'+e.maxShield+'</span>'+count+patrol+warp+income+upkeep+slowdown+support+armament+
     '</div>'+queue+(e.structure?economicFacilitySummary(e,p):def.collector?satelliteSummary(e,p):'')+'</div><div class="reserves"><div class="reserve"><small>Integridade do casco</small>'+statsBar(e.hp/e.maxHp)+'</div>'+
     '<div class="reserve"><small>'+(e.kind==='worker'?'Carga':'Escudos')+'</small>'+
     statsBar(e.kind==='worker'?e.cargo/cargoCapacity(e):e.shield/e.maxShield,e.kind==='worker'?'#f1c786':'#8bbbf5')+'</div></div>'+survey+'</div>';
@@ -449,7 +450,7 @@ function facilityCommands(entity) {
     commandButtons.push(cmd('rally','Ponto de reunião','Selecione o destino'));
   }
   if(facilityTechnologies(entity.kind,p.civ).length) {
-    const focus={base:'Estágios e economia',lab:'Ciência e tecnologia'}[entity.kind]||'Abrir árvore';
+    const focus={base:'Estágios, economia e órbita',lab:'Ciência e tecnologia'}[entity.kind]||'Abrir árvore';
     commandButtons.push(cmd('openResearch','Pesquisas',focus,{hot:true}));
   }
   return commandButtons.length?'<div class="cmd-grid">'+commandButtons.join('')+'</div>':'';
@@ -463,7 +464,9 @@ function shipCommands(ships) {
   if(ships.some(ship=>UNIT[ship.kind].collector)) actions.push(cmd('stellarOrbitMode','Orbitar estrela','Captar pulsos',{hot:true}));
   if(ships.some(ship=>ship.kind!=='worker')) actions.push(cmd('orbitStructureMode','Orbitar construção','Própria ou aliada'));
   if(military) {
-    actions.push(cmd('attackMove','Avançar e atacar'),cmd('hold','Manter posição','Defender em alcance'),cmd('patrolMode','Patrulhar planeta','Defesa orbital'));
+    const unlocked=Boolean(p.tech.planetary_patrol);
+    actions.push(cmd('attackMove','Avançar e atacar'),cmd('hold','Manter posição','Defender em alcance'),
+      cmd('patrolMode','Patrulhar planeta',unlocked?'Defesa orbital':'Requer '+TECH.planetary_patrol.name,{disabled:!unlocked}));
   }
   if(ships.some(ship=>ship.kind!=='worker'&&ship.current?.type==='patrol'&&ship.current.star===undefined)) actions.push(cmd('adjustOrbit','Ajustar órbita'));
   if(warpFleet.length) actions.push(cmd('warp','Dobra automática',warpFleet.some(ship=>ship.autoWarp)?'Ativa':'Desativada'));
@@ -521,8 +524,10 @@ function planetCommands(planet,entities) {
     if(workers.length) actions.push(cmd('redirect','Redirecionar ao esgotar','Manter o recurso em outro planeta'));
   }
   if(entities.some(unit=>UNIT[unit.kind]?.attack)) {
+    const unlocked=Boolean(p.tech.planetary_patrol);
     const guarding=entities.some(unit=>unit.current?.type==='patrol'&&unit.current.planet===planet.id);
-    actions.push(cmd('patrolOrbit',guarding?'Ajustar órbita':'Patrulhar órbita','Defesa do planeta',{hot:true}));
+    actions.push(cmd('patrolOrbit',guarding&&unlocked?'Ajustar órbita':'Patrulhar órbita',
+      unlocked?'Defesa do planeta':'Requer '+TECH.planetary_patrol.name,{hot:true,disabled:!unlocked}));
   }
   if(entities.length) actions.push(cmd('planetBack','Voltar à seleção','Comandos da frota ou estação'));
   if(!actions.length) return '<p class="action-hint">Reservas esgotadas.</p>';

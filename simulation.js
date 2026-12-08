@@ -4,6 +4,8 @@ const FOG_SIZE = 256;
 const SAVE_VERSION = 1;
 const SAVE_KEY = 'meridiano-estelar-save-1';
 const EMPTY_RES = () => [0,0,0,0];
+const GUIDED_MISSILE_SPEED = 520;
+const GUIDED_MISSILE_LIFETIME = 2.6;
 
 function randomState(state) {
   let value=state.rng;
@@ -172,6 +174,7 @@ function initRuntime() {
   migrateDomination();
   game.config.meteors??=Boolean(game.config.events);
   game.meteors??=[];
+  game.guidedMissiles??=[];
   game.meteorCount??=0;
   game.nextMeteor??=game.time+34+(game.seed%17);
   game.stars??=game.config.stars===false?[]:generateStars(game.size,game.seed,game.players,game.planets,game.time,game.buildings.filter(alive));
@@ -607,11 +610,13 @@ function population(owner) {
 const PLANET_ORBIT_ORDERS = {orbit:'gather',scan:'scan',patrol:'patrol'};
 function shipUpkeep(unit) {
   if(unit.structure) return 0;
+  const upkeep=UNIT[unit.kind].upkeep;
+  if(!faction(unit.owner).tech.orbital_logistics) return upkeep;
   const order=unit.current;
   const inPlanetOrbit=order&&order.type===PLANET_ORBIT_ORDERS[unit.mode]&&planetAt(order.planet);
   const probeOrbitingFacility=UNIT[unit.kind].scan&&unit.mode==='patrol'&&order?.type==='patrol'&&
     order.planet===undefined&&canOrbit(unit,orbitalBody(order));
-  return UNIT[unit.kind].upkeep*(inPlanetOrbit||probeOrbitingFacility ? .5 : 1);
+  return inPlanetOrbit||probeOrbitingFacility?upkeep*.5:upkeep;
 }
 const fleetUpkeep = owner => runtime.fleetUpkeep.get(owner)||0;
 function countFleetUpkeep() {
@@ -911,7 +916,7 @@ function tradeTrip(unit,order,dt) {
 }
 function marketQuote(resource,buy) {
   const price=game.marketPrices[resource];
-  return buy?Math.ceil(price*1.25):Math.floor(price*.75);
+  return buy?Math.ceil(price*(100+MARKET_FEE)/100):Math.floor(price*(100-MARKET_FEE)/100);
 }
 function marketExchange(player,center,resource,buy) {
   if(!tradeCenter(center)||center.owner!==player.id||!MARKET_RESOURCES.includes(resource)) return false;
@@ -921,7 +926,7 @@ function marketExchange(player,center,resource,buy) {
   if(player.bank[source]<cost) return false;
   player.bank[source]-=cost;
   player.bank[dest]+=gain;
-  game.marketPrices[resource]=clamp(game.marketPrices[resource]+(buy?4:-4),20,300);
+  game.marketPrices[resource]=clamp(game.marketPrices[resource]+(buy?MARKET_PRICE_STEP:-MARKET_PRICE_STEP),...MARKET_PRICE_LIMITS);
   return true;
 }
 function cargoCapacity(unit) {
@@ -938,7 +943,8 @@ function orbitalBody(order) {
 }
 function canOrbit(ship,body) {
   return Boolean(alive(ship)&&!ship.structure&&ship.kind!=='worker'&&body&&
-    (body.structure?alive(body)&&ally(ship.owner,body.owner):body.id<0?UNIT[ship.kind].collector:UNIT[ship.kind].attack));
+    (body.structure?alive(body)&&ally(ship.owner,body.owner):body.id<0?UNIT[ship.kind].collector:
+      UNIT[ship.kind].attack&&faction(ship.owner).tech.planetary_patrol));
 }
 function patrolLimits(body) {
   const cached=runtime.patrolRadii.get(body);
@@ -1351,9 +1357,39 @@ function fireAt(unit,target) {
   const damage=def.attack*(p.civ===1?1.1:1)*(p.tech.weapons?1.25:1)*(unit.kind==='turret'&&p.tech.defense_grid?1.25:1)*
     (1+borgSupportBonus(unit));
   if(!unit.structure&&!unit.nav&&unit.mode!=='patrol') unit.angle=Math.atan2(target.y-unit.y,target.x-unit.x);
-  runtime.effects.push({type:'shot',x:unit.x,y:unit.y,toX:target.x,toY:target.y,time:game.time,style:CIVS[p.civ].weapon,kind:def.damage});
-  if(typeof playCombat==='function'&&visibleEntity(human().id,unit)) playCombat(p.civ,def.damage);
-  applyDamage(unit,target,damage,def.damage);
+  const guided=unit.kind==='turret'&&p.tech.guided_missiles;
+  const kind=guided?'torpedo':def.damage;
+  if(guided) {
+    const angle=Math.atan2(target.y-unit.y,target.x-unit.x);
+    game.guidedMissiles.push({id:game.nextId++,owner:unit.owner,target:target.id,angle,damage:damage*1.20,
+      x:unit.x+Math.cos(angle)*unit.r*.7,y:unit.y+Math.sin(angle)*unit.r*.7,left:GUIDED_MISSILE_LIFETIME});
+  } else {
+    runtime.effects.push({type:'shot',x:unit.x,y:unit.y,toX:target.x,toY:target.y,time:game.time,style:CIVS[p.civ].weapon,kind});
+    applyDamage(unit,target,damage,kind);
+  }
+  if(typeof playCombat==='function'&&visibleEntity(human().id,unit)) playCombat(p.civ,kind);
+}
+function advanceGuidedMissiles(dt) {
+  game.guidedMissiles=game.guidedMissiles.filter(missile=>{
+    const target=at(missile.target);
+    if(attackable(missile,target)&&missile.left>0) {
+      const gap=dist(missile,target),step=Math.min(dt,missile.left)*GUIDED_MISSILE_SPEED;
+      if(gap<=step+target.r) {
+        runtime.effects.push({type:'impact',x:target.x,y:target.y,time:game.time,style:CIVS[faction(missile.owner).civ].weapon,
+          size:Math.min(20,target.r),meteor:Boolean(target.meteor)});
+        applyDamage(missile,target,missile.damage,'torpedo');
+      } else if(missile.left>dt) {
+        runtime.shipPoses.set(missile.id,{x:missile.x,y:missile.y,angle:missile.angle});
+        missile.angle=Math.atan2(target.y-missile.y,target.x-missile.x);
+        missile.x+=Math.cos(missile.angle)*step;
+        missile.y+=Math.sin(missile.angle)*step;
+        missile.left-=dt;
+        return true;
+      }
+    }
+    runtime.shipPoses.delete(missile.id);
+    return false;
+  });
 }
 function combatRange(entity) {
   const p=faction(entity.owner);
@@ -1683,6 +1719,7 @@ function tick(dt) {
   }
   if(game.meteors.some(alive)) advanceMeteors(dt,runtime.shipPoses);
   else if(game.meteors.length) game.meteors=[];
+  if(game.guidedMissiles.length) advanceGuidedMissiles(dt);
   advanceStellarPulses(dt);
   advanceSurveys(dt);
   chargeFleetUpkeep(dt);

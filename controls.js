@@ -79,7 +79,12 @@ function updateOrbitPreview() {
 function openOrbitSettings(body,append=false) {
   if(!body) return;
   const fleet=selectedShips().filter(ship=>canOrbit(ship,body));
-  if(!fleet.length) {toast(body.structure?'Escolha uma construção própria ou aliada e selecione suas naves.':'Selecione naves de combate para formar a patrulha.','warn');return;}
+  if(!fleet.length) {
+    const message=body.structure?'Escolha uma construção própria ou aliada e selecione suas naves.':
+      human().tech.planetary_patrol?'Selecione naves de combate para formar a patrulha.':
+      'Pesquise '+TECH.planetary_patrol.name+' na Estação de Comando.';
+    toast(message,'warn');return;
+  }
   const bounds=patrolLimits(body);
   const previous=fleet.find(ship=>ship.current?.type==='patrol'&&orbitalBody(ship.current)===body);
   const range=$('patrolRadius');

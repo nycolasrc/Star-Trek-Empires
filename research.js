@@ -8,6 +8,7 @@ const RESEARCH_ICONS={age:'rally',mining:'mine',cargo:'unload',engine:'move',
   scan_calibration:'scan',scan_automation:'research',stellar_mapping:'explore',deep_space_survey:'scan',sensor:'intel',
   warp:'warp',warp_network:'warp',shields:'hold',armor:'hold',adapt:'hold',
   weapons:'attack',targeting:'attack',defense_grid:'hold',industry:'build',production_line:'build',
+  planetary_patrol:'hold',orbital_logistics:'unload',guided_missiles:'missile',
   satellite_collectors:'mine:2',satellite_armor:'hold',satellite_assembly:'train:satellite',
   fire_control:'attack',cloak:'cloak',intel:'intel',assimilate:'assimilate',trade:'trade',
   mobilize:'rally',conquest:'attack',biology:'mine',biosynthesis:'mine',deep_mining:'mine',fleet_maneuvers:'move',bulk_cargo:'unload'};

@@ -407,7 +407,10 @@ function drawWorld() {
   drawOrderPaths(ctx,ships);
   drawEntities(ctx,ships,thin,t,attackTargets);
   drawMeteors(ctx,thin,[left,top,right,bottom]);
-  if(!thin) drawBattle(ctx);
+  if(!thin) {
+    drawGuidedMissiles(ctx,p.id,[left,top,right,bottom]);
+    drawBattle(ctx);
+  }
   drawMarkers(ctx,thin);
   drawPlanetSignals(ctx,[left,top,right,bottom]);
   drawConstructionGhost(ctx);
@@ -964,6 +967,20 @@ function drawProbeProgress(ctx,x,bottom,progress) {
   ctx.strokeStyle='#08121e';ctx.lineWidth=3*step;
   const label=Math.floor(progress*100)+'%';
   ctx.strokeText(label,x,y+6*step);ctx.fillText(label,x,y+6*step);
+}
+function drawGuidedMissiles(ctx,viewer,[left,top,right,bottom]) {
+  for(const missile of game.guidedMissiles) {
+    const {x,y,angle}=renderShipPose(missile);
+    if(x<left-32||x>right+32||y<top-32||y>bottom+32||!ally(viewer,missile.owner)&&fogAt(viewer,x,y)<2) continue;
+    const color=CIVS[faction(missile.owner).civ].weapon;
+    ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+    const trail=ctx.createLinearGradient(-32,0,-5,0);
+    trail.addColorStop(0,color+'00');trail.addColorStop(1,color+'b0');
+    ctx.fillStyle=trail;ctx.fillRect(-32,-2,27,4);
+    ctx.fillStyle=color;ctx.fillRect(-6,-3,10,6);
+    ctx.fillStyle='#fff2ce';ctx.fillRect(-2,-1.5,9,3);
+    ctx.restore();
+  }
 }
 function drawBattle(ctx) {
   for(const fx of runtime.effects) {

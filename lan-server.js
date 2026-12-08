@@ -129,6 +129,7 @@ function publish(frame) {
     frame.relationVersion=frame.version;
   }
   for(const key of ['units','buildings','planets','meteors','stars']) publishRecords(frame,key,game[key]);
+  publishRecords(frame,'guidedMissiles',game.guidedMissiles.map(({id,owner,x,y,angle})=>({id,owner,x,y,angle})));
   publishRecords(frame,'players',game.players.map(({explored,deliveries,discoveries,...player})=>player));
   const fogKey=runtime.nextVision+':'+runtime.layoutVersion;
   if(fogKey!==frame.fogKey) {

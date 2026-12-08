@@ -112,6 +112,9 @@ const BIO_SUPPLIES_PER_MINUTE = 60;
 const MARKET_LOT = 100;
 const MARKET_RESOURCES = [0,2,3];
 const MARKET_BASE_PRICES = [100,0,125,150];
+const MARKET_PRICE_LIMITS = [20,300];
+const MARKET_PRICE_STEP = 3;
+const MARKET_FEE = 30;
 const TRADE_MIN_DISTANCE = 280;
 const TRADE_DISTANCE_PER_SUPPLY = 55;
 const BUILD = {
@@ -168,9 +171,12 @@ const TECH = {
   satellite_collectors:{name:'Coletores de banda larga',time:24,cost:[110,80,60,0],stage:2,description:'Aumenta em 25% a quantidade de cristais que os satélites captam de cada pulso.'},
   satellite_armor:{name:'Blindagem orbital',time:30,cost:[155,105,90,15],stage:3,description:'Aumenta em 30% o casco e em 20% os escudos de todos os seus satélites.'},
   satellite_assembly:{name:'Montagem modular',time:36,cost:[190,140,135,30],stage:4,requires:'satellite_armor',description:'Reduz a produção de cada satélite no Centro Biológico de 18 para 12 segundos.'},
+  planetary_patrol:{name:'Patrulha planetária',time:20,cost:[80,45,20,0],stage:1,description:'Libera a órbita de defesa em planetas para as naves de combate.'},
+  orbital_logistics:{name:'Logística orbital',time:26,cost:[105,60,45,0],stage:2,requires:'planetary_patrol',description:'Reduz em 50% a manutenção de suprimentos em órbita planetária. Sondas também recebem o desconto ao orbitar instalações próprias ou aliadas.'},
   production_line:{name:'Linha de montagem militar',time:26,cost:[130,90,85,15],stage:2,description:'Reduz em 12% o tempo de produção de naves no estaleiro.'},
   fire_control:{name:'Ciclo de disparo avançado',time:32,cost:[185,116,105,34],stage:3,requires:'production_line',description:'As naves de combate disparam 15% mais rápido.'},
   targeting:{name:'Mira de longo alcance',time:25,cost:[125,65,75,12],stage:2,description:'Aumenta em 15% o alcance das plataformas defensivas.'},
+  guided_missiles:{name:'Mísseis teleguiados',time:30,cost:[145,95,100,24],stage:3,description:'Equipe as plataformas defensivas com mísseis que acompanham o alvo e causam 20% a mais de dano no impacto.'},
   defense_grid:{name:'Rede de defesa orbital',time:34,cost:[190,95,140,42],stage:4,requires:'targeting',description:'Aumenta em 25% o dano causado pelas plataformas defensivas.'},
   scan_calibration:{name:'Calibração de sondas',time:21,cost:[85,55,40,0],stage:1,description:'Reduz o escaneamento de uma sonda de 5 para 4 min.'},
   scan_automation:{name:'Análise automatizada',time:26,cost:[110,90,75,12],stage:2,requires:'scan_calibration',description:'Reduz o escaneamento de uma sonda de 4 para 3 min.'},
@@ -179,12 +185,12 @@ const TECH = {
 };
 const ECONOMIC_RESEARCH = new Set(['mining','cargo','industry','trade','deep_mining','bulk_cargo','biology','biosynthesis']);
 const RESEARCH_FACILITIES = {
-  base:['age','mining','cargo','industry'],
+  base:['age','mining','cargo','industry','planetary_patrol','orbital_logistics'],
   refinery:['mining','cargo','industry','deep_mining','bulk_cargo'],
   bio:['biology','satellite_collectors','biosynthesis','satellite_armor','satellite_assembly'],
   shipyard:['production_line','fire_control'],
   lab:['scan_calibration','engine','sensor','warp','scan_automation','fleet_maneuvers','stellar_mapping','deep_space_survey','warp_network'],
-  turret:['targeting','defense_grid']
+  turret:['targeting','guided_missiles','defense_grid']
 };
 function facilityTechnologies(kind,civ) {
   const shared=RESEARCH_FACILITIES[BUILD[kind]?.refines===undefined?kind:'refinery']||[];

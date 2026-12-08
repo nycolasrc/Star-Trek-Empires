@@ -510,6 +510,7 @@ dialog{width:min(600px,calc(100% - 23px));max-height:80dvh;overflow:auto;color:v
   .research-columns{gap:22px}
 }
 .orbit-editor{position:absolute;z-index:8;right:14px;bottom:44px;width:min(224px,calc(100% - 28px));display:grid;gap:9px;padding:11px;border:1px solid #4e737d;border-radius:6px;background:#111e2df5;color:#e1f2f6;box-shadow:0 6px 24px #020711a8}
+#operation:not(.hud-collapsed):not(:has(.build-grid)) .orbit-editor{bottom:calc(44px + max(0px, var(--hud-minimap-height) - var(--hud-actual-height,var(--hud-bottom-height))))}
 .orbit-editor[hidden]{display:none}
 .orbit-heading{display:flex;flex-direction:column;gap:3px;min-width:0}
 .orbit-heading strong{font-size:13px}

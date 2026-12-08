@@ -7,23 +7,43 @@ function showNoticeDialog(title,text) {
   dialog('<h2>'+safe(title)+'</h2><p>'+safe(text)+'</p>'+
     '<div class="cmd-grid"><button data-dialog="close">Fechar</button></div>');
 }
-function showMarket(id,message='') {
+const marketBook=()=> $('modal').open?$('modal').querySelector('[data-market]'):null;
+function showMarket(id) {
   const player=human(), center=at(id);
   if(!tradeCenter(center)||center.owner!==player.id) {
     showNoticeDialog('Centro Comercial','O câmbio exige um Centro Comercial próprio e operacional.');
     return;
   }
-  const rows=MARKET_RESOURCES.map(resource=>{
-    const buy=marketQuote(resource,true), sell=marketQuote(resource,false);
-    const buttons=[['buy','Comprar',buy,player.bank[1]>=buy],['sell','Vender',sell,player.bank[resource]>=MARKET_LOT]];
-    return '<div class="market-row"><div><strong>'+gem(resource)+safe(RES[resource].short)+'</strong><small>'+number(player.bank[resource])+' em estoque</small></div>'+
-      buttons.map(([direction,label,price,enabled])=>'<button type="button" class="list-button" data-dialog="exchange" data-center="'+id+
-        '" data-resource="'+resource+'" data-direction="'+direction+'" aria-label="'+label+' '+MARKET_LOT+' '+safe(RES[resource].name.toLowerCase())+
-        ' por '+price+' suprimentos"'+(enabled?'':' disabled')+'>'+label+' '+MARKET_LOT+'<small>'+gem(1)+number(price)+' suprimentos</small></button>').join('')+'</div>';
-  }).join('');
-  dialog('<h2>Centro Comercial</h2><p>Compre ou venda em lotes de '+MARKET_LOT+'. Os preços variam a cada troca.</p>'+
-    '<div class="market-balance">'+gem(1)+'<strong>'+number(player.bank[1])+'</strong> suprimentos disponíveis</div>'+
-    '<div class="market-book">'+rows+'</div><p class="market-status" role="status">'+safe(message)+'</p>');
+  const rows=MARKET_RESOURCES.map(resource=>'<div class="market-row" data-market-resource="'+resource+'"><div><strong>'+gem(resource)+
+    safe(RES[resource].short)+'</strong><small data-market-stock></small><small data-market-price></small></div>'+
+    [['buy','Comprar'],['sell','Vender']].map(([direction,label])=>'<button type="button" class="list-button" data-dialog="exchange" data-center="'+id+
+      '" data-resource="'+resource+'" data-direction="'+direction+'">'+label+' '+MARKET_LOT+'<small>'+gem(1)+'<span></span></small></button>').join('')+'</div>').join('');
+  dialog('<h2>Centro Comercial</h2><p>A cotação é compartilhada por todas as civilizações. Compras aumentam o preço e vendas reduzem, em lotes de '+MARKET_LOT+'.</p>'+
+    '<div class="market-balance">'+gem(1)+'<strong></strong> suprimentos disponíveis</div>'+
+    '<div class="market-book" data-market="'+id+'">'+rows+'</div><p class="market-status" role="status"></p>');
+  refreshMarket();
+}
+function refreshMarket(message) {
+  const book=marketBook();
+  if(!book) return;
+  const player=human(),center=at(Number(book.dataset.market));
+  if(!tradeCenter(center)||center.owner!==player.id) {
+    showNoticeDialog('Centro Comercial','O câmbio exige um Centro Comercial próprio e operacional.');return;
+  }
+  const content=$('modalContent');
+  content.querySelector('.market-balance strong').textContent=number(player.bank[1]);
+  for(const row of book.children) {
+    const resource=Number(row.dataset.marketResource);
+    row.querySelector('[data-market-stock]').textContent=number(player.bank[resource])+' em estoque';
+    row.querySelector('[data-market-price]').textContent='Cotação base '+number(game.marketPrices[resource]);
+    for(const button of row.querySelectorAll('button')) {
+      const buy=button.dataset.direction==='buy',price=marketQuote(resource,buy);
+      button.disabled=buy?player.bank[1]<price:player.bank[resource]<MARKET_LOT;
+      button.querySelector('small span').textContent=number(price)+' suprimentos';
+      button.setAttribute('aria-label',(buy?'Comprar ':'Vender ')+MARKET_LOT+' '+RES[resource].name.toLowerCase()+' por '+price+' suprimentos');
+    }
+  }
+  if(message!==undefined) content.querySelector('.market-status').textContent=message;
 }
 function gameMenu() {
   closeOrbitSettings();closeQuick();hideDrawer();
@@ -80,6 +100,10 @@ function validSnapshot(candidate) {
   if(candidate.meteors!==undefined&&(!Array.isArray(candidate.meteors)||candidate.meteors.length>3||candidate.meteors.some(m=>
     !m?.meteor||!METEORS[m.type]||!Array.isArray(m.contacts)||
     ![m.id,m.x,m.y,m.hp,m.maxHp,m.r,m.speed,m.damage,m.angle,m.remaining].every(Number.isFinite)))) return false;
+  if(candidate.guidedMissiles!==undefined&&(!Array.isArray(candidate.guidedMissiles)||candidate.guidedMissiles.some(missile=>
+    !missile||!ids.has(missile.owner)||!Number.isInteger(missile.id)||!Number.isInteger(missile.target)||
+    ![missile.x,missile.y,missile.angle,missile.damage,missile.left].every(Number.isFinite)||
+    missile.damage<=0||missile.left<=0||missile.left>GUIDED_MISSILE_LIFETIME))) return false;
   if(candidate.stars!==undefined&&(!Array.isArray(candidate.stars)||candidate.stars.length>MAX_STELLAR_BODIES||
     candidate.stars.some((star,index)=>!star||star.id!==-1-index||!Number.isInteger(star.type)||!STELLAR_PROFILES[star.type]||
       star.r!==STELLAR_PROFILES[star.type].r||![star.x,star.y,star.seed,star.nextPulse].every(Number.isFinite)||
@@ -101,7 +125,7 @@ function validSnapshot(candidate) {
   }
   if(candidate.marketPrices!==undefined&&(!Array.isArray(candidate.marketPrices)||candidate.marketPrices.length!==4||
     MARKET_RESOURCES.some(resource=>!Number.isInteger(candidate.marketPrices[resource])||
-      candidate.marketPrices[resource]<20||candidate.marketPrices[resource]>300))) return false;
+      candidate.marketPrices[resource]<MARKET_PRICE_LIMITS[0]||candidate.marketPrices[resource]>MARKET_PRICE_LIMITS[1]))) return false;
   return candidate.planets.every((p,i)=>p&&p.id===i&&PLANETS[p.type]&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&
     Number.isFinite(p.r)&&Array.isArray(p.reserves)&&p.reserves.length===4&&(p.controller==null||ids.has(p.controller))&&
     (p.capture==null||ids.has(p.capture.owner)&&Number.isFinite(p.capture.since)&&p.capture.since>=0&&p.capture.since<=candidate.time));
@@ -190,8 +214,7 @@ $('modal').addEventListener('click',event=>{
       const direction=button.dataset.direction;
       if(direction!=='buy'&&direction!=='sell') break;
       const done=gameAction('exchange',{entity:id,resource,buy:direction==='buy'},()=>marketExchange(human(),at(id),resource,direction==='buy'));
-      showMarket(id,done?(isLanGame()?'Ordem de troca enviada.':direction==='buy'?'Compra concluída.':'Venda concluída.'):'A troca está indisponível. Confira o saldo e o Centro Comercial.');
-      $('modalContent').querySelector('[data-direction="'+direction+'"][data-resource="'+resource+'"]:enabled')?.focus();
+      refreshMarket(done?(isLanGame()?'Ordem de troca enviada.':direction==='buy'?'Compra concluída.':'Venda concluída.'):'A troca está indisponível. Confira o saldo e o Centro Comercial.');
       refreshHud(true);
       break;
     }
@@ -352,7 +375,7 @@ function frame(now) {
   previousFrame=now;renderTime+=elapsed;
   if(game&&!$('operation').hidden) {
     const networked=isLanGame();
-    const running=!networked&&!ui.paused&&!$('modal').open&&!game.result;
+    const running=!networked&&!ui.paused&&(!$('modal').open||marketBook())&&!game.result;
     if(running) {
       accumulator+=elapsed*game.config.speed;
       while(accumulator>=SIMULATION_STEP) {tick(SIMULATION_STEP);accumulator-=SIMULATION_STEP;}
@@ -362,7 +385,7 @@ function frame(now) {
     ui.waypoints=ui.waypoints.filter(waypoint=>renderTime-waypoint.time<.80);
     drawWorld();
     hudElapsed+=elapsed;
-    if(hudElapsed>.20) {hudElapsed=0;refreshHud();if($('researchPanel').open) refreshResearch();}
+    if(hudElapsed>.20) {hudElapsed=0;refreshHud();refreshMarket();if($('researchPanel').open) refreshResearch();}
   } else if(currentPage!=='home') {
     const staticReady=!prefs.motion&&landingBase&&landingW===$('galaxy').clientWidth&&landingH===$('galaxy').clientHeight;
     if(!staticReady) drawLanding();

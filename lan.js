@@ -188,7 +188,7 @@ function applyLanFrame(connection,frame) {
   if(opening&&!geo) throw Error('O servidor não enviou o mapa completo.');
   if(geo) connection.collections={};
   const collections=connection.collections;
-  const oldPoses=!geo?new Map(game.units.map(unit=>[unit.id,renderShipPose(unit)])):new Map();
+  const oldPoses=!geo?new Map([...game.units,...game.guidedMissiles].map(unit=>[unit.id,renderShipPose(unit)])):new Map();
   for(const [key,changes] of Object.entries(frame.records)) {
     const entries=collections[key]??=new Map();
     for(const [id,value] of changes) {
