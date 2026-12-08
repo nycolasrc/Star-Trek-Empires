@@ -1,16 +1,4 @@
 const FACILITY_ART = {
-  post:{color:'#ffc477',rows:[
-    '....######....','...#oo++oo#...','..#+o++++o+#..',
-    '###+o++++o+###','#*++......++*#','#@o+......+o@#',
-    '#*++......++*#','###+o++++o+###','..#+******+#..',
-    '...#o@@@@o#...','....######....'
-  ]},
-  refinery:{color:'#e7a7fb',rows:[
-    '...####...####...','..#o**o#.#o**o#..','..#+**o#.#o**+#..',
-    '###+o++###++o+###','#o++o++ooo++o++o#',
-    '#o*++*+oo+*++*o#','#o*++*+@@+*++*o#','#o*++*+oo+*++*o#',
-    '###++.+**+..++###','..#++.+**+..++#..','...#############...'
-  ]},
   hangar:{color:'#bed28b',rows:[
     '...############....','..#oooooooooooo#...','.#o+++oooo+++oo+#..',
     '#o++++oooo++++oo+#.','#oo************oo#.',
@@ -33,10 +21,10 @@ const FACILITY_ART = {
 };
 const STRUCTURE_MARKER_ART = {
   base:['o...o...o','oo..o..oo','.ooooooo.','..oo@oo..','ooo@@@ooo','..oo@oo..','.ooooooo.','oo..o..oo','o...o...o'],
-  post:['oo.....oo','ooooooooo','oo.....oo','.oo...oo.','..o.@.o..','...ooo...','....o....','...ooo...','...ooo...'],
-  refinery:['.oo......','.oo......','.oo..oo..','.oo..oo..','ooooooo..','oo@ooooo.','oo@oo@oo.','ooooooooo','ooooooooo'],
-  refinery_crystal:['..@......','.o@o..@..','.o@o.o@o.','oo@ooo@o.','oo@ooo@oo','.ooooooo.','..ooooo..','ooooooooo','..ooooo..'],
-  refinery_rare:['....o....','...o@o...','..o@@@o..','....@....','o.......o','oo.....oo','.ooooooo.','..oo.oo..','...ooo...'],
+  post:['...ooo...','...o@o...','...o@o...','..oo@oo..','.o@@@@@o.','oo@o@o@oo','o@@o.o@@o','ooo...ooo','.........'],
+  refinery:['.ooo.ooo.','.o@o.o@o.','.o@o.o@o.','.o@ooo@o.','oo@o@o@oo','oo@o@o@oo','.ooooooo.','...ooo...','...o@o...'],
+  refinery_crystal:['....o....','...o@o...','...@@@...','..o@@@o..','.oo@@@oo.','.o@@@@@o.','..o@@@o..','...o@o...','....o....'],
+  refinery_rare:['oo.....oo','o@o...o@o','.ooooooo.','..o@@@o..','..o@o@o..','..o@@@o..','.ooooooo.','o@o...o@o','oo.....oo'],
   bio:['...ooo...','..oo@oo..','..ooooo..','...ooo...','.oo.o.oo.','oo@ooo@oo','oo@o.o@oo','.oo...oo.','.........'],
   satellite:['....@....','...o@o...','....o....','oo..o..oo','o@oo@oo@o','oo..o..oo','....o....','...ooo...','.........'],
   market:['ooo...ooo','o@o...o@o','o.o...o.o','ooooooooo','..o@@@o..','ooooooooo','o.o...o.o','o@o...o@o','ooo...ooo'],
@@ -55,8 +43,7 @@ function structureMarkerSprite(kind,color) {
   for(const [y,row] of rows.entries()) for(let x=0;x<row.length;x++) {
     if(row[x]!=='.') ctx.fillRect(x,y,3,3);
   }
-  const resource=BUILD[kind]?.refines;
-  paintPixelRows(ctx,rows,{o:color,'@':RES[resource]?.color||STATION_LIGHTS[kind]?.[2]||'#e2f2fa'},1);
+  paintPixelRows(ctx,rows,{o:color,'@':STATION_LIGHTS[kind]?.[2]||'#e2f2fa'},1);
   structureMarkerCache.set(key,sprite);
   return sprite;
 }
@@ -291,7 +278,7 @@ function drawCommandIcon(icon,civ) {
   }
   if(category==='build'||category==='train') {
     const sprite=shipSprite(civ,key,category==='build');
-    if(category==='build'&&(Object.hasOwn(STATION_ART,key)||key==='turret')) {
+    if(category==='build'&&(hasStationArt(key)||key==='turret')) {
       ctx.drawImage(sprite,1,1,26,26);
     } else {
       ctx.drawImage(sprite,-2,-2,32,32);
@@ -360,7 +347,11 @@ const STATION_LIGHTS = {
   base:['#13445e','#4194af','#a6e8ff'],
   lab:['#173a68','#4c89ce','#b4eaff'],
   bio:['#19473f','#3e9365','#bcf998'],
-  market:['#603a25','#bf7839','#ffe2a1']
+  market:['#603a25','#bf7839','#ffe2a1'],
+  post:['#56361e','#b57832','#ffce83'],
+  refinery:['#243b59','#658db4',RES[0].color],
+  refinery_crystal:['#114957','#359aa7',RES[2].color],
+  refinery_rare:['#472a5d','#a465ba',RES[3].color]
 };
 
 const STATION_EQUIPMENT = {
@@ -371,7 +362,11 @@ const STATION_EQUIPMENT = {
   dock:['@...@','a.o.a','a.o.a','a...a','o@@@o'],
   freight:['ao.oa','a@.oa','ao.@a','ao.oa'],
   core:['.ooo.','oa@ao','o@@@o','oa@ao','.ooo.'],
-  beacon:['.@.','oao','.o.']
+  beacon:['.@.','oao','.o.'],
+  ore:['aa.aa','a@.a@','oo.oo','a@.a@','aa.aa'],
+  furnace:['.ooo.','oaoao','oa@ao','oaoao','oa@ao','oaoao','.ooo.'],
+  prism:['..o..','..a..','.o@o.','.a@a.','oa@@o','.o@o.','..o..'],
+  separator:['.aaa.','ao.oa','a.@.a','ao.oa','.aaa.']
 };
 const COMMAND_BRIDGES = [
   ['...o...','..oao..','.oa@ao.','oa@@@ao','.oaoao.','..ooo..'],
@@ -453,8 +448,36 @@ const STATION_ART = {
   ]
 };
 
+const INDUSTRIAL_ART = {
+  post:{
+    ports:[[16,4],[27,23],[5,23]],
+    rails:[[[16,4],[16,13],[27,23]],[[16,13],[5,23]],[[5,23],[16,26],[27,23]]],
+    decks:[[8,14,10,9,'bar','ore'],[24,14,10,9,'bar','ore'],[16,24,13,10,'bar','ore'],
+      [16,16,16,16,'ring','separator']]
+  },
+  refinery:{
+    ports:[[16,27]],
+    rails:[[[8,6],[24,6],[24,22],[8,22],[8,6]],[[8,22],[16,27],[24,22]]],
+    decks:[[16,8,10,9,'bar','sensors'],[16,22,14,10,'block','freight'],
+      [8,14,13,21,'block','furnace'],[24,14,13,21,'block','furnace']]
+  },
+  refinery_crystal:{
+    ports:[[16,28]],
+    rails:[[[5,15],[8,21],[16,28],[24,21],[27,15]],[[8,12],[16,8],[24,12]]],
+    decks:[[7,18,10,14,'keel','prism'],[25,18,10,14,'keel','prism'],[16,24,11,10,'keel','cells'],
+      [16,12,16,23,'keel','prism']]
+  },
+  refinery_rare:{
+    ports:[[16,27]],
+    rails:[[[6,7],[26,7],[26,23],[16,27],[6,23],[6,7]],[[6,7],[26,23]],[[26,7],[6,23]]],
+    decks:[[6,7,10,10,'ring','separator'],[26,7,10,10,'ring','separator'],[6,23,10,10,'ring','cells'],
+      [26,23,10,10,'ring','cells'],[16,15,18,18,'ring','separator']]
+  }
+};
+const hasStationArt=kind=>Object.hasOwn(STATION_ART,kind)||Object.hasOwn(INDUSTRIAL_ART,kind);
+
 function paintStation(ctx,civ,kind) {
-  const {rails,decks}=STATION_ART[kind][civ];
+  const {rails,decks,ports}=INDUSTRIAL_ART[kind]||STATION_ART[kind][civ];
   const {hull,engine}=CIVS[civ], [shadow,mid,light,edge]=hull;
   const [well,display,signal]=STATION_LIGHTS[kind];
   const cell=canvas(32),art=cell.getContext('2d');
@@ -485,15 +508,15 @@ function paintStation(ctx,civ,kind) {
   }
   for(const points of rails) paintRail(points,4,shadow);
   for(const points of rails) {
-    paintRail(points,2,light);
-    paintRail(points,1,mid);
+    paintRail(points,2,ports?signal:light);
+    paintRail(points,1,ports?display:mid);
     for(const [x,y] of points) mark(x,y,1,1,engine);
   }
   for(const [x,y,w,h,shape,equipment] of decks) {
     face(x,y,w,h,shape,'#101925');
     face(x,y,w-1,h-1,shape,shadow);
     face(x,y-.55,w-2,h-2,shape,light);
-    face(x,y+.5,w-3,h-4,shape,mid);
+    face(x,y+.5,w-3,h-4,shape,ports?display:mid);
     face(x,y,w-5,h-5,shape,well);
 
     const bridge=equipment==='bridge';
@@ -520,6 +543,12 @@ function paintStation(ctx,civ,kind) {
       mark(x+1,y+h/2-2,1,1,engine);
       mark(x-2,y-h/2+2,4,1,edge);
     }
+  }
+  for(const [x,y] of ports||[]) {
+    mark(x-3,y-3,6,6,shadow);
+    mark(x-2,y-2,4,4,light);
+    mark(x-2,y-2,3,3,well);
+    mark(x-1,y-1,2,2,signal);
   }
   ctx.imageSmoothingEnabled=false;
   ctx.drawImage(cell,0,0,ctx.canvas.width,ctx.canvas.height);

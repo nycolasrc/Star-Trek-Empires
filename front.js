@@ -135,7 +135,7 @@ function showLibrary(page) {
     contents=Object.entries(TECH).map(([key,tech])=>'<article class="pane"><div class="overline">'+(key==='age'?'PROGRESSÃO':'ESTÁGIO '+tech.stage)+'</div><h3>'+tech.name+
       '</h3><p>'+tech.description+'</p><p>'+costText(tech.cost)+'</p></article>').join('');
   } else if(page==='settings') {
-    contents='<article class="pane"><h3>Preferências</h3><div class="toggles">'+[['sound','Efeitos sonoros'],['motion','Animações do fundo e da câmera'],['planetMotion','Rotação de planetas e estrelas'],
+    contents='<article class="pane"><h3>Preferências</h3><div class="toggles">'+[['sound','Efeitos sonoros'],['motion','Animações do fundo, da câmera e das instalações'],['planetMotion','Rotação de planetas e estrelas'],
       ['theme','Cores da civilização no painel']].map(([key,label])=>'<label><input type="checkbox" data-pref="'+key+'"'+(prefs[key]?' checked':'')+'>'+label+'</label>').join('')+'</div></article>'+soundSettingsMarkup();
   } else if(page==='campaign') {
     contents=CAMPAIGNS.map((mission,i)=>'<article class="pane mission-card"><h3>'+mission.name+'</h3><p>'+mission.desc+
