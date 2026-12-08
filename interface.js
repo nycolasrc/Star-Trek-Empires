@@ -629,6 +629,18 @@ function refreshThreatAlerts() {
   const message=[combat?'Alerta vermelho. Combate inimigo.':'',meteor?'Alerta amarelo. Meteoro em trânsito.':''].filter(Boolean).join(' ');
   if(status.textContent!==message) status.textContent=message;
 }
+function refreshFleetTotals(owner) {
+  const totals={worker:0,scout:0,satellite:0};
+  const fleet=runtime.nextIndex>0?unitsOf(owner):game.units;
+  for(const unit of fleet) {
+    if(unit.owner===owner&&alive(unit)&&Object.hasOwn(totals,unit.kind)) totals[unit.kind]++;
+  }
+  for(const counter of $('hudFleet').children) {
+    const count=number(totals[counter.dataset.fleetKind]);
+    const value=counter.lastElementChild;
+    if(value.textContent!==count) value.textContent=count;
+  }
+}
 function refreshHud(force=false) {
   if(!game||$('operation').hidden) return;
   const p=human();
@@ -732,6 +744,7 @@ function refreshHud(force=false) {
   $('idleScoutCount').textContent=idleScoutCount;
   $('idle').setAttribute('aria-label','Selecionar naves de extração ociosas · '+idleCount);
   $('idleScouts').setAttribute('aria-label','Selecionar sondas ociosas · '+idleScoutCount);
+  refreshFleetTotals(p.id);
   const stage=ROMAN_STAGES[p.stage-1]||p.stage,maxStage=ROMAN_STAGES[game.config.maxStage-1]||game.config.maxStage;
   $('stageNumber').textContent=stage;
   $('stageLimit').textContent='Limite '+maxStage;

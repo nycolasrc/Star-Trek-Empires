@@ -115,7 +115,7 @@
 .hud-stage-copy{display:grid;gap:1px}
 .hud-stage-copy b{color:#deedfa;font-size:11px}
 .hud-stage-copy small{color:var(--sub);font-size:9px}
-.hud-match{justify-self:stretch;gap:8px;padding:0 clamp(6px,1vw,18px);white-space:nowrap;color:var(--sub);font-size:10px}
+.hud-match{container-type:inline-size;justify-self:stretch;gap:8px;padding:0 clamp(6px,1vw,18px);white-space:nowrap;color:var(--sub);font-size:10px}
 #clock{color:#e4f2ff;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
 #hudSpeed{padding-left:8px;border-left:1px solid #3a526a}
 #clock,#hudSpeed{flex:none}
@@ -148,9 +148,12 @@
 @media(prefers-reduced-motion:no-preference){
   .hud-alert-motion .hud-alert-icon{animation:hud-alert-pulse 1.05s ease-in-out infinite}
 }
-@media(max-width:1280px){
+@container(max-width:370px){
   .hud-alert-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .hud-alert{padding-inline:3px;min-height:22px}
+}
+@container(max-width:155px){
+  .hud-match:has(.hud-alerts:not([hidden])) :is(#hudDifficulty,#hudSpeed){display:none}
 }
 .hud-right{justify-content:flex-end;gap:4px;padding:0 7px 0 5px;background:#121e2d;border-left:1px solid #293d54}
 .hud-civilization{gap:5px;padding-right:6px;color:var(--faction,#8bf0eb);white-space:nowrap}
@@ -346,7 +349,7 @@ dialog{width:min(600px,calc(100% - 23px));max-height:80dvh;overflow:auto;color:v
   .stock-item{grid-template-columns:20px minmax(max-content,1fr);column-gap:4px;padding-inline:4px}
   .stock-item .gem{width:20px;height:24px}
 }
-@media(max-width:1200px){
+@media(max-width:1400px){
   #operation{--hud-top-height:70px}
   .hud-top{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:36px minmax(0,1fr)}
   .hud-economy{grid-column:1/-1;border-bottom:1px solid #293d54}
@@ -908,20 +911,33 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
   #operation #hudDifficulty{display:none}
 }
 
-.hud-top{grid-template-columns:max-content minmax(0,1fr) auto auto}
+.hud-top{grid-template-columns:max-content minmax(0,1fr) auto auto auto}
+.hud-fleet{display:flex;align-items:center;align-self:center;gap:4px;padding-inline:6px;border-inline-start:1px solid #31465c}
+.fleet-total{display:flex;align-items:center;gap:3px;padding:2px 4px;background:#142133;border-radius:3px;white-space:nowrap}
+.fleet-total canvas{width:21px;height:21px;image-rendering:pixelated}
+.fleet-total b{font:700 11px var(--mono);font-variant-numeric:tabular-nums;color:#edf6ff}
+.fleet-label{font-size:10px;color:#a9c3d9}
 #viewActions{align-self:center;justify-self:end;gap:3px;margin:0 5px;padding:0;background:transparent;border:0}
 #viewActions button{min-height:25px;padding:3px 6px;white-space:nowrap}
 #viewActions #mapPlanets{min-width:27px}
 #notices,#drawer{top:10px}
-@media(max-width:1200px){
-  #operation{--hud-top-height:70px}
-  .hud-top{grid-template-columns:minmax(0,1fr) auto auto}
+@media(max-width:1800px){
+  .fleet-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
-@media(max-width:620px){
+@media(min-width:1401px) and (max-width:1600px){
+  #sectorLabel{display:none}
+}
+@media(max-width:1400px){
+  #operation{--hud-top-height:70px}
+  .hud-top{grid-template-columns:minmax(0,1fr) auto auto auto}
+}
+@media(max-width:655px){
   #operation{--hud-top-height:98px}
   .hud-top{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:35px 32px 30px}
   .hud-right{grid-column:2;grid-row:2}
-  #viewActions{grid-column:1/-1;grid-row:3}
+  .hud-fleet{grid-column:1;grid-row:3;justify-self:start;padding-inline:5px;border:0}
+  .fleet-total canvas{width:18px;height:18px}
+  #viewActions{grid-column:2;grid-row:3}
 }
 
 .sound-settings{grid-column:1/-1}

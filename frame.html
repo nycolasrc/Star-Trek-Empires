@@ -147,6 +147,11 @@
       </div>
       <span id="hudAlertStatus" class="visually-hidden" role="status"></span>
     </div>
+    <div id="hudFleet" class="hud-fleet" role="group" aria-label="Total de naves por tipo">
+      <div class="fleet-total" data-fleet-kind="worker" title="Operárias"><canvas data-hud-ship="worker" width="24" height="24" aria-hidden="true"></canvas><span class="fleet-label">Operárias</span><b>0</b></div>
+      <div class="fleet-total" data-fleet-kind="scout" title="Sondas"><canvas data-hud-ship="scout" width="24" height="24" aria-hidden="true"></canvas><span class="fleet-label">Sondas</span><b>0</b></div>
+      <div class="fleet-total" data-fleet-kind="satellite" title="Satélites"><canvas data-hud-ship="satellite" width="24" height="24" aria-hidden="true"></canvas><span class="fleet-label">Satélites</span><b>0</b></div>
+    </div>
     <div id="viewActions" role="group" aria-label="Visualização do mapa">
       <button type="button" data-zoom="galaxy" aria-pressed="false" title="Alternar visão galáctica">Galáctica</button>
       <button type="button" id="routes" aria-pressed="false" title="Rotas logísticas (L)">Rotas</button>
