@@ -58,6 +58,7 @@ const COMMAND_HELP = {
 };
 function commandHelp(action) {
   const [type,key]=action.split(':');
+  if(type==='deploySatellite') return ['build:satellite',BUILD.satellite.description];
   if(type==='build') return [action,BUILD[key].description];
   if(type==='train') return [action,UNIT[key].description+' Manutenção base de '+formatSupplyRate(UNIT[key].upkeep)+' suprimentos/min.'];
   if(type==='planetSignal') return [action,PLANET_SIGNALS[key].description];
@@ -297,6 +298,7 @@ function openOperation(restore) {
     ctx.drawImage(shipSprite(p.civ,kind,kind==='base'),0,0,icon.width,icon.height);
   }
   $('operation').style.setProperty('--faction',prefs.theme?CIVS[p.civ].theme:'#8bf0eb');
+  $('operation').classList.toggle('domination-mode',game.config.victory==='domination');
   if(!restore) toast('Estação de Comando operacional.');
   if(game.result) revealResult();
   refreshHud(true);
@@ -336,8 +338,9 @@ function planetPanel(planet,level) {
     minerals='<div class="planet-reserves"><div class="planet-pie"'+chart+' aria-hidden="true"></div>'+
       '<div class="planet-reserve-key" aria-label="Reservas restantes">'+labels+'</div></div>';
   }
-  const scanners=ownScan?[]:unitsOf(player.id).filter(unit=>alive(unit)&&surveyingPlanet(unit,planet));
-  const showSurvey=!ownScan&&(scanners.length||player.surveys[planet.id]>0);
+  const canScan=canSurveyPlanet(player.id,planet);
+  const scanners=canScan?unitsOf(player.id).filter(unit=>alive(unit)&&surveyingPlanet(unit,planet)):[];
+  const showSurvey=canScan&&(scanners.length||player.surveys[planet.id]>0);
   const territory=game.config.victory==='domination'&&level>=2?planetTerritoryPanel(planet):'';
   return '<div class="planet-info planet-information"><canvas id="portrait" width="64" height="64" aria-hidden="true"></canvas><div><h3>'+safe(title)+'</h3><p>'+category+(depletion?' · <span class="survey-state depleted">'+depletion+'</span>':'')+
     '</p><p>'+(scanned?type.atmosphere+(planet.hazard?' · interferência local':''):level===2?'Predominância · '+dominant.slice(0,2).map(item=>RES[item.index].short).join(' e '):
@@ -345,14 +348,18 @@ function planetPanel(planet,level) {
     (showSurvey?surveyProgress(player.id,planet,scanners,{showRates:true}):'')+'</div>';
 }
 function planetTerritoryPanel(planet) {
-  const controller=faction(planet.controller),capture=planet.capture;
-  const status=controller&&!controller.defeated?'Controle · '+controller.name:'Sem controle';
-  const elapsed=capture?Math.floor(clamp(game.time-capture.since,0,DOMINATION_CAPTURE_TIME)):0;
-  return '<div class="planet-territory"><b>'+safe(status)+'</b>'+
-    (capture?'<span>Ocupação · '+safe(faction(capture.owner).name)+' · '+elapsed+'/'+DOMINATION_CAPTURE_TIME+' s</span>'+
-      '<progress value="'+elapsed+'" max="'+DOMINATION_CAPTURE_TIME+'" aria-label="Progresso de ocupação"></progress>':'')+'</div>';
+  const controller=faction(planet.controller);
+  const active=controller&&!controller.defeated;
+  return '<div class="planet-territory"'+(active?' style="--territory-color:'+safe(controller.color)+'"':'')+'><b>'+
+    (active?'Dominado por '+safe(controller.name):'Sem domínio')+'</b></div>';
 }
 function economicFacilitySummary(entity,player) {
+  if(entity.kind==='satellite') {
+    const star=starAt(entity.stellarOrbit?.star),profile=STELLAR_PROFILES[star?.type];
+    return profile?'<div class="metric-row facility-economy"><span>'+gem(2)+' <b>'+profile.crystalYield+
+      ' cristais por pulso</b></span><span>Órbita · '+profile.name+'</span><span>'+
+      number(entity.crystalsHarvested||0)+' cristais captados</span></div>':'';
+  }
   if(entity.build<1) return '';
   if(entity.kind==='bio') {
     const rate=formatSupplyRate(bioSupplyRate(player));
@@ -423,11 +430,17 @@ function entitiesPanel(entities) {
 }
 function facilityCommands(entity) {
   const p=human();
-  if(entity.build<1) return '<p class="action-hint">Atribua operárias para concluir a construção.</p>';
+  if(entity.build<1) return '<p class="action-hint">'+(entity.stellarOrbit?
+    'Montagem em órbita · '+Math.floor(entity.build*100)+'%':'Atribua operárias para concluir a construção.')+'</p>';
   const commandButtons=[];
   const capacity=populationCapacity(p.id);
   const noSlots=populationCommitted(p.id)>=capacity;
   if(entity.kind==='market') commandButtons.push(cmd('openMarket','Comprar e vender','Abrir câmbio',{hot:true}));
+  if(entity.kind==='bio') {
+    const hasDwarfs=game.stars.some(star=>STELLAR_PROFILES[star.type].crystalYield);
+    commandButtons.push(cmd('deploySatellite','Lançar satélite',hasDwarfs?costSummary(BUILD.satellite.cost):'Sem estrelas anãs no mapa',{
+      hot:true,disabled:!hasDwarfs||!hasCost(p,BUILD.satellite.cost),note:'Captura cristais de pulsos'}));
+  }
   if(entity.kind==='base'||entity.kind==='shipyard'||entity.kind==='market') {
     for(const unit of UNITS) {
       if(!stationCanTrain(entity,unit.key)||p.stage<unit.stage) continue;
@@ -492,11 +505,11 @@ function planetCommands(planet,entities) {
       if(pressed||canSignal) actions.push(cmd('planetSignal:'+kind,signal.label,pressed?'Toque para remover':'Sinal de equipe',{pressed}));
     }
   }
-  if(!hasOwnSurvey(p.id,planet)) {
+  if(canSurveyPlanet(p.id,planet)) {
     const candidates=surveyShips(planet,scouts);
     const proceeding=candidates.length&&candidates.every(unit=>surveyingPlanet(unit,planet));
     const detail=proceeding?'Escaneamento em andamento':!candidates.length?'Requer sonda':scouts.length?'Usar sondas selecionadas':'Enviar sonda mais próxima';
-    actions.push(cmd('scan','Escanear planeta',detail,{hot:true,disabled:proceeding||!candidates.length}));
+    actions.push(cmd('scan',hasOwnSurvey(p.id,planet)?'Reescanear planeta':'Escanear planeta',detail,{hot:true,disabled:proceeding||!candidates.length}));
   }
   if(canMinePlanet(p.id,planet)&&planet.reserves.some(amount=>amount>0)) {
     const detail=base?'Ponto de reunião':!workers.length?'Selecione operárias':'Atribuir '+workers.length+' operária'+(workers.length>1?'s':'');
@@ -545,7 +558,8 @@ function starPanel(star) {
   return '<div class="planet-info"><canvas id="stellarPortrait" width="64" height="64" aria-hidden="true"></canvas><div><h3>'+
     profile.name+'</h3><p class="stellar-status">'+status+'</p><div class="facts"><span>Alcance '+number(profile.range)+' u</span>'+
     '<span>Casco −'+profile.hullLoss+'</span><span>Escudo −'+profile.shieldLoss+'</span>'+
-    '<span>Velocidade −'+Math.round(profile.slow*100)+'% por '+profile.slowTime+' s</span></div></div></div>';
+    '<span>Velocidade −'+Math.round(profile.slow*100)+'% por '+profile.slowTime+' s</span>'+
+    (profile.crystalYield?'<span>'+profile.crystalYield+' cristais por satélite a cada pulso</span>':'')+'</div></div></div>';
 }
 function meteorPanel(meteor) {
   const profile=METEORS[meteor.type];
@@ -756,7 +770,8 @@ function refreshHud(force=false) {
     const required=dominationRequired();
     updateMarkup($('mission'),'<b>'+title+'</b><br>'+number(controlled)+' / '+number(game.planets.length)+' planetas · '+percent+'%'+
       '<br>Meta '+dominationPercent(game.config.domination)+'% · '+number(required)+(required===1?' planeta':' planetas')+
-      '<progress value="'+controlled+'" max="'+required+'" aria-label="Progresso da dominação"></progress>');
+      '<progress value="'+controlled+'" max="'+required+'" aria-label="Progresso da dominação"></progress>'+
+      '<span class="mission-scan-key">Em escaneamento</span>');
     return;
   }
   const line=goal==='scan'?p.scanCount+'/3 escaneamentos':goal==='supply'?number(p.totalDelivered)+'/1.600 entregues':
@@ -791,7 +806,10 @@ function assignGather(planet,resource,append=false,baseOnly=false) {
   closeQuick();setMode(null);refreshHud(true);
 }
 function assignScan(planet,append=false) {
-  if(hasOwnSurvey(human().id,planet)) {toast(planet.name+' já foi escaneado por você.');return;}
+  if(!canSurveyPlanet(human().id,planet)) {
+    toast(game.config.victory==='domination'?planet.name+' já está sob seu controle.':planet.name+' já foi escaneado por você.');
+    return;
+  }
   const units=surveyShips(planet);
   if(!units.length) {toast('Produza uma sonda ou uma nave científica.','warn');return;}
   const ready=units.filter(unit=>!surveyingPlanet(unit,planet));
@@ -834,6 +852,7 @@ function executeCommand(action,event) {
     case 'train':if(!orderProduction(base,'unit',argument)) toast('Produção indisponível.','warn');break;
     case 'openResearch':if(base) openResearch(base);break;
     case 'openMarket':if(base) showMarket(base.id);break;
+    case 'deploySatellite':if(satelliteCenter(base)) setMode({order:type,source:base.id},orderPrompt('Escolha uma estrela anã'));break;
     case 'buildMenu':setMode({catalog:true});break;
     case 'build':setMode({build:argument},orderPrompt(BUILD[argument].refines===undefined?'Posicione a construção':
       'Refinaria a até '+REFINERY_PIPE_RANGE+' u de um Posto', '+ Fila para repetir')+(touchLayout.matches?'':' · Shift repete'));break;

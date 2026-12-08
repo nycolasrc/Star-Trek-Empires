@@ -145,7 +145,24 @@ function openPlanetExtraction(planet,position,append) {
   chooseResource(planet,position.x,position.y,append);
   return true;
 }
+function launchSelectedSatellite(star) {
+  const center=at(ui.mode?.source);
+  if(!satelliteCenter(center)||center.owner!==human().id) {
+    toast('Selecione um Centro Biológico operacional.','warn');
+    return false;
+  }
+  if(!STELLAR_PROFILES[star?.type]?.crystalYield) {
+    toast('Escolha uma estrela anã para lançar o satélite.','warn');
+    return false;
+  }
+  if(!nextSatelliteOrbit(star)) {toast('A órbita dessa estrela está sem espaço.','warn');return false;}
+  if(!hasCost(human(),BUILD.satellite.cost)) {toast('Recursos insuficientes para lançar o satélite.','warn');return false;}
+  const launched=gameAction('deploySatellite',{entity:center.id,star:star.id},()=>deploySatellite(center,star));
+  if(launched) toast(isLanGame()?'Lançamento solicitado.':'Satélite em montagem na órbita da '+STELLAR_PROFILES[star.type].name.toLowerCase()+'.');
+  return Boolean(launched);
+}
 function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlanets,touch=false) {
+  if(explicit==='deploySatellite') return launchSelectedSatellite(clickedStar(point,(touch?16:8)/view.zoom));
   if(explicit==='context') explicit=null;
   const p=human();
   const chosen=selectedEntities();
@@ -237,6 +254,7 @@ function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlan
     return true;
   }
   if(targeted?.structure&&ally(p.id,targeted.owner)&&workers.length) {
+    if(targeted.stellarOrbit&&targeted.build<1) {toast('O satélite está em montagem orbital.');return true;}
     if(targeted.build<1||targeted.hp<targeted.maxHp) {
       const type=targeted.build<1?'build':'repair';
       for(const unit of workers) orderShip(unit,{type,target:targeted.id},append);
@@ -259,7 +277,7 @@ function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlan
   if(planet) {
     if(openPlanetExtraction(planet,position,append)) return !ui.quick;
     keepSelectionFor(planet);
-    if(ships.some(unit=>UNIT[unit.kind].scan)&&!hasOwnSurvey(p.id,planet)) {
+    if(ships.some(unit=>UNIT[unit.kind].scan)&&canSurveyPlanet(p.id,planet)) {
       assignScan(planet,append);
       return true;
     }
@@ -443,6 +461,10 @@ function miniPoint(event) {
 $('mini').addEventListener('pointerdown',event=>{
   if(!game) return;
   const point=miniPoint(event);
+  if(ui.mode?.order==='deploySatellite') {
+    if(launchSelectedSatellite(clickedStar(point,6*game.size/miniLayout().d))) setMode(null);
+    refreshHud(true);return;
+  }
   const meteor=clickedMeteor(point,6*game.size/miniLayout().d);
   if(meteor&&!ui.mode) {
     if(event.button===2) interceptMeteor(selectedShips(),meteor,event.shiftKey);

@@ -83,6 +83,18 @@ function validSnapshot(candidate) {
       star.x<0||star.y<0||star.x>candidate.size||star.y>candidate.size||
       star.pulseAt!==null&&!Number.isFinite(star.pulseAt)||
       !Array.isArray(star.pulseHits)||!star.pulseHits.every(Number.isInteger)))) return false;
+  for(const building of candidate.buildings) {
+    const orbit=building.stellarOrbit;
+    if(building.kind!=='satellite') {
+      if(orbit!=null) return false;
+      continue;
+    }
+    const star=candidate.stars?.find(star=>star.id===orbit?.star);
+    const profile=STELLAR_PROFILES[star?.type];
+    if(!profile?.crystalYield||![orbit.radius,orbit.phase,building.angle,building.crystalsHarvested].every(Number.isFinite)||
+      !Number.isInteger(orbit.slot)||orbit.slot<0||orbit.radius<=star.r||orbit.radius>=profile.range||
+      building.crystalsHarvested<0||building.lastHarvestAt!==undefined&&!Number.isFinite(building.lastHarvestAt)) return false;
+  }
   if(candidate.marketPrices!==undefined&&(!Array.isArray(candidate.marketPrices)||candidate.marketPrices.length!==4||
     MARKET_RESOURCES.some(resource=>!Number.isInteger(candidate.marketPrices[resource])||
       candidate.marketPrices[resource]<20||candidate.marketPrices[resource]>300))) return false;
@@ -132,7 +144,8 @@ $('modal').addEventListener('click',event=>{
       game.cam={...view};game.savedRoutes=ui.routes;
       $('modal').close();showPage('home');break;
     case 'free':
-      game.config.victory='sandbox';game.mission=null;game.result=null;ui.paused=false;$('modal').close();break;
+      game.config.victory='sandbox';game.mission=null;game.result=null;ui.paused=false;
+      $('operation').classList.remove('domination-mode');ui.miniDirty=true;$('modal').close();break;
     case 'guide':
       dialog('<h2>Controles da partida</h2><p>WASD / setas movem a câmera. Roda do mouse altera o zoom. Clique para selecionar, clique direito para ordenar e Shift para enfileirar.</p>'+
         '<p>Ctrl + 1–9 grava grupos acima do painel inferior. Espaço centraliza a base, I seleciona operárias ociosas, L mostra rotas, X cancela ordens e P pausa.</p>'+

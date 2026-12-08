@@ -114,6 +114,9 @@ const BUILD = {
   bio:{shortName:'Centro Biológico',role:BIO_SUPPLIES_PER_MINUTE+' suprimentos/min',
     description:'Cultiva '+BIO_SUPPLIES_PER_MINUTE+' suprimentos por minuto assim que fica pronto, mesmo sem entregas. Também recebe suprimentos de operárias e pesquisa melhorias de cultivo.',
     name:'Centro de Processamento Biológico',hp:535,shield:115,vision:460,r:31,meteorRadiusScale:1.03,cost:[135,100,30,0],time:23,stage:2,accept:[1]},
+  satellite:{name:'Satélite Coletor',role:'Converte pulsos estelares em cristais',
+    description:'Lançado pelo Centro Biológico. Orbita uma estrela anã e produz cristais energéticos quando a onda do pulso o alcança.',
+    hp:190,shield:50,vision:280,r:18,cost:[95,55,20,0],time:18,stage:2,accept:[]},
   market:{name:'Centro Comercial',role:'Câmbio e rotas mercantes',description:'Compra e vende ligas, cristais e raros usando suprimentos. Produz naves Nova e serve de terminal para rotas comerciais.',hp:635,shield:145,vision:540,r:39,meteorRadiusScale:1.15,cost:[160,100,30,0],time:24,stage:2,accept:[]},
   shipyard:{role:'Produção militar',description:'Produz naves de combate e pesquisa melhorias para a fabricação e os armamentos da frota.',name:'Estaleiro de Defesa',hp:740,shield:175,vision:510,r:37,meteorRadiusScale:1.05,cost:[205,115,45,0],time:25,stage:1,accept:[]},
   hangar:{role:'+'+HANGAR_CAPACITY+' vagas para naves',description:'Amplia em '+HANGAR_CAPACITY+' naves a capacidade da frota assim que a construção fica pronta.',name:'Hangar',hp:360,shield:95,vision:360,r:25,meteorRadiusScale:1.11,cost:[75,20,0,0],time:14,stage:1,accept:[],capacity:HANGAR_CAPACITY},
@@ -160,9 +163,10 @@ const TECH = {
   fire_control:{name:'Ciclo de disparo avançado',time:32,cost:[185,116,105,34],stage:3,requires:'production_line',description:'As naves de combate disparam 15% mais rápido.'},
   targeting:{name:'Mira de longo alcance',time:25,cost:[125,65,75,12],stage:2,description:'Aumenta em 15% o alcance das plataformas defensivas.'},
   defense_grid:{name:'Rede de defesa orbital',time:34,cost:[190,95,140,42],stage:4,requires:'targeting',description:'Aumenta em 25% o dano causado pelas plataformas defensivas.'},
-  scan_calibration:{name:'Calibração de sondas',time:21,cost:[85,55,40,0],stage:1,description:'Reduz o escaneamento solo de 5 min para 4 min 30 s.'},
-  scan_automation:{name:'Análise automatizada',time:26,cost:[110,90,75,12],stage:2,requires:'scan_calibration',description:'Reduz o escaneamento solo de 4 min 30 s para 4 min.'},
-  stellar_mapping:{name:'Cartografia estelar',time:32,cost:[110,105,128,30],stage:3,requires:'scan_automation',description:'Reduz o escaneamento solo de 4 min para 3 min 30 s e permite uma órbita de leitura mais distante.'}
+  scan_calibration:{name:'Calibração de sondas',time:21,cost:[85,55,40,0],stage:1,description:'Reduz o escaneamento de uma sonda de 5 para 4 min.'},
+  scan_automation:{name:'Análise automatizada',time:26,cost:[110,90,75,12],stage:2,requires:'scan_calibration',description:'Reduz o escaneamento de uma sonda de 4 para 3 min.'},
+  stellar_mapping:{name:'Cartografia estelar',time:32,cost:[110,105,128,30],stage:3,requires:'scan_automation',description:'Reduz o escaneamento de uma sonda de 3 para 2 min e amplia a órbita de leitura.'},
+  deep_space_survey:{name:'Sondagem de espaço profundo',time:38,cost:[180,155,170,45],stage:4,requires:'stellar_mapping',description:'Reduz o escaneamento de uma sonda de 2 para 1 min.'}
 };
 const ECONOMIC_RESEARCH = new Set(['mining','cargo','industry','trade','deep_mining','bulk_cargo','biology','biosynthesis']);
 const RESEARCH_FACILITIES = {
@@ -170,7 +174,7 @@ const RESEARCH_FACILITIES = {
   refinery:['mining','cargo','industry','deep_mining','bulk_cargo'],
   bio:['biology','biosynthesis'],
   shipyard:['production_line','fire_control'],
-  lab:['scan_calibration','engine','sensor','warp','scan_automation','fleet_maneuvers','stellar_mapping','warp_network'],
+  lab:['scan_calibration','engine','sensor','warp','scan_automation','fleet_maneuvers','stellar_mapping','deep_space_survey','warp_network'],
   turret:['targeting','defense_grid']
 };
 function facilityTechnologies(kind,civ) {
@@ -186,7 +190,6 @@ const TEAMS = [
   {name:'Sem equipe',color:'#8295ab'}, {name:'Azul',color:'#79b6ff'}, {name:'Vermelha',color:'#ff8495'},
   {name:'Verde',color:'#8ee4a3'}, {name:'Dourada',color:'#ffd480'}
 ];
-const DOMINATION_CAPTURE_TIME = 15;
 const DEFAULTS = {map:'frontier',size:1,density:1,deposits:1,initial:1,stage:1,maxStage:4,pop:150,speed:1,difficulty:1,victory:'conquest',domination:60,visibility:'hidden',events:true,meteors:true,stars:true,peace:0,seed:'',locked:true,diplomacy:true,vision:true,sharedWin:true,commerce:true,grouped:true};
 const dominationPercent=value=>Number.isFinite(value)?clamp(Math.round(value),1,100):DEFAULTS.domination;
 const CAMPAIGNS = [

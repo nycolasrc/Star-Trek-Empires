@@ -35,7 +35,7 @@ function lanShipOrder(unit,raw) {
     case 'attack':
       return def.attack&&attackable(unit,target)&&(target.meteor||visibleEntity(owner,target))?{type,target:target.id}:null;
     case 'build':
-      return unit.kind==='worker'&&alive(target)&&target.structure&&target.build<1&&ally(owner,target.owner)?{type,target:target.id}:null;
+      return unit.kind==='worker'&&alive(target)&&target.structure&&!target.stellarOrbit&&target.build<1&&ally(owner,target.owner)?{type,target:target.id}:null;
     case 'repair':
       return canRepair(unit,target)?{type,target:target.id}:null;
     case 'unload':
@@ -45,7 +45,7 @@ function lanShipOrder(unit,raw) {
       return {type,planet:planet.id,resource:raw.resource,retarget:false,
         preferredResource:Number.isInteger(raw.preferredResource)&&lanResource(raw.preferredResource)?raw.preferredResource:undefined};
     case 'scan':
-      return def.scan&&planet&&!hasOwnSurvey(owner,planet)?{type,planet:planet.id}:null;
+      return def.scan&&canSurveyPlanet(owner,planet)?{type,planet:planet.id}:null;
     case 'patrol': {
       const body=planet||(target?.structure?target:null);
       if(!canOrbit(unit,body)) return null;
@@ -103,6 +103,7 @@ function applyLanAction(owner,action) {
   const ship=owned&&!entity.structure?entity:null;
   const building=owned&&entity.structure?entity:null;
   switch(action.type) {
+    case 'deploySatellite':return Boolean(building&&deploySatellite(building,starAt(action.star)));
     case 'planetSignal':return sendPlanetSignal(owner,action.planet,action.kind);
     case 'removePlanetSignal':return removePlanetSignal(owner,action.signal);
     case 'order': {

@@ -18,6 +18,11 @@ const FACILITY_ART = {
     '#o+o**+***+**o+o#','####o*******o####',
     '...##o+++++o##...','.....#######.....'
   ]},
+  satellite:{color:'#8fefff',rows:[
+    '.......#@#.......','......#o*o#......','......#***#......',
+    '#####..#+#..#####','#o*o#####o#####o#','#@++o+o@@@o+o++@#',
+    '#o*o#####o#####o#','#####..#+#..#####','......#ooo#......','.......###.......'
+  ]},
   market:{color:'#ffd689',rows:[
     '..####.......####..','.#o++o#.....#o++o#.','#o**+o+#####+o+**o#',
     '#o@*o+ooooooo+o*@o#','##o*+o+*****+o+*o##','..#o+o+*@@@*+o+o#..',
@@ -64,6 +69,7 @@ const STRUCTURE_MARKER_ART = {
   refinery_crystal:['..@......','.o@o..@..','.o@o.o@o.','oo@ooo@o.','oo@ooo@oo','.ooooooo.','..ooooo..','ooooooooo','..ooooo..'],
   refinery_rare:['....o....','...o@o...','..o@@@o..','....@....','o.......o','oo.....oo','.ooooooo.','..oo.oo..','...ooo...'],
   bio:['...ooo...','...o@o...','...o@o...','oooo@oooo','o@@@@@@@o','oooo@oooo','...o@o...','...o@o...','...ooo...'],
+  satellite:['....@....','...o@o...','....o....','oo..o..oo','o@oo@oo@o','oo..o..oo','....o....','...ooo...','.........'],
   market:['.....o...','......o..','oooooooo.','......o..','.........','..o......','.oooooooo','..o......','...o.....'],
   shipyard:['oo.....oo','oo.....oo','o@.....@o','oo.....oo','oo.....oo','oo.....oo','.oo...oo.','.ooooooo.','..ooooo..'],
   hangar:['..ooooo..','.ooooooo.','ooooooooo','o..o.o..o','o..o.o..o','o..o.o..o','o..o.o..o','ooooooooo','.ooooooo.'],

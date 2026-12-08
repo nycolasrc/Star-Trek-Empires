@@ -5,7 +5,7 @@ let nextTaskToken=1;
 let researchFacilityId=null;
 let selectedResearchId=null;
 const RESEARCH_ICONS={age:'rally',mining:'mine',cargo:'unload',engine:'move',
-  scan_calibration:'scan',scan_automation:'research',stellar_mapping:'explore',sensor:'intel',
+  scan_calibration:'scan',scan_automation:'research',stellar_mapping:'explore',deep_space_survey:'scan',sensor:'intel',
   warp:'warp',warp_network:'warp',shields:'hold',armor:'hold',adapt:'hold',
   weapons:'attack',targeting:'attack',defense_grid:'hold',industry:'build',production_line:'build',
   fire_control:'attack',cloak:'cloak',intel:'intel',assimilate:'assimilate',trade:'trade',

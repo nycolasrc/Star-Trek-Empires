@@ -144,27 +144,6 @@ function aiCooperation(player,fleet,scouts) {
   }
   return false;
 }
-function aiClaimPlanets(player,fleet) {
-  const routes=new Set();
-  const ready=fleet.filter(ship=>{
-    if(!shipOperational(ship)) return false;
-    const order=ship.current;
-    if(!order||order.type==='hold') return true;
-    if(order.type!=='patrol'||order.planet===undefined) return false;
-    if(planetAt(order.planet)?.controller===player.id) return true;
-    routes.add(order.planet);
-    return false;
-  });
-  if(!ready.length) return;
-  const targets=game.planets.filter(planet=>!routes.has(planet.id)&&known(player.id,planet)>0&&
-    (planet.controller==null||opposed(player.id,planet.controller)));
-  for(let i=0;i<ready.length&&targets.length;i+=2) {
-    const leader=ready[i];
-    targets.sort((a,b)=>dist(leader,a)-dist(leader,b));
-    const target=targets.shift(),radius=patrolLimits(target).min;
-    for(const [index,ship] of ready.slice(i,i+2).entries()) command(ship,{type:'patrol',planet:target.id,radius,spacing:index*.48});
-  }
-}
 function updateAI(player) {
   player.aiNext=game.time+[5.6,3.5,2.55,1.7][player.difficulty]+randomState(game)*.68;
   const units=unitsOf(player.id).filter(alive);
@@ -337,8 +316,6 @@ function updateAI(player) {
   } else if(emergency||cooperating) {
     const signal=emergency?player.combatSignal:game.players.find(p=>p.id!==player.id&&ally(p.id,player.id)&&p.aiGoals.attack&&game.time-p.aiGoals.attack.time<16)?.aiGoals.attack;
     if(signal) for(const ship of fleet.filter(s=>!s.current)) command(ship,{type:'attackMove',x:signal.x,y:signal.y});
-  } else if(game.config.victory==='domination') {
-    aiClaimPlanets(player,fleet);
   } else if(game.time>(player.civ===1?75:145)&&fleet.length>=threshold&&game.time>=(goals.patrol||0)) {
     const knownRivals=game.planets.filter(p=>p.influence!==null&&opposed(player.id,p.influence)&&fogAt(player.id,p.x,p.y)>0);
     const target=knownRivals.sort((a,b)=>(sum(b.reserves)*.02-dist(b,base))-(sum(a.reserves)*.02-dist(a,base)))[0]||

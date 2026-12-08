@@ -69,7 +69,7 @@ function generateGalaxy(config, slots) {
       seed:Math.floor(random()*2147483647),rings:random()<(type===5?.52:.11), capacity:clamp(Math.round(radius/15),3,10),
       rate:def.rate*(.86+.31*random()),startFor:owner,influence:null,controlled:[],
       orbiters:[],assigned:[],pulse:0,hazard:(mode==='hostile'||alternate==='hostile')&&random()<.22, anomaly:type===8&&random()<.7};
-    if(config.victory==='domination') {p.controller=null;p.capture=null;}
+    if(config.victory==='domination') p.controller=null;
     planets.push(p);
     placement.add(p);
     return true;
@@ -115,6 +115,7 @@ function generateGalaxy(config, slots) {
 }
 
 function createGame(config, slots, mission=null) {
+  if(config.victory==='domination') config={...config,dominationRule:'survey'};
   const generated=generateGalaxy(config,slots);
   const fogCells=Math.ceil(generated.size/FOG_SIZE);
   const players=generated.starts.map(({slot,x,y})=>{
@@ -145,6 +146,7 @@ function createGame(config, slots, mission=null) {
     if(local[0]) {
       p.knowledge[local[0].id]=3;
       p.discoveries.push(local[0].id);
+      if(config.victory==='domination') local[0].controller=p.id;
     }
   }
   countFleetUpkeep();
@@ -154,7 +156,20 @@ function createGame(config, slots, mission=null) {
   return game;
 }
 
+function migrateDomination() {
+  if(game.config.victory!=='domination'||game.config.dominationRule==='survey') return;
+  for(const planet of game.planets) {
+    if(!game.result) {
+      const surveyed=game.players.filter(p=>!p.defeated&&p.knowledge[planet.id]>=3);
+      planet.controller=surveyed.find(p=>p.id===planet.controller)?.id??
+        surveyed.find(p=>p.id===planet.startFor)?.id??surveyed[0]?.id??null;
+    }
+    delete planet.capture;
+  }
+  game.config.dominationRule='survey';
+}
 function initRuntime() {
+  migrateDomination();
   game.config.meteors??=Boolean(game.config.events);
   game.meteors??=[];
   game.meteorCount??=0;
@@ -165,7 +180,7 @@ function initRuntime() {
     entities:new Map(),players:new Map(game.players.map(p=>[p.id,p])),staticGrid:new Sectors(),dynamicGrid:new Sectors(380),
     structures:new Map(), unitLists:new Map(), shipPoses:new Map(), fog:new Map(), planets:new Map(game.planets.map(p=>[p.id,p])),
     effects:[],refineryNetwork:null,fleetUpkeep:new Map(),nextSupplyAlert:0,nextAttackAlert:0,combatAlert:null,scanFlashes:new Map(),
-    patrolRadii:new WeakMap(),nextVision:0,nextIndex:0,nextLogistics:0,nextTerritory:0,nextVictory:0,layoutVersion:0
+    patrolRadii:new WeakMap(),nextVision:0,nextIndex:0,nextLogistics:0,nextVictory:0,layoutVersion:0
   };
   for(const p of game.planets) runtime.staticGrid.add(p);
   for(const building of game.buildings) if(building.kind==='base') building.r=BUILD.base.r;
@@ -197,7 +212,7 @@ function initRuntime() {
     if(!alive(unit)||!planet) continue;
     const player=runtime.players.get(unit.owner);
     const prior=order.surveyFraction??(order.progress||0)/(planet.anomaly?11.2:8.4);
-    if(player.knowledge[planet.id]<3&&Number.isFinite(prior)&&prior>0) {
+    if(canSurveyPlanet(player.id,planet)&&Number.isFinite(prior)&&prior>0) {
       player.surveys[planet.id]=Math.max(player.surveys[planet.id]||0,clamp(prior,0,1));
     }
     delete order.surveyFraction;
@@ -271,6 +286,8 @@ const known = (owner,p) => {
   return level;
 };
 const hasOwnSurvey = (owner,planet) => faction(owner).knowledge[planet.id]>=3;
+const canSurveyPlanet=(owner,planet)=>Boolean(planet&&!faction(owner).defeated&&
+  (game.config.victory==='domination'?planet.controller!==owner:!hasOwnSurvey(owner,planet)));
 const reservedByHuman = planet=>game.players.some(player=>player.human&&hasOwnSurvey(player.id,planet));
 function canMinePlanet(owner,planet) {
   return Boolean(planet&&hasOwnSurvey(owner,planet)&&(faction(owner).human||!reservedByHuman(planet)));
@@ -633,6 +650,7 @@ function placementAllowed(owner,kind,position) {
 }
 const canQueueOrder = unit => !unit.current||unit.queue.length<24;
 function placeBuilding(owner,kind,position,builders,append=false) {
+  if(kind==='satellite') return false;
   const p=faction(owner);
   const available=append?builders.filter(canQueueOrder):builders;
   if(!available.length||p.stage<BUILD[kind].stage||!placementAllowed(owner,kind,position)||!hasCost(p,BUILD[kind].cost)) return false;
@@ -895,9 +913,6 @@ function extractionEfficiency(planet) {
   return Math.max(.28,1/(1+Math.max(0,planet.orbiters.length-planet.capacity)*.19));
 }
 function updateLogistics() {
-  const domination=game.config.victory==='domination';
-  const checkTerritory=domination&&game.time>=runtime.nextTerritory;
-  if(checkTerritory) runtime.nextTerritory=game.time+1;
   for(const planet of game.planets) {
     planet.orbiters=[];
     planet.assigned=[];
@@ -916,34 +931,23 @@ function updateLogistics() {
       unit.orbitBand=band;
       unit.orbitSlot=index%planet.capacity;
     }
-    if(domination?!checkTerritory:!planet.assigned.length&&game.time%4>.8) continue;
-    updatePlanetInfluence(planet,domination);
-    if(domination) updatePlanetControl(planet);
+    if(!planet.assigned.length&&game.time%4>.8) continue;
+    updatePlanetInfluence(planet);
   }
 }
-function updatePlanetInfluence(planet,domination) {
+function updatePlanetInfluence(planet) {
   const influence=new Map();
   for(const entity of runtime.dynamicGrid.near(planet,800)) {
     const distance=dist(entity,planet);
-    if(!alive(entity)||distance>800||domination&&faction(entity.owner).defeated) continue;
+    if(!alive(entity)||distance>800) continue;
     let strength=0;
     if(entity.structure&&entity.build>=1) strength=entity.kind==='base'?5:entity.kind==='turret'?3:2.5;
-    if(!entity.structure&&UNIT[entity.kind].attack&&(!domination||shipOperational(entity))) strength=faction(entity.owner).tech.conquest?2:1.25;
+    if(!entity.structure&&UNIT[entity.kind].attack) strength=faction(entity.owner).tech.conquest?2:1.25;
     if(strength) influence.set(entity.owner,(influence.get(entity.owner)||0)+strength*(1-distance/880));
   }
   const scores=[...influence.entries()].sort((a,b)=>b[1]-a[1]);
   planet.controlled=scores.map(([owner])=>owner);
   planet.influence=scores[0]&&scores[0][1]>=.95&&(!scores[1]||scores[0][1]>scores[1][1]*1.14)?scores[0][0]:null;
-}
-function updatePlanetControl(planet) {
-  const owner=planet.influence;
-  if(faction(planet.controller)?.defeated) planet.controller=null;
-  if(owner===null||owner===planet.controller) {planet.capture=null;return;}
-  if(planet.capture?.owner!==owner) {planet.capture={owner,since:game.time};return;}
-  if(game.time-planet.capture.since>=DOMINATION_CAPTURE_TIME) {
-    planet.controller=owner;
-    planet.capture=null;
-  }
 }
 function dominationCounts() {
   const counts=new Map();
@@ -1085,7 +1089,7 @@ function gather(unit,order,dt) {
 
 function scanDuration(owner,orbiters=1) {
   const {tech}=faction(owner);
-  const soloSeconds=tech.stellar_mapping?210:tech.scan_automation?240:tech.scan_calibration?270:300;
+  const soloSeconds=tech.deep_space_survey?60:tech.stellar_mapping?120:tech.scan_automation?180:tech.scan_calibration?240:300;
   // Each extra ship adds 90% of the previous bonus, keeping the fleet bonus below 2×.
   const speed=2-.9**Math.max(0,orbiters-1);
   return soloSeconds/speed;
@@ -1093,13 +1097,12 @@ function scanDuration(owner,orbiters=1) {
 const activeScanner = unit => unit.mode==='scan'&&unit.current?.type==='scan'&&alive(unit)&&shipOperational(unit);
 function scanProgress(unit,planet) {
   const player=faction(unit.owner);
-  return hasOwnSurvey(unit.owner,planet)?1:player.surveys[planet.id]||0;
+  return canSurveyPlanet(unit.owner,planet)?player.surveys[planet.id]||0:1;
 }
 function scanPlanet(unit,order,dt) {
   const planet=planetAt(order.planet);
-  if(!planet||!UNIT[unit.kind].scan) {finish(unit);return;}
+  if(!UNIT[unit.kind].scan||!canSurveyPlanet(unit.owner,planet)) {finish(unit);return;}
   const p=faction(unit.owner);
-  if(hasOwnSurvey(unit.owner,planet)) {finish(unit);return;}
 
   const {min,max,initial}=patrolLimits(planet);
   const radius=clamp(initial+(p.tech.sensor?34:0)+(p.civ===0?10:0)+
@@ -1128,41 +1131,54 @@ function scanPlanet(unit,order,dt) {
 
 function advanceSurveys(dt) {
   const surveys=new Map();
+  const domination=game.config.victory==='domination';
   for(const unit of game.units) {
     if(!activeScanner(unit)) continue;
     const planet=planetAt(unit.current.planet);
     const player=faction(unit.owner);
-    if(!planet||hasOwnSurvey(player.id,planet)) continue;
+    if(!canSurveyPlanet(player.id,planet)) continue;
     const key=player.id+':'+planet.id;
     if(!surveys.has(key)) surveys.set(key,{player,planet,orbiters:[]});
     surveys.get(key).orbiters.push(unit);
   }
-  for(const {player,planet,orbiters} of surveys.values()) {
-    const progress=(player.surveys[planet.id]||0)+dt/scanDuration(player.id,orbiters.length);
-    if(progress<1-1e-9) {
-      player.surveys[planet.id]=progress;
-      continue;
-    }
+  const completed=[];
+  for(const survey of surveys.values()) {
+    const {player,planet,orbiters}=survey;
+    const duration=scanDuration(player.id,orbiters.length),prior=player.surveys[planet.id]||0;
+    const progress=prior+dt/duration;
+    if(progress<1-1e-9) player.surveys[planet.id]=progress;
+    else completed.push({...survey,remaining:(1-prior)*duration});
+  }
+  completed.sort((a,b)=>a.remaining-b.remaining||a.player.id-b.player.id);
+  for(const {player,planet,orbiters} of completed) {
+    const firstSurvey=!hasOwnSurvey(player.id,planet);
     delete player.surveys[planet.id];
     player.knowledge[planet.id]=3;
-    player.scanCount++;
+    if(firstSurvey) player.scanCount++;
+    if(domination) planet.controller=player.id;
     if(player.human) runtime.scanFlashes.set(planet.id,game.time);
-    if(planet.anomaly) {
+    if(firstSurvey&&planet.anomaly) {
       player.bank[3]+=95;
       player.reports.push({planet:planet.id,note:'Anomalia catalogada · 95 minerais raros recuperados'});
     }
-    notifyPlayer(player.id,planet.name+' escaneado'+(planet.anomaly?' · anomalia científica catalogada':'')+'.','scan','survey');
+    notifyPlayer(player.id,planet.name+(domination?' dominado':' escaneado')+
+      (firstSurvey&&planet.anomaly?' · anomalia científica catalogada':'')+'.','scan','survey');
     for(const unit of orbiters) finish(unit);
+    if(domination&&(dominationCounts().get(player.id)||0)>=dominationRequired()) {
+      updateVictory();
+      if(game.result||game.lanWinners) break;
+    }
   }
 }
 
 function explore(unit) {
   const p=faction(unit.owner);
   if(unit.autoScout==='autoScan') {
+    const domination=game.config.victory==='domination';
     const reserved=new Set(unitsOf(p.id).filter(s=>s.id!==unit.id&&s.current?.type==='scan').map(s=>s.current.planet));
-    const candidates=game.planets.filter(planet=>p.knowledge[planet.id]>0&&p.knowledge[planet.id]<3&&!reserved.has(planet.id)&&
-      (p.human||!reservedByHuman(planet)&&planet.reserves.some(amount=>amount>15)));
-    candidates.sort((a,b)=>dist(a,unit)-dist(b,unit));
+    const candidates=game.planets.filter(planet=>p.knowledge[planet.id]>0&&canSurveyPlanet(p.id,planet)&&!reserved.has(planet.id)&&
+      (domination?planet.controller==null||!ally(p.id,planet.controller):p.human||!reservedByHuman(planet)&&planet.reserves.some(amount=>amount>15)));
+    candidates.sort((a,b)=>(domination?Number(a.controller!=null)-Number(b.controller!=null):0)||dist(a,unit)-dist(b,unit));
     if(candidates[0]) {
       unit.current={type:'scan',planet:candidates[0].id,automatic:true};
       unit.mode='travel';
@@ -1314,6 +1330,17 @@ function assimilate(unit,order,dt) {
   notifyPlayer(p.id,'Nave assimilada pelo Coletivo.','scan');
 }
 
+function advanceConstruction(building,amount) {
+  building.build=Math.min(1,building.build+amount);
+  building.hp=Math.min(building.maxHp,building.hp+amount*building.maxHp*.88);
+  if(building.build<1) return false;
+  building.shield=building.maxShield*.45;
+  runtime.layoutVersion++;
+  const def=BUILD[building.kind];
+  const extra=def.capacity?' · capacidade de '+populationCapacity(building.owner)+' naves':'';
+  notifyPlayer(building.owner,def.name+' operacional'+extra+'.','info');
+  return true;
+}
 function updateBuilding(building,dt) {
   if(!alive(building)||building.build<1) return;
   const p=faction(building.owner);
@@ -1422,19 +1449,12 @@ function updateUnit(unit,dt) {
     }
     case 'build': {
       const building=at(order.target);
-      if(!alive(building)||building.build>=1||!ally(unit.owner,building.owner)) {finish(unit);break;}
+      if(!alive(building)||building.stellarOrbit||building.build>=1||!ally(unit.owner,building.owner)) {finish(unit);break;}
       if(!navigate(unit,building,dt,building.r+22)) break;
       unit.mode='build';
       const amount=dt/BUILD[building.kind].time*(p.tech.industry?1.3:1)*(p.civ===2?1.16:1);
-      building.build=Math.min(1,building.build+amount);
-      building.hp=Math.min(building.maxHp,building.hp+amount*building.maxHp*.88);
-      if(building.build<1) break;
-      building.shield=building.maxShield*.45;
-      runtime.layoutVersion++;
-      const def=BUILD[building.kind];
-      const extra=def.capacity?' · capacidade de '+populationCapacity(building.owner)+' naves':'';
-      notifyPlayer(building.owner,def.name+' operacional'+extra+'.','info');
-      finish(unit);break;
+      if(advanceConstruction(building,amount)) finish(unit);
+      break;
     }
     case 'repair': {
       const target=at(order.target);
@@ -1482,6 +1502,9 @@ function updateVictory() {
     const military=unitsOf(other.id).some(u=>alive(u)&&UNIT[u.kind].attack);
     if(ownsBase||canRebuild||military) continue;
     other.defeated=true;
+    if(goal==='domination') for(const planet of game.planets) {
+      if(planet.controller===other.id) planet.controller=null;
+    }
     for(const player of game.config.lan?game.players:[p]) notifyPlayer(player.id,other.name+' perdeu a capacidade de combate.','warn');
   }
   const remaining=game.players.filter(player=>!player.defeated);
@@ -1555,6 +1578,7 @@ function tick(dt) {
     updateLogistics();
   }
   scheduleMeteor();
+  advanceSatellites(dt);
   for(const building of game.buildings) updateBuilding(building,dt);
   for(const unit of game.units) {
     let pose=runtime.shipPoses.get(unit.id);

@@ -79,6 +79,7 @@ function drawStellarMarker(ctx,x,y,radius,color) {
 function drawStellarBodies(ctx,thin,[left,top,right,bottom]) {
   const screen=1/view.zoom;
   const time=Math.max(0,game.time-(1-shipBlend)*SIMULATION_STEP);
+  const satellite=at(ui.inspectedEntity??ui.selected.values().next().value);
   for(const star of game.stars) {
     const profile=STELLAR_PROFILES[star.type];
     const {x,y,r}=star, reach=profile.range;
@@ -116,6 +117,12 @@ function drawStellarBodies(ctx,thin,[left,top,right,bottom]) {
       const side=r*STELLAR_DISK_SIZE/STELLAR_DISK_RADIUS;
       ctx.imageSmoothingEnabled=false;
       ctx.drawImage(stellarSprite(star),x-side/2,y-side/2,side,side);
+    }
+    const orbit=satellite?.stellarOrbit?.star===star.id?satellite.stellarOrbit.radius:
+      ui.mode?.order==='deploySatellite'?satelliteOrbitRadius(star):null;
+    if(orbit!==null) {
+      ctx.strokeStyle='#8fefff9e';ctx.lineWidth=1.25*screen;ctx.setLineDash([4*screen,3*screen]);
+      circle(ctx,x,y,orbit);ctx.stroke();ctx.setLineDash([]);
     }
     if(selected) {
       const textY=y+Math.max(r*1.42,12*screen)+10*screen;
