@@ -126,10 +126,11 @@ function applyLanAction(owner,action) {
       if(!order||action.append&&!canQueueOrder(ship)) return false;
       command(ship,order,action.append===true);return true;
     }
-    case 'moveFleet':case 'formFleet': {
+    case 'moveFleet':case 'formFleet':case 'releaseFormation': {
       if(!Array.isArray(action.ships)||action.ships.length>game.config.pop||
         action.formation!=null&&(typeof action.formation!=='string'||!Object.hasOwn(SHIP_FORMATIONS,action.formation))) return false;
       const fleet=[...new Set(action.ships)].map(at).filter(unit=>alive(unit)&&!unit.structure&&!unit.meteor&&unit.owner===owner);
+      if(action.type==='releaseFormation') return releaseFleetFormation(fleet.filter(unit=>UNIT[unit.kind].attack));
       if(action.type==='formFleet') return formFleet(fleet.filter(unit=>UNIT[unit.kind].attack),action.formation);
       if(!lanPoint(action.point)||!['move','attackMove'].includes(action.order)) return false;
       return moveFleet(fleet,action.point,action.order,action.append===true,action.formation);

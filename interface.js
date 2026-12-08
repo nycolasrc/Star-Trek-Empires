@@ -979,8 +979,14 @@ function executeCommand(action,event) {
     case 'formation': {
       const fleet=ships.filter(ship=>UNIT[ship.kind].attack);
       if(fleet.length<2||!Object.hasOwn(SHIP_FORMATIONS,argument)) break;
+      const ids=fleet.map(ship=>ship.id);
+      if(ui.fleetFormation===argument) {
+        ui.fleetFormation=null;
+        gameAction('releaseFormation',{ships:ids},()=>releaseFleetFormation(fleet));
+        break;
+      }
       ui.fleetFormation=argument;
-      if(fleetCanAlign(fleet)) gameAction('formFleet',{ships:fleet.map(ship=>ship.id),formation:argument},
+      if(fleetCanAlign(fleet)) gameAction('formFleet',{ships:ids,formation:argument},
         ()=>formFleet(fleet,argument));
       break;
     }
