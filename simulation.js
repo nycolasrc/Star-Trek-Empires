@@ -805,7 +805,7 @@ function miningResourcePriorities(owner,planet) {
   return planet.reserves.flatMap((reserve,resource)=>{
     if(reserve<=0) return [];
     const need=desired[resource]/(p.bank[resource]+desired[resource]*.32);
-    const route=bestDrop(owner,resource,planet,true);
+    const route=bestDrop(owner,resource,planet);
     const score=need*depositGrade(planet,resource)*Math.min(1,reserve/250)*(route?1/(1+route.distance/1200):.15)/(1+assigned[resource]*.5);
     return [{resource,score}];
   }).sort((a,b)=>b.score-a.score).map(item=>item.resource);
@@ -820,7 +820,8 @@ function nextMiningWorld(unit,oldPlanet,resource) {
   return best;
 }
 function compatibleDock(dock,owner,resource) {
-  return alive(dock)&&dock.structure&&dock.build>=1&&ally(owner,dock.owner)&&BUILD[dock.kind].accept.includes(resource);
+  return alive(dock)&&dock.structure&&dock.build>=1&&ally(owner,dock.owner)&&BUILD[dock.kind].accept.includes(resource)&&
+    (resource===1||connectedRefiners(dock,resource)>0);
 }
 const supplyEfficiency = tech => (tech.biology?1.30:1)*(tech.biosynthesis?1.20:1);
 function bioSupplyRate(player) {
@@ -860,8 +861,16 @@ function storedOre(post,resource) {
   return sum((post.ore?.[resource]||[]).map(lot=>lot.remaining));
 }
 const oreStock=post=>sum(MARKET_RESOURCES.map(resource=>storedOre(post,resource)));
-const dockHasSpace=(dock,resource,amount)=>resource===1||POST_ORE_CAPACITY-oreStock(dock)>=amount-.001;
-const refiningRate=(player,resource)=>REFINING[resource].rate*(player.tech.industry?1.2:1);
+function postOreCapacity(player) {
+  const tech=POST_STORAGE_TECHS.findLast(key=>player.tech[key]);
+  return tech?TECH[tech].oreCapacity:POST_ORE_CAPACITY;
+}
+const dockHasSpace=(dock,resource,amount)=>resource===1||postOreCapacity(faction(dock.owner))-oreStock(dock)>=amount-.001;
+function refiningRate(player,resource) {
+  const tech=REFINING_TECHS.findLast(key=>player.tech[key]);
+  const multiplier=1+(tech?TECH[tech].refiningBonus:0)/100;
+  return REFINING[resource].rate*multiplier*(player.tech.industry?1.2:1);
+}
 function connectedRefiners(post,resource) {
   return (refineryNetwork().connections.get(post.id)||[]).filter(b=>alive(b)&&b.build>=1&&BUILD[b.kind].refines===resource).length;
 }
@@ -910,17 +919,16 @@ function refineOre(refinery,dt) {
     }
   }
 }
-function bestDrop(owner,resource,from,refiningOnly=false) {
-  const linked=[],storage=[];
+function bestDrop(owner,resource,from) {
+  const choices=[];
   const cargo=from.cargoType===resource?from.cargo:0;
   for(const p of game.players) {
     if(!ally(owner,p.id)) continue;
     for(const b of buildingsOf(p.id)) {
       if(!compatibleDock(b,owner,resource)||cargo>0&&!dockHasSpace(b,resource,cargo)) continue;
-      (resource===1||connectedRefiners(b,resource)?linked:storage).push(b);
+      choices.push(b);
     }
   }
-  const choices=linked.length||refiningOnly?linked:storage;
   choices.sort((a,b)=>dist(a,from)-dist(b,from));
   let best=null, distance=Infinity;
   for(const b of choices) {
@@ -1117,7 +1125,11 @@ function deliverCargo(unit,dt) {
   }
   const destination=at(unit.drop);
   if(!alive(destination)) {
-    if(unit.mode!=='wait') notifyPlayer(unit.owner,unit.cargoType===1?'Cargueiro aguardando uma doca de suprimentos.':'Cargueiro aguardando espaço em um Posto de Extração.','warn');
+    if(unit.mode!=='wait') {
+      const cargo=RES[unit.cargoType].short.toLowerCase();
+      notifyPlayer(unit.owner,unit.cargoType===1?'Cargueiro aguardando uma doca de suprimentos.':
+        'Cargueiro com '+cargo+' aguardando um posto com espaço e refinaria compatível em operação.','warn');
+    }
     unit.mode='wait';
     cancelWarp(unit);
     return false;

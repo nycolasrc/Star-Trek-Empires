@@ -369,15 +369,16 @@ function economicFacilitySummary(entity,player) {
   }
   if(entity.kind==='post') {
     const stock=oreStock(entity);
+    const capacity=postOreCapacity(player);
     const pipes=refineryNetwork().connections.get(entity.id)||[];
     const minerals=MINERAL_REFINERIES.map(kind=>{
       const resource=BUILD[kind].refines;
-      const count=pipes.filter(refinery=>refinery.build>=1&&BUILD[refinery.kind].refines===resource).length;
+      const count=connectedRefiners(entity,resource);
       return '<span>'+gem(resource)+' '+RES[resource].short+' brutos <b>'+number(storedOre(entity,resource))+'</b> · '+
-        (count?formatSupplyRate(count*refiningRate(player,resource))+' u brutas/s':'aguardando refino')+'</span>';
+        (count?formatSupplyRate(count*refiningRate(player,resource))+' u brutas/s':'sem refinaria operacional')+'</span>';
     });
-    return '<div class="metric-row facility-economy pipe-summary"><span><b>'+number(stock)+' / '+POST_ORE_CAPACITY+
-      ' u armazenadas</b>'+(stock>=POST_ORE_CAPACITY?' · Armazém cheio':'')+' · '+pipes.length+' / '+EXTRACTION_PIPE_LIMIT+
+    return '<div class="metric-row facility-economy pipe-summary"><span><b>'+number(stock)+' / '+number(capacity)+
+      ' u armazenadas</b>'+(stock>=capacity?' · Armazém cheio':'')+' · '+pipes.length+' / '+EXTRACTION_PIPE_LIMIT+
       ' tubos</span>'+minerals.join('')+'</div>';
   }
   const resource=BUILD[entity.kind].refines;
@@ -411,7 +412,8 @@ function entitiesPanel(entities) {
   const shipMode=e.autoRepair&&!e.current?'Aguardando reparo':UNIT_MODES[e.mode]||e.mode;
   const mode=e.structure?(e.build<1?'Em construção · '+Math.round(e.build*100)+'%':'Operacional'):
     shipOperational(e)?shipMode+(e.warp==='cruise'?' · dobra':'')+(e.cloak?' · Camuflada':''):'Inoperante · Sem suprimentos';
-  const count=e.kind==='worker'?'<span>Carga '+number(e.cargo)+' / '+cargoCapacity(e)+'</span>':'';
+  const count=e.kind==='worker'?'<span>Carga '+number(e.cargo)+' / '+cargoCapacity(e)+
+    (RES[e.cargoType]?' · '+RES[e.cargoType].short:'')+'</span>':'';
   const patrol=e.current?.type==='patrol'?'<span>Raio orbital '+number(e.current.radius)+' u</span>':'';
   const surveying=e.current?.type==='scan'?planetAt(e.current.planet):null;
   const survey=surveying?surveyProgress(e.owner,surveying,unitsOf(e.owner).filter(unit=>alive(unit)&&surveyingPlanet(unit,surveying))):'';
@@ -457,7 +459,7 @@ function facilityCommands(entity) {
     commandButtons.push(cmd('rally','Ponto de reunião','Selecione o destino'));
   }
   if(facilityTechnologies(entity.kind,p.civ).length) {
-    const focus={base:'Estágios, economia e órbita',lab:'Ciência e tecnologia'}[entity.kind]||'Abrir árvore';
+    const focus={base:'Estágios, economia e órbita',lab:'Ciência e tecnologia',post:'Capacidade de armazenamento'}[entity.kind]||'Abrir árvore';
     commandButtons.push(cmd('openResearch','Pesquisas',focus,{hot:true}));
   }
   return commandButtons.length?'<div class="cmd-grid">'+commandButtons.join('')+'</div>':'';
@@ -745,9 +747,10 @@ function refreshHud(force=false) {
     else if(ui.mode?.catalog) {
       const cards=BUILD_CATALOG_ORDER.map(key=>{
         const def=BUILD[key];
+        const note=key==='post'?postOreCapacity(p)+' u brutas · '+EXTRACTION_PIPE_LIMIT+' tubos':def.role;
         return cmd('build:'+key,safe(def.shortName||def.name),
           p.stage<def.stage?'Requer estágio '+def.stage:costSummary(def.cost),{
-            disabled:p.stage<def.stage||!hasCost(p,def.cost),hot:key==='post'||key==='hangar',note:def.role,fullName:def.shortName?def.name:null});
+            disabled:p.stage<def.stage||!hasCost(p,def.cost),hot:key==='post'||key==='hangar',note,fullName:def.shortName?def.name:null});
       });
       commands='<div class="cmd-grid build-grid">'+cards.join('')+cmd('cancelMode','Voltar','Comandos da seleção')+'</div>';
     } else if(entities[0]?.structure) commands=facilityCommands(entities[0]);

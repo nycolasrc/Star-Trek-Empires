@@ -128,7 +128,7 @@ const TRADE_DOCK_TIME = 8;
 const TRADE_DISTANCE_SCALE = 1200;
 const BUILD = {
   base:{role:'Base e doca de suprimentos',description:'Produz operárias, sondas e unidades leves. Recebe suprimentos e pesquisa avanços de estágio e melhorias econômicas.',name:'Estação de Comando',hp:1700,shield:420,vision:870,r:65,meteorRadiusScale:1.34,cost:[520,260,90,0],time:42,stage:1,accept:[1],attack:28,reach:330,fire:1.4,damage:'feixe'},
-  post:{shortName:'Posto de Extração',role:POST_ORE_CAPACITY+' u brutas · '+EXTRACTION_PIPE_LIMIT+' tubos',description:'Armazena até '+POST_ORE_CAPACITY+' unidades de minério bruto e alimenta até '+EXTRACTION_PIPE_LIMIT+' refinarias. Suprimentos entram direto no estoque.',name:'Posto Avançado de Extração',hp:345,shield:80,vision:415,r:27,cost:[105,45,0,0],time:13,stage:1,accept:[0,1,2,3]},
+  post:{shortName:'Posto de Extração',role:'Armazém de minério bruto',description:'Recebe minério bruto quando há uma refinaria operacional do mesmo tipo ligada ao posto. Suprimentos entram direto no estoque.',name:'Posto Avançado de Extração',hp:345,shield:80,vision:415,r:27,cost:[105,45,0,0],time:13,stage:1,accept:[0,1,2,3]},
   refinery:{role:'Processa ligas brutas',name:'Refinaria de Ligas',hp:515,shield:110,vision:475,r:30,cost:[105,35,0,0],time:18,stage:1,accept:[],refines:0},
   refinery_crystal:{role:'Processa cristais brutos',name:'Refinaria de Cristais',hp:515,shield:110,vision:475,r:30,cost:[125,55,0,0],time:18,stage:1,accept:[],refines:2},
   refinery_rare:{role:'Processa minerais raros',name:'Refinaria de Raros',hp:515,shield:110,vision:475,r:30,cost:[145,80,20,0],time:18,stage:1,accept:[],refines:3},
@@ -164,6 +164,12 @@ const TECH = {
   warp:{name:'Propulsão de dobra',time:30,cost:[150,100,90,0],stage:2,description:'Libera a viagem em dobra. Naves de combate atingem velocidades maiores que as operárias.'},
   shields:{name:'Escudos regenerativos',time:28,cost:[135,80,65,5],stage:2,description:'Recupera escudos mais rapidamente após combate.'},
   industry:{name:'Replicação industrial',time:30,cost:[150,90,70,0],stage:2,description:'Acelera construção e descarregamento e aumenta em 20% a velocidade do refino.'},
+  refining_calibration:{name:'Calibração de refino',time:22,cost:[85,45,18,0],stage:1,refiningBonus:15,description:'Aumenta em 15% a velocidade de refino de ligas, cristais e raros.'},
+  refining_automation:{name:'Processamento automatizado',time:30,cost:[135,90,60,0],stage:2,requires:'refining_calibration',refiningBonus:30,description:'Eleva de 15% para 30% o bônus de velocidade de refino.'},
+  refining_high_throughput:{name:'Refino de alta vazão',time:42,cost:[230,155,135,55],stage:4,requires:'refining_automation',refiningBonus:50,description:'Eleva de 30% para 50% o bônus de velocidade de refino.'},
+  warehouse_expansion:{name:'Armazéns ampliados',time:22,cost:[75,40,15,0],stage:1,oreCapacity:600,description:'Amplia de '+POST_ORE_CAPACITY+' para 600 unidades a capacidade de minério bruto de cada Posto de Extração.'},
+  warehouse_modules:{name:'Depósitos modulares',time:30,cost:[145,75,50,0],stage:2,requires:'warehouse_expansion',oreCapacity:720,description:'Amplia de 600 para 720 unidades a capacidade de minério bruto de cada Posto de Extração.'},
+  warehouse_complex:{name:'Complexo de armazenamento',time:42,cost:[250,150,120,45],stage:4,requires:'warehouse_modules',oreCapacity:960,description:'Amplia de 720 para 960 unidades a capacidade de minério bruto de cada Posto de Extração.'},
   trade:{name:'Redes diplomáticas',time:27,cost:[105,155,50,0],stage:2,description:'Aumenta o retorno comercial.'},
   cloak:{name:'Camuflagem tática',time:29,cost:[145,75,75,15],stage:2,description:'Permite a naves táticas e maiores passar despercebidas pelos inimigos. As armas voltam a funcionar quando a camuflagem termina.'},
   weapons:{name:'Disruptores aprimorados',time:28,cost:[160,90,80,10],stage:2,description:'Aumenta em 25% o dano das armas.'},
@@ -194,10 +200,13 @@ const TECH = {
   stellar_mapping:{name:'Cartografia estelar',time:32,cost:[110,105,128,30],stage:3,requires:'scan_automation',description:'Reduz o escaneamento de uma sonda de 3 para 2 min e amplia a órbita de leitura.'},
   deep_space_survey:{name:'Sondagem de espaço profundo',time:38,cost:[180,155,170,45],stage:4,requires:'stellar_mapping',description:'Reduz o escaneamento de uma sonda de 2 para 1 min.'}
 };
+const REFINING_TECHS = ['refining_calibration','refining_automation','refining_high_throughput'];
+const POST_STORAGE_TECHS = ['warehouse_expansion','warehouse_modules','warehouse_complex'];
 const ECONOMIC_RESEARCH = new Set(['mining','cargo','industry','trade','deep_mining','bulk_cargo','biology','biosynthesis']);
 const RESEARCH_FACILITIES = {
   base:['age','mining','cargo','industry','planetary_patrol','orbital_logistics'],
-  refinery:['mining','cargo','industry','deep_mining','bulk_cargo'],
+  post:POST_STORAGE_TECHS,
+  refinery:[...REFINING_TECHS,'mining','cargo','industry','deep_mining','bulk_cargo'],
   bio:['biology','satellite_collectors','biosynthesis','satellite_armor','satellite_assembly'],
   shipyard:['production_line','fire_control'],
   lab:['scan_calibration','engine','sensor','warp','scan_automation','fleet_maneuvers','stellar_mapping','deep_space_survey','warp_network'],

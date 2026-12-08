@@ -158,6 +158,7 @@ function updateAI(player) {
     return;
   }
   const outposts=buildings.filter(b=>b.kind==='post');
+  const storagePressure=postOreCapacity(player)*.6;
   const network=refineryNetwork();
   const needsAlloyRefinery=!buildings.some(b=>b.kind==='refinery'&&b.build>=1&&network.links.has(b.id));
   const chart=game.planets.filter(p=>known(player.id,p)>=3&&p.reserves.some(amount=>amount>15));
@@ -175,7 +176,7 @@ function updateAI(player) {
   const load=new Map();
   if(workers.length) {
     for(const p of miningChart) {
-      const docks=range(4,r=>p.reserves[r]>15?bestDrop(player.id,r,p,true)?.distance??Infinity:Infinity);
+      const docks=range(4,r=>p.reserves[r]>15?bestDrop(player.id,r,p)?.distance??Infinity:Infinity);
       load.set(p.id,docks);
     }
   }
@@ -275,7 +276,7 @@ function updateAI(player) {
           const resource=BUILD[kind].refines;
           const matching=pipes.filter(refinery=>refinery.kind===kind);
           if(matching.length) return !needsAlloyRefinery&&matching.every(refinery=>refinery.build>=1)&&
-            storedOre(post,resource)>POST_ORE_CAPACITY*.6&&player.bank[resource]<targets[resource]*.75;
+            storedOre(post,resource)>storagePressure&&player.bank[resource]<targets[resource]*.75;
           if(needsAlloyRefinery) return resource===0&&miningChart.some(world=>world.reserves[0]>0&&dist(post,world)<780);
           return storedOre(post,resource)>0||player.bank[resource]<targets[resource]&&miningChart.some(world=>
             world.reserves[resource]>120&&dist(post,world)<780&&
@@ -317,7 +318,9 @@ function updateAI(player) {
       facilityTechnologies('lab',player.civ).some(key=>enqueue(building,'tech',key));
     } else if(building.kind==='base'&&workers.length>=5) {
       facilityTechnologies('base',player.civ).some(key=>key!=='age'&&enqueue(building,'tech',key));
-    } else if(BUILD[building.kind].refines!==undefined) ['industry','deep_mining','bulk_cargo'].some(key=>enqueue(building,'tech',key));
+    } else if(building.kind==='post'&&oreStock(building)>storagePressure) {
+      POST_STORAGE_TECHS.some(key=>enqueue(building,'tech',key));
+    } else if(BUILD[building.kind].refines!==undefined) [...REFINING_TECHS,'industry','deep_mining','bulk_cargo'].some(key=>enqueue(building,'tech',key));
     else if(building.kind==='turret'||building.kind==='bio') facilityTechnologies(building.kind,player.civ)
       .some(key=>(!key.startsWith('satellite_')||units.some(unit=>UNIT[unit.kind].collector))&&enqueue(building,'tech',key));
   }
