@@ -11,31 +11,12 @@ const FACILITY_ART = {
     '#o*++*+oo+*++*o#','#o*++*+@@+*++*o#','#o*++*+oo+*++*o#',
     '###++.+**+..++###','..#++.+**+..++#..','...#############...'
   ]},
-  bio:{color:'#87eea2',rows:[
-    '......#####......','....##o*o*o##....','...#o*******o#...',
-    '..#o**+***+**o#..','.#+***+***+***+#.',
-    '##+*++*+*+*++*+##','#o+***+***+***+o#',
-    '#o+o**+***+**o+o#','####o*******o####',
-    '...##o+++++o##...','.....#######.....'
-  ]},
-  market:{color:'#ffd689',rows:[
-    '..####.......####..','.#o++o#.....#o++o#.','#o**+o+#####+o+**o#',
-    '#o@*o+ooooooo+o*@o#','##o*+o+*****+o+*o##','..#o+o+*@@@*+o+o#..',
-    '..#o+o+*****+o+o#..','##o*+ooooooooo+*o##','#o@*o++ooooo++o*@o#',
-    '#o**+o+#####+o+**o#','.#o++o#.....#o++o#.','..####.......####..'
-  ]},
   hangar:{color:'#bed28b',rows:[
     '...############....','..#oooooooooooo#...','.#o+++oooo+++oo+#..',
     '#o++++oooo++++oo+#.','#oo************oo#.',
     '#o**#..#..#..#**o#.','#o**#..#..#..#**o#.',
     '#o**#..#..#..#**o#.','#oo@@@@++@@@@@oo#.',
     '.#o++++++++++++o#..','..##o********o##...','....##########.....'
-  ]},
-  lab:{color:'#b1ecff',rows:[
-    '......#@@#......','.....#o*o*#.....','...##o***o##...',
-    '..#o*******o#..','.#o**@@@**o#.',
-    '.#+**o@o**+#.','..#o*****o#..','...##o*o##...',
-    '....#o+o#....','...#+ooo+#...','..###@@@###..','..#########..'
   ]},
   turret:{color:'#ffb16f',rows:[
     '.......#o##o#.......','.......#!##!#.......',
@@ -51,17 +32,17 @@ const FACILITY_ART = {
   ]}
 };
 const STRUCTURE_MARKER_ART = {
-  base:['...ooo...','..ooooo..','.oo...oo.','ooo...ooo','oo..@..oo','ooo...ooo','.oo...oo.','..ooooo..','...ooo...'],
+  base:['o...o...o','oo..o..oo','.ooooooo.','..oo@oo..','ooo@@@ooo','..oo@oo..','.ooooooo.','oo..o..oo','o...o...o'],
   post:['oo.....oo','ooooooooo','oo.....oo','.oo...oo.','..o.@.o..','...ooo...','....o....','...ooo...','...ooo...'],
   refinery:['.oo......','.oo......','.oo..oo..','.oo..oo..','ooooooo..','oo@ooooo.','oo@oo@oo.','ooooooooo','ooooooooo'],
   refinery_crystal:['..@......','.o@o..@..','.o@o.o@o.','oo@ooo@o.','oo@ooo@oo','.ooooooo.','..ooooo..','ooooooooo','..ooooo..'],
   refinery_rare:['....o....','...o@o...','..o@@@o..','....@....','o.......o','oo.....oo','.ooooooo.','..oo.oo..','...ooo...'],
-  bio:['...ooo...','...o@o...','...o@o...','oooo@oooo','o@@@@@@@o','oooo@oooo','...o@o...','...o@o...','...ooo...'],
+  bio:['...ooo...','..oo@oo..','..ooooo..','...ooo...','.oo.o.oo.','oo@ooo@oo','oo@o.o@oo','.oo...oo.','.........'],
   satellite:['....@....','...o@o...','....o....','oo..o..oo','o@oo@oo@o','oo..o..oo','....o....','...ooo...','.........'],
-  market:['.....o...','......o..','oooooooo.','......o..','.........','..o......','.oooooooo','..o......','...o.....'],
+  market:['ooo...ooo','o@o...o@o','o.o...o.o','ooooooooo','..o@@@o..','ooooooooo','o.o...o.o','o@o...o@o','ooo...ooo'],
   shipyard:['....o....','...o@o...','...ooo...','oo.o@o.oo','o@ooooo@o','o..ooo..o','o..ooo..o','oo.ooo.oo','.oo.o.oo.'],
   hangar:['..ooooo..','.ooooooo.','ooooooooo','o..o.o..o','o..o.o..o','o..o.o..o','o..o.o..o','ooooooooo','.ooooooo.'],
-  lab:['...ooo...','....o....','....o....','...o.o...','...o.o...','..o@@@o..','.oo@@@oo.','.ooooooo.','..ooooo..'],
+  lab:['..o...@..','.oo..o...','oo.o.o...','ooo.o....','.ooooo...','..oo.....','...o.....','..ooo....','.ooooo...'],
   turret:['.oo...oo.','.oo...oo.','.oo...oo.','.oo...oo.','..ooooo..','.oo@@@oo.','ooo@@@ooo','.ooooooo.','..ooooo..']
 };
 const structureMarkerCache=new Map();
@@ -75,7 +56,7 @@ function structureMarkerSprite(kind,color) {
     if(row[x]!=='.') ctx.fillRect(x,y,3,3);
   }
   const resource=BUILD[kind]?.refines;
-  paintPixelRows(ctx,rows,{o:color,'@':RES[resource]?.color||'#e2f2fa'},1);
+  paintPixelRows(ctx,rows,{o:color,'@':RES[resource]?.color||STATION_LIGHTS[kind]?.[2]||'#e2f2fa'},1);
   structureMarkerCache.set(key,sprite);
   return sprite;
 }
@@ -310,7 +291,7 @@ function drawCommandIcon(icon,civ) {
   }
   if(category==='build'||category==='train') {
     const sprite=shipSprite(civ,key,category==='build');
-    if(category==='build'&&(key==='base'||key==='turret')) {
+    if(category==='build'&&(Object.hasOwn(STATION_ART,key)||key==='turret')) {
       ctx.drawImage(sprite,1,1,26,26);
     } else {
       ctx.drawImage(sprite,-2,-2,32,32);
@@ -364,61 +345,182 @@ function meteorSprite(meteor) {
   return art;
 }
 
-const COMMAND_STATION_PLANS = [
-  {hull:[[18,22],[24,16],[40,16],[47,22],[48,39],[42,46],[23,46],[16,39]],
-    decks:[[10,16,'post',19],[51,13,'lab',18],[53,41,'shipyard',19],[13,51,'refinery',20],[35,54,'hangar',16]], accent:'#89eaff'},
-  {hull:[[16,33],[22,16],[32,21],[42,16],[48,27],[45,44],[33,50],[21,44]],
-    decks:[[11,12,'turret',18],[52,13,'turret',18],[54,43,'shipyard',19],[13,49,'hangar',20],[33,54,'post',16]], accent:'#ff9578'},
-  {hull:[[19,19],[43,19],[46,22],[46,44],[43,47],[19,47],[16,44],[16,22]],
-    decks:[[10,12,'refinery',18],[53,12,'lab',18],[54,52,'hangar',19],[11,53,'refinery',18],[32,8,'post',14]], accent:'#99ff92'},
-  {hull:[[14,31],[25,19],[32,14],[41,20],[50,31],[43,41],[32,50],[21,41]],
-    decks:[[12,13,'lab',18],[53,14,'bio',18],[56,39,'turret',16],[46,53,'hangar',18],[14,47,'post',18]], accent:'#b4f6aa'},
-  {hull:[[13,30],[22,24],[24,13],[40,13],[42,24],[51,30],[50,41],[40,48],[24,48],[14,41]],
-    decks:[[10,19,'hangar',18],[54,19,'hangar',18],[9,42,'post',18],[55,42,'post',18],[32,54,'shipyard',21]], accent:'#ffbd68'}
+// Hull contours use a normalized grid. The plan for each civilization sets the
+// silhouette, while the equipment inside each deck identifies the facility.
+const STATION_HULLS = {
+  ring:[[-2,-4],[2,-4],[4,-2],[4,2],[2,4],[-2,4],[-4,2],[-4,-2]],
+  block:[[-4,-4],[3,-4],[4,-3],[4,4],[-3,4],[-4,3]],
+  keel:[[0,-4],[2,-3],[4,0],[3,3],[1,4],[-1,4],[-3,3],[-4,0],[-2,-3]],
+  wing:[[-4,-4],[-2,-4],[1,-2],[4,-1],[4,2],[2,2],[-2,4],[-4,4],[-3,1],[-3,-1]],
+  swept:[[-4,-1],[-1,-2],[2,-4],[4,-4],[3,-1],[3,1],[4,4],[2,4],[-1,2],[-4,2]],
+  bar:[[-3,-4],[3,-4],[4,-2],[4,2],[3,4],[-3,4],[-4,2],[-4,-2]]
+};
+
+const STATION_LIGHTS = {
+  base:['#13445e','#4194af','#a6e8ff'],
+  lab:['#173a68','#4c89ce','#b4eaff'],
+  bio:['#19473f','#3e9365','#bcf998'],
+  market:['#603a25','#bf7839','#ffe2a1']
+};
+
+const STATION_EQUIPMENT = {
+  dish:['..@..','..o..','aoooa','a@@@a','.aaa.'],
+  sensors:['o.o.o','a@a@a','a@a@a','o.o.o'],
+  garden:['.ooo.','oao@o','oaoao','o@oao','.ooo.'],
+  cells:['oo.oo','o@.o@','aa.aa','oo.oo'],
+  dock:['@...@','a.o.a','a.o.a','a...a','o@@@o'],
+  freight:['ao.oa','a@.oa','ao.@a','ao.oa'],
+  core:['.ooo.','oa@ao','o@@@o','oa@ao','.ooo.'],
+  beacon:['.@.','oao','.o.']
+};
+const COMMAND_BRIDGES = [
+  ['...o...','..oao..','.oa@ao.','oa@@@ao','.oaoao.','..ooo..'],
+  ['a.....a','oa...ao','.oa.ao.','..a@a..','...@...','..ooo..'],
+  ['ooooooo','oa.a.ao','o.o@o.o','oa@@@ao','o.o@o.o','ooooooo'],
+  ['...@...','..a@a..','.ao.oa.','aa...aa','o..@..o','..ooo..'],
+  ['.aoooa.','aoo@ooa','o@o@o@o','oa.@.ao','.oaoao.','..ooo..']
 ];
-function paintCommandStation(ctx,civ) {
-  const {hull,decks,accent}=COMMAND_STATION_PLANS[civ];
-  const [shadow,mid,light,edge]=CIVS[civ].hull;
-  const mark=(x,y,width,height,color)=>{
-    ctx.fillStyle=color;
-    ctx.fillRect(Math.round(x),Math.round(y),width,height);
+
+// Decks are [center X, center Y, width, height, hull, equipment].
+const STATION_ART = {
+  base:[
+    {rails:[[[5,9],[10,6],[22,6],[27,9],[27,23],[22,27],[10,27],[5,23],[5,9]],[[5,16],[27,16]],[[16,4],[16,28]]],
+      decks:[[6,9,8,6,'bar','beacon'],[26,9,8,6,'bar','beacon'],[6,24,9,8,'bar','dock'],[26,24,9,8,'bar','dock'],
+        [16,5,8,8,'bar','sensors'],[16,26,10,10,'bar','freight'],[16,15,21,18,'ring','bridge']]},
+    {rails:[[[4,5],[6,15],[10,21],[16,25],[22,21],[26,15],[28,5]],[[5,21],[16,16],[27,21]],[[16,5],[16,28]]],
+      decks:[[5,8,6,13,'wing','sensors'],[27,8,6,13,'swept','sensors'],[6,22,9,8,'wing','dock'],[26,22,9,8,'swept','dock'],
+        [16,27,10,8,'keel','freight'],[16,14,16,24,'keel','bridge']]},
+    {rails:[[[6,5],[27,5],[27,26],[6,26],[6,5]],[[10,10],[23,23]],[[22,10],[10,23]]],
+      decks:[[6,6,9,9,'block','cells'],[26,5,8,8,'block','sensors'],[26,26,10,10,'block','freight'],[6,25,9,10,'block','dock'],
+        [11,13,10,12,'block','sensors'],[21,20,12,12,'block','cells'],[17,15,17,17,'block','bridge']]},
+    {rails:[[[4,12],[10,14],[16,24],[22,14],[28,12]],[[7,6],[16,10],[25,6]],[[16,6],[16,28]]],
+      decks:[[6,13,11,16,'wing','dock'],[26,13,11,16,'swept','dock'],[8,24,8,7,'keel','sensors'],[24,24,8,7,'keel','sensors'],
+        [16,26,8,10,'keel','freight'],[16,12,16,20,'keel','bridge']]},
+    {rails:[[[5,7],[5,21],[10,27],[22,27],[27,21],[27,7]],[[5,10],[27,10]],[[7,23],[25,23]]],
+      decks:[[6,8,8,10,'ring','dock'],[26,8,8,10,'ring','dock'],[7,22,10,9,'ring','freight'],[25,22,10,9,'ring','freight'],
+        [16,27,10,7,'bar','freight'],[16,14,19,20,'ring','bridge']]}
+  ],
+  lab:[
+    {rails:[[[6,6],[14,14],[24,24]],[[7,24],[16,16],[26,8]]],
+      decks:[[7,24,7,7,'block','beacon'],[26,8,9,7,'bar','sensors'],[24,24,10,11,'ring','dish'],
+        [16,15,13,11,'bar','sensors'],[8,8,13,14,'ring','dish']]},
+    {rails:[[[5,15],[16,18],[27,15]],[[16,6],[16,25]]],
+      decks:[[5,15,8,16,'wing','sensors'],[27,15,8,16,'swept','sensors'],[16,24,13,10,'block','cells'],
+        [16,13,15,21,'keel','dish']]},
+    {rails:[[[8,7],[23,7],[23,25],[8,25],[8,7]],[[8,25],[23,7]]],
+      decks:[[9,8,13,11,'block','sensors'],[24,7,10,9,'block','beacon'],[8,25,10,10,'block','cells'],
+        [13,16,11,12,'block','sensors'],[22,21,16,15,'block','dish']]},
+    {rails:[[[5,22],[16,13],[27,22]],[[16,5],[16,25]]],
+      decks:[[6,22,10,10,'swept','sensors'],[26,22,10,10,'wing','sensors'],[16,24,10,11,'keel','beacon'],
+        [16,10,16,18,'keel','dish']]},
+    {rails:[[[6,18],[10,25],[21,26],[27,20],[27,9]],[[8,10],[22,23]]],
+      decks:[[6,18,8,9,'ring','beacon'],[11,26,10,8,'bar','sensors'],[25,9,10,10,'ring','cells'],
+        [24,22,12,14,'ring','core'],[12,11,18,19,'ring','dish']]}
+  ],
+  bio:[
+    {rails:[[[7,21],[16,9],[25,21],[7,21]],[[16,21],[16,27]]],
+      decks:[[16,26,10,7,'bar','beacon'],[7,21,12,13,'ring','garden'],[25,21,12,13,'ring','garden'],
+        [16,10,15,15,'ring','garden']]},
+    {rails:[[[6,10],[8,21],[16,25],[24,21],[26,10]],[[6,10],[16,15],[26,10]]],
+      decks:[[16,23,15,11,'keel','garden'],[7,13,11,17,'wing','garden'],[25,13,11,17,'swept','garden'],
+        [16,12,8,8,'keel','beacon']]},
+    {rails:[[[8,7],[23,7],[23,24],[8,24],[8,7]],[[8,7],[23,24]]],
+      decks:[[8,8,13,13,'block','cells'],[23,8,12,10,'block','garden'],[9,24,13,10,'block','garden'],
+        [23,22,16,17,'block','cells']]},
+    {rails:[[[4,17],[9,10],[16,9],[23,10],[28,17]],[[6,19],[16,25],[26,19]]],
+      decks:[[7,14,11,15,'swept','garden'],[25,14,11,15,'wing','garden'],[16,23,15,14,'keel','garden'],
+        [16,9,8,9,'keel','beacon']]},
+    {rails:[[[8,10],[24,22]],[[24,10],[8,22]]],
+      decks:[[8,10,13,13,'ring','garden'],[24,10,13,13,'ring','garden'],[8,22,13,13,'ring','garden'],
+        [24,22,13,13,'ring','garden'],[16,16,8,8,'ring','beacon']]}
+  ],
+  market:[
+    {rails:[[[5,8],[5,24],[27,24],[27,8],[5,8]],[[5,16],[27,16]]],
+      decks:[[6,8,9,10,'bar','dock'],[26,8,9,10,'bar','dock'],[6,24,9,10,'bar','dock'],[26,24,9,10,'bar','dock'],
+        [16,16,22,10,'bar','freight']]},
+    {rails:[[[6,8],[16,12],[26,8]],[[6,24],[16,20],[26,24]],[[6,16],[26,16]]],
+      decks:[[16,8,10,9,'keel','sensors'],[16,24,10,9,'keel','freight'],
+        [16,16,15,9,'block','freight'],[7,16,12,24,'wing','dock'],[25,16,12,24,'swept','dock']]},
+    {rails:[[[7,7],[24,7],[24,24],[7,24],[7,7]],[[7,15],[24,15]]],
+      decks:[[10,7,18,9,'block','freight'],[24,8,12,13,'block','dock'],[8,23,13,13,'block','dock'],
+        [23,25,15,9,'block','freight'],[8,15,10,10,'block','beacon']]},
+    {rails:[[[5,22],[11,22],[21,10],[27,10]],[[7,9],[25,24]]],
+      decks:[[6,22,11,16,'swept','dock'],[26,10,11,16,'wing','dock'],[7,8,9,10,'keel','freight'],
+        [25,25,10,9,'keel','freight'],[16,16,15,16,'keel','freight']]},
+    {rails:[[[4,16],[8,7],[16,4],[24,7],[28,16],[24,25],[16,28],[8,25],[4,16]],[[4,16],[28,16]]],
+      decks:[[7,11,9,11,'ring','dock'],[25,11,9,11,'ring','dock'],[8,24,10,9,'ring','freight'],
+        [24,24,10,9,'ring','freight'],[16,6,11,8,'ring','freight'],[16,17,17,15,'ring','freight']]}
+  ]
+};
+
+function paintStation(ctx,civ,kind) {
+  const {rails,decks}=STATION_ART[kind][civ];
+  const {hull,engine}=CIVS[civ], [shadow,mid,light,edge]=hull;
+  const [well,display,signal]=STATION_LIGHTS[kind];
+  const cell=canvas(32),art=cell.getContext('2d');
+  const mark=(x,y,w,h,color)=>{
+    art.fillStyle=color;
+    art.fillRect(Math.round(x),Math.round(y),w,h);
   };
-  const connector=(x0,y0,x1,y1,width,color)=>{
-    const distance=Math.max(Math.abs(x1-x0),Math.abs(y1-y0));
-    for(let step=0;step<=distance;step++) {
-      const phase=distance?step/distance:0;
-      mark(x0+(x1-x0)*phase-width/2,y0+(y1-y0)*phase-width/2,width,width,color);
-    }
-  };
-  function deckHull(scale,color) {
-    ctx.fillStyle=color;ctx.beginPath();
-    for(const [x,y] of hull) ctx.lineTo(Math.round(32+(x-32)*scale),Math.round(32+(y-32)*scale));
-    ctx.closePath();ctx.fill();
-  }
-  for(const [x,y] of decks) {
-    const bendX=Math.round(x+(32-x)*.39),bendY=Math.round(y+(32-y)*.60);
-    connector(32,32,bendX,bendY,7,shadow);
-    connector(bendX,bendY,x,y,6,shadow);
-    connector(32,32,bendX,bendY,3,mid);
-    connector(bendX,bendY,x,y,3,light);
-    mark(bendX-1,bendY-1,2,2,accent);
-  }
-  deckHull(1.1,shadow);deckHull(.96,light);deckHull(.78,mid);deckHull(.53,shadow);
-  for(let y=23;y<=40;y+=4) {
-    for(let x=23;x<=40;x+=4) {
-      if(civ!==2&&Math.hypot(x-32,y-32)>10) continue;
-      mark(x,y,3,2,(x+y)%3===0?edge:mid);
-      if((x+y)%4===3) mark(x,y,1,1,accent);
+  function paintRail(points,width,color) {
+    for(const [index,[x,y]] of points.slice(1).entries()) {
+      const [fromX,fromY]=points[index];
+      const distance=Math.max(Math.abs(x-fromX),Math.abs(y-fromY));
+      for(let step=0;step<=distance;step++) {
+        mark(fromX+(x-fromX)*step/distance-(width-1)/2,fromY+(y-fromY)*step/distance-(width-1)/2,width,width,color);
+      }
     }
   }
-  mark(27,28,10,9,shadow);
-  mark(28,29,8,7,accent);
-  mark(30,30,4,4,edge);
-  for(const [x,y,facility,size] of decks) {
-    mark(x-4,y-4,8,8,mid);
-    const pod=shipSprite(civ,facility,true);
-    ctx.imageSmoothingEnabled=false;
-    ctx.drawImage(pod,Math.round(x-size/2),Math.round(y-size/2),size,size);
-    mark(x+3,y-3,2,2,accent);
+  // Fill whole pixels sampled inside the contour so diagonal metal stays crisp.
+  function face(x,y,w,h,shape,color) {
+    art.beginPath();
+    for(const [dx,dy] of STATION_HULLS[shape]) art.lineTo(x+dx*w/8,y+dy*h/8);
+    art.closePath();
+    art.fillStyle=color;
+    for(let py=Math.floor(y-h/2);py<y+h/2;py++) {
+      for(let px=Math.floor(x-w/2);px<x+w/2;px++) {
+        if(art.isPointInPath(px+.5,py+.5)) art.fillRect(px,py,1,1);
+      }
+    }
   }
+  for(const points of rails) paintRail(points,4,shadow);
+  for(const points of rails) {
+    paintRail(points,2,light);
+    paintRail(points,1,mid);
+    for(const [x,y] of points) mark(x,y,1,1,engine);
+  }
+  for(const [x,y,w,h,shape,equipment] of decks) {
+    face(x,y,w,h,shape,'#101925');
+    face(x,y,w-1,h-1,shape,shadow);
+    face(x,y-.55,w-2,h-2,shape,light);
+    face(x,y+.5,w-3,h-4,shape,mid);
+    face(x,y,w-5,h-5,shape,well);
+
+    const bridge=equipment==='bridge';
+    if(bridge) {
+      mark(x-4,y-4,8,8,shadow);
+      mark(x-4,y-3,8,6,well);
+      mark(x-4,y-3,1,5,display);
+      mark(x+3,y-2,1,5,display);
+      mark(x-4,y+3,1,1,engine);
+      mark(x+3,y-3,1,1,engine);
+    }
+    const rows=bridge?COMMAND_BRIDGES[civ]:STATION_EQUIPMENT[equipment];
+    const scale=!bridge&&w>=15&&h>=15?2:1;
+    const left=Math.floor(x-rows[0].length*scale/2),top=Math.floor(y-rows.length*scale/2);
+    const palette={o:display,a:bridge?engine:signal,'@':'#f4fff0'};
+    for(const [dy,row] of rows.entries()) {
+      for(const [dx,pixel] of [...row].entries()) {
+        if(pixel!=='.') mark(left+dx*scale,top+dy*scale,scale,scale,palette[pixel]);
+      }
+    }
+    if(w>=13&&h>=12) {
+      mark(x-3,y+h/2-3,6,1,shadow);
+      mark(x-2,y+h/2-2,2,1,edge);
+      mark(x+1,y+h/2-2,1,1,engine);
+      mark(x-2,y-h/2+2,4,1,edge);
+    }
+  }
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(cell,0,0,ctx.canvas.width,ctx.canvas.height);
 }

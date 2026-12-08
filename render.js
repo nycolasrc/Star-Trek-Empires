@@ -197,9 +197,9 @@ function drawStars(ctx,width,height,t,cameraX,cameraY,scale=1) {
 function shipSprite(civ,kind,structure=false) {
   const key=civ+':'+kind;
   if(shipCache.has(key)) return shipCache.get(key);
-  const commandStation=structure&&kind==='base';
+  const station=structure&&Object.hasOwn(STATION_ART,kind);
   const defenseYard=structure&&kind==='shipyard';
-  const sprite=canvas(commandStation||defenseYard?64:40),ctx=sprite.getContext('2d');
+  const sprite=canvas(station||defenseYard?64:40),ctx=sprite.getContext('2d');
   const [shadow,mid,light,edge]=CIVS[civ].hull;
   const glow=CIVS[civ].engine;
   const mark=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
@@ -208,8 +208,8 @@ function shipSprite(civ,kind,structure=false) {
   const heavy=hull>=5;
   const resource=structure?BUILD[kind]?.refines:undefined;
   const art=structure?FACILITY_ART[resource===undefined?kind:'refinery']:HULL_ART[kind];
-  if(commandStation) {
-    paintCommandStation(ctx,civ);
+  if(station) {
+    paintStation(ctx,civ,kind);
   } else if(defenseYard) {
     paintDefenseYard(ctx,civ);
   } else if(civ===FERENGI&&!structure&&!UNIT[kind]?.collector) {
