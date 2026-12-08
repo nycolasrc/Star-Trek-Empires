@@ -311,7 +311,11 @@ function updateAI(player) {
         const weak=visible.find(e=>!e.structure&&e.hp<e.maxHp*.29&&dist(ship,e)<355);
         if(weak) {command(ship,{type:'assimilate',target:weak.id});continue;}
       }
-      if(player.civ===3&&player.tech.cloak&&dist(ship,critical)>520&&ship.energy>64) turnCloak(ship,true);
+      if(player.civ===3&&player.tech.cloak&&canUseTacticalSystems(ship)) {
+        const gap=dist(ship,critical);
+        if(ship.cloak&&gap<=combatRange(ship)+critical.r) turnCloak(ship,false);
+        else if(!ship.cloak&&gap>Math.max(520,combatRange(ship)+critical.r)&&ship.energy>64) turnCloak(ship,true);
+      }
       if(ship.current?.target!==critical.id) command(ship,{type:'attack',target:critical.id});
     }
   } else if(emergency||cooperating) {

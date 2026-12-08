@@ -71,7 +71,7 @@ const PLANETS = [
 const CIVS = [
   {name:'Federação',tradeYield:1.22, people:'Humanos', theme:'#77ddff', hull:['#2f567d','#5988a8','#b6d2df','#dceef7'], engine:'#7bdfff', weapon:'#80dfff', note:'Supera as rivais em exploração, pesquisa, escudos e comércio.',detail:'Pesquisa 20% mais rápida, alcance de sensores 15% maior e escudos 10% mais fortes.',hulls:['Operária de doca','Oberth','Nova','Miranda','Defiant','Intrepid','Galaxy','Sovereign'], tech:['shields','sensor','industry','warp','trade']},
   {name:'Império Klingon',tradeYield:.9,people:'Klingons',theme:'#b9d995',hull:['#394136','#637752','#a0ad71','#d4c998'],engine:'#fd7c72',weapon:'#fb927b',note:'Pressiona postos avançados e rotas com frotas de ataque.',detail:'Produção militar 15% mais rápida, dano 10% maior, cascos resistentes e reparos eficientes. Pesquisa mais cara.',hulls:['Operária do império',"B’rel",'Nova Klingon','D7',"K’t’inga","K’Vort","Vor’cha","Negh’Var"],tech:['cloak','weapons','armor','mobilize','conquest']},
-  {name:'Coletivo Borg',tradeYield:.75,people:'Borgs',theme:'#8cfa9b',hull:['#233537','#3f5c51','#6b8b70','#a2b6a0'],engine:'#80fa8a',weapon:'#89fc86',note:'Explora reservas com eficiência, adapta defesas e assimila naves enfraquecidas.',detail:'Extração 15% maior, regeneração de cascos e resistência temporária a ataques repetidos. Unidades pesadas mais lentas e caras.',hulls:['Drone de extração','Sonda Borg','Nova Borg','Interceptador Borg','Nave assimiladora','Esfera Borg','Cubo tático','Cubo Borg'],tech:['industry','adapt','assimilate','cargo','armor']},
+  {name:'Coletivo Borg',tradeYield:.75,people:'Borgs',theme:'#8cfa9b',hull:['#233537','#3f5c51','#6b8b70','#a2b6a0'],engine:'#80fa8a',weapon:'#89fc86',note:'Explora reservas com eficiência, adapta defesas e assimila naves enfraquecidas.',detail:'Extração base 15% maior. Cada nave Borg amiga operacional a até 280 u soma 5% à extração das operárias e ao dano das naves de combate, até 20%. Os cascos regeneram e se adaptam a ataques repetidos. Unidades pesadas mais lentas e caras.',hulls:['Drone de extração','Sonda Borg','Nova Borg','Interceptador Borg','Nave assimiladora','Esfera Borg','Cubo tático','Cubo Borg'],tech:['industry','adapt','assimilate','cargo','armor']},
   {name:'Império Estelar Romulano',tradeYield:1,people:'Romulanos',theme:'#72e8b3',hull:['#143f3c','#297459','#5a9c6d','#a4c995'],engine:'#c6ef84',weapon:'#d9f589',note:'Usa reconhecimento, espionagem e camuflagem para criar emboscadas.',detail:'Camuflagem consome menos energia, sensores científicos maiores e armas de maior alcance. Produção pesada mais demorada.',hulls:['Operária de fronteira','Sonda Romulana','Nova Romulana','Ave de Rapina Romulana','Cruzador de inteligência',"D’deridex",'Valdore','Cruzador imperial'],tech:['cloak','intel','sensor','weapons','warp']},
   {name:'Aliança Ferengi',people:'Ferengis',theme:'#ffa35b',hull:['#542b21','#b2542f','#ef8b43','#ffd192'],
     engine:'#ffd163',weapon:'#ffaf62',tradeYield:1.35,workerCargo:115,
@@ -81,6 +81,9 @@ const CIVS = [
       'Cruzador da Bolsa','Cruzador de Latínio','Capitânia do Consórcio'],tech:['trade','industry','bulk_cargo','warp']}
 ];
 const FERENGI = 4;
+const BORG_SUPPORT_RADIUS = 280;
+const BORG_SUPPORT_BONUS = .05;
+const BORG_SUPPORT_LIMIT = 4;
 const UNITS = [
   {key:'worker',role:'Nave operária',description:'Extrai e transporta recursos. Também constrói e repara instalações.',hp:100,shield:40,speed:113,warpSpeed:650,vision:385,r:10,time:12,cost:[65,25,0,0],upkeep:4,stage:1, cargo:100},
   {key:'scout',role:'Sonda de exploração',description:'Nave veloz de reconhecimento. Descobre sistemas e escaneia planetas.',hp:80,shield:35,speed:195,warpSpeed:805,vision:735,r:9,time:14,cost:[55,55,0,0],upkeep:3,stage:1,scan:1},
@@ -143,12 +146,12 @@ const TECH = {
   mining:{name:'Mineração orbital',time:22,cost:[100,55,35,0],stage:1,description:'Aumenta a extração em 30%.'},
   cargo:{name:'Porões ampliados',time:22,cost:[120,70,20,0],stage:1,description:'Aumenta a capacidade de carga em 50%.'},
   engine:{name:'Impulso aprimorado',time:21,cost:[125,65,25,0],stage:1,description:'Aumenta a velocidade convencional em 23%.'},
-  sensor:{name:'Sensores de longo alcance',time:24,cost:[85,80,50,0],stage:2,description:'Amplia o alcance dos sensores e detecta naves camufladas.'},
+  sensor:{name:'Sensores de longo alcance',time:24,cost:[85,80,50,0],stage:2,description:'Amplia em 25% o alcance dos sensores.'},
   warp:{name:'Propulsão de dobra',time:30,cost:[150,100,90,0],stage:2,description:'Libera a viagem em dobra. Naves de combate atingem velocidades maiores que as operárias.'},
   shields:{name:'Escudos regenerativos',time:28,cost:[135,80,65,5],stage:2,description:'Recupera escudos mais rapidamente após combate.'},
   industry:{name:'Replicação industrial',time:30,cost:[150,90,70,0],stage:2,description:'Acelera construção e descarregamento.'},
   trade:{name:'Redes diplomáticas',time:27,cost:[105,155,50,0],stage:2,description:'Aumenta o retorno comercial.'},
-  cloak:{name:'Camuflagem tática',time:29,cost:[145,75,75,15],stage:2,description:'Libera camuflagem para naves táticas e unidades maiores.'},
+  cloak:{name:'Camuflagem tática',time:29,cost:[145,75,75,15],stage:2,description:'Permite a naves táticas e maiores passar despercebidas pelos inimigos. As armas voltam a funcionar quando a camuflagem termina.'},
   weapons:{name:'Disruptores aprimorados',time:28,cost:[160,90,80,10],stage:2,description:'Aumenta em 25% o dano das armas.'},
   armor:{name:'Blindagem avançada',time:27,cost:[150,70,70,10],stage:2,description:'Reduz em 18% o dano recebido no casco.'},
   mobilize:{name:'Mobilização imperial',time:30,cost:[190,90,85,0],stage:2,description:'Acelera a produção de naves militares.'},

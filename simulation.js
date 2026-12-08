@@ -235,6 +235,17 @@ const shipOperational = ship => ship.kind==='worker'||faction(ship.owner).supply
 const buildingsOf = id => runtime.structures.get(id)||[];
 const unitsOf = id => runtime.unitLists.get(id)||[];
 
+function borgSupportBonus(unit) {
+  if(unit.structure||faction(unit.owner).civ!==2||!shipOperational(unit)) return 0;
+  let support=0;
+  for(const nearby of runtime.dynamicGrid.near(unit,BORG_SUPPORT_RADIUS)) {
+    if(nearby.id===unit.id||nearby.structure||!alive(nearby)||!ally(unit.owner,nearby.owner)||
+      faction(nearby.owner).civ!==2||!shipOperational(nearby)||dist(unit,nearby)>BORG_SUPPORT_RADIUS) continue;
+    if(++support===BORG_SUPPORT_LIMIT) break;
+  }
+  return support*BORG_SUPPORT_BONUS;
+}
+
 function rebuildSectors() {
   runtime.dynamicGrid=new Sectors(380);
   runtime.structures.clear();
@@ -331,7 +342,7 @@ function updateVision() {
       if(p.human&&game.time>1) {
         for(const other of runtime.dynamicGrid.near(entity,radius)) {
           if(other.owner===p.id||p.contacts.includes(other.owner)||!alive(other)||dist(entity,other)>radius*.9) continue;
-          if(!detectsCloak(p.id,other)) continue;
+          if(!canDetectEntity(p.id,other)) continue;
           p.contacts.push(other.owner);
           notifyPlayer(p.id,'Primeiro contato com '+faction(other.owner).name+' · '+CIVS[faction(other.owner).civ].name,'contact');
         }
@@ -353,21 +364,17 @@ function fogCell(owner,i) {
   }
   return level;
 }
-function detectsCloak(owner,target) {
-  if(!target.cloak||ally(owner,target.owner)) return true;
-  return runtime.dynamicGrid.near(target,490).some(e=>ally(owner,e.owner)&&alive(e)&&
-    (e.structure||shipOperational(e))&&faction(e.owner).tech.sensor&&dist(e,target)<305);
-}
+const canDetectEntity=(owner,target)=>!target.cloak||ally(owner,target.owner);
 function visibleEntity(owner,target) {
   return target.owner===owner||(game.config.vision&&ally(owner,target.owner))||
-    (fogAt(owner,target.x,target.y)===2&&detectsCloak(owner,target));
+    (canDetectEntity(owner,target)&&fogAt(owner,target.x,target.y)===2);
 }
 function attackAssignments(owner) {
   const targets=new Map();
   function add(order,key) {
     if(order?.type!=='attack') return;
     const target=at(order.target);
-    if(!alive(target)||target.meteor||!opposed(owner,target.owner)) return;
+    if(!alive(target)||target.meteor||!opposed(owner,target.owner)||!canDetectEntity(owner,target)) return;
     if(!targets.has(target.id)) targets.set(target.id,{active:0,queued:0});
     targets.get(target.id)[key]++;
   }
@@ -575,7 +582,7 @@ function updateFlightFormations() {
     const cruising=ships.every(ship=>ship.warp==='cruise');
     const braking=ships.every(ship=>ship.warp==='decel');
     const charging=ships.every(ship=>ship.warp==='charge');
-    const obstructed=ships.some(ship=>ship.current.type==='attackMove'&&ship.warp==='idle'&&
+    const obstructed=ships.some(ship=>ship.current.type==='attackMove'&&!ship.cloak&&ship.warp==='idle'&&
       UNIT[ship.kind].attack&&acquire(ship,combatRange(ship)+115));
     if(!mayWarp||obstructed||!compact&&charging) for(const ship of ships) cancelWarp(ship);
     else if(cruising&&(front<330||!compact)) {
@@ -1149,7 +1156,7 @@ function gather(unit,order,dt) {
   const hazard=((planet.hazard&&game.hazardUntil>game.time)||planet.type===2)&&
     Math.sin(game.time*.7+planet.seed*.013)>.82;
   const rate=14*planet.rate*extractionEfficiency(planet)*
-    (p.civ===2?1.15:1)*(p.tech.mining?1.30:1)*(p.tech.deep_mining?1.20:1)*
+    (p.civ===2?1.15:1)*(1+borgSupportBonus(unit))*(p.tech.mining?1.30:1)*(p.tech.deep_mining?1.20:1)*
     (resource===1?supplyEfficiency(p.tech):1)*(hazard?.58:1);
   const extracted=Math.min(planet.reserves[resource],cargoCapacity(unit)-unit.cargo,rate*dt);
   unit.cargoType=resource;
@@ -1330,16 +1337,19 @@ function destroy(target) {
   reindex();
 }
 const attackable = (attacker,target,respectTreaty=true) => alive(target)&&
-  (target.meteor||(respectTreaty?hostile(attacker.owner,target.owner):opposed(attacker.owner,target.owner)));
+  (target.meteor||canDetectEntity(attacker.owner,target)&&
+    (respectTreaty?hostile(attacker.owner,target.owner):opposed(attacker.owner,target.owner)));
+const weaponsReady=unit=>!unit.cloak&&game.time>=(unit.uncloakAt||0);
 function fireAt(unit,target) {
   const def=defFor(unit);
   const p=faction(unit.owner);
   if(!def.attack||!unit.structure&&!shipOperational(unit)||unit.attackAt>game.time||!attackable(unit,target)||
-    unit.warp&&unit.warp!=='idle'||unit.cloak||game.time<(unit.uncloakAt||0)) return;
+    unit.warp&&unit.warp!=='idle'||!weaponsReady(unit)) return;
   const reach=combatRange(unit);
-  if(dist(unit,target)>reach+target.r||!detectsCloak(unit.owner,target)) return;
+  if(dist(unit,target)>reach+target.r) return;
   unit.attackAt=game.time+def.fire/(!unit.structure&&p.tech.fire_control?1.15:1);
-  const damage=def.attack*(p.civ===1?1.1:1)*(p.tech.weapons?1.25:1)*(unit.kind==='turret'&&p.tech.defense_grid?1.25:1);
+  const damage=def.attack*(p.civ===1?1.1:1)*(p.tech.weapons?1.25:1)*(unit.kind==='turret'&&p.tech.defense_grid?1.25:1)*
+    (1+borgSupportBonus(unit));
   if(!unit.structure&&!unit.nav&&unit.mode!=='patrol') unit.angle=Math.atan2(target.y-unit.y,target.x-unit.x);
   runtime.effects.push({type:'shot',x:unit.x,y:unit.y,toX:target.x,toY:target.y,time:game.time,style:CIVS[p.civ].weapon,kind:def.damage});
   if(typeof playCombat==='function'&&visibleEntity(human().id,unit)) playCombat(p.civ,def.damage);
@@ -1357,7 +1367,7 @@ function acquire(entity,rangeLimit) {
     if(approach<distance) {best=meteor;distance=approach;}
   }
   for(const other of runtime.dynamicGrid.near(entity,rangeLimit+48)) {
-    if(!alive(other)||!hostile(entity.owner,other.owner)||!detectsCloak(entity.owner,other)||other.warp==='cruise') continue;
+    if(!attackable(entity,other)||other.warp==='cruise') continue;
     const d=dist(entity,other)-other.r;
     if(d<distance) { best=other;distance=d; }
   }
@@ -1366,6 +1376,7 @@ function acquire(entity,rangeLimit) {
 function turnCloak(unit,enabled=!unit.cloak) {
   const p=faction(unit.owner);
   if(!p.tech.cloak||!canUseTacticalSystems(unit)) return false;
+  if(unit.cloak===enabled) return true;
   if(enabled&&(!shipOperational(unit)||unit.energy<15||game.time<unit.uncloakAt)) return false;
   unit.cloak=enabled;
   if(!enabled) unit.uncloakAt=game.time+1.6;
@@ -1376,7 +1387,8 @@ function assimilate(unit,order,dt) {
   const target=at(order.target);
   if(p.civ!==2||!p.tech.assimilate||!canUseTacticalSystems(unit)||!alive(target)||target.structure||
     !hostile(unit.owner,target.owner)||target.hp>target.maxHp*.30||populationCommitted(p.id)>=populationCapacity(p.id)||
-    target.warp==='cruise'||!detectsCloak(unit.owner,target)) {finish(unit);return;}
+    target.warp==='cruise'||!canDetectEntity(unit.owner,target)) {finish(unit);return;}
+  if(!weaponsReady(unit)) return;
   if(dist(unit,target)>118||unit.warp!=='idle') {
     if(order.progress) {finish(unit);return;}
     navigate(unit,target,dt,96);return;
@@ -1507,7 +1519,7 @@ function updateUnit(unit,dt,formation=null) {
   if(order) switch(order.type) {
     case 'move': if(navigate(unit,order,dt,6,formation)) finish(unit); break;
     case 'attackMove': {
-      const target=unit.warp==='idle'&&def.attack?acquire(unit,combatRange(unit)+115):null;
+      const target=unit.warp==='idle'&&def.attack&&!unit.cloak?acquire(unit,combatRange(unit)+115):null;
       if(target) {
         if(dist(unit,target)>combatRange(unit)+target.r) navigate(unit,target,dt,combatRange(unit)*.88);
         else fireAt(unit,target);
@@ -1522,11 +1534,10 @@ function updateUnit(unit,dt,formation=null) {
     case 'attack': {
       const target=at(order.target);
       if(!def.attack||!attackable(unit,target,false)) {finish(unit);break;}
-      if(!detectsCloak(unit.owner,target)) {finish(unit);break;}
       if(dist(unit,target)>combatRange(unit)+target.r||unit.warp!=='idle') {
         navigate(unit,target,dt,combatRange(unit)*.88);
       } else {
-        if(unit.cloak) turnCloak(unit,false);
+        if(unit.cloak) unit.travelSpeed=0;
         fireAt(unit,target);
       }
       break;
@@ -1569,7 +1580,7 @@ function updateUnit(unit,dt,formation=null) {
     }
     case 'trade': tradeTrip(unit,order,dt);break;
   }
-  if(def.attack&&unit.attackAt<=game.time&&unit.warp==='idle'&&!unit.cloak&&order?.type!=='assimilate'&&order?.type!=='attack') {
+  if(def.attack&&unit.attackAt<=game.time&&unit.warp==='idle'&&weaponsReady(unit)&&order?.type!=='assimilate'&&order?.type!=='attack') {
     const target=acquire(unit,combatRange(unit));
     if(target) fireAt(unit,target);
   }

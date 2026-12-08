@@ -22,7 +22,7 @@ const REPLICA_HISTORY=240;
 const html=path.join(__dirname,'meridiano-estelar.html');
 const core=new vm.Script(['data','simulation','stellar','meteors','ai','lan-actions']
   .map(name=>fs.readFileSync(path.join(__dirname,name+'.js'),'utf8')).join('\n')+
-  '\nglobalThis.engine={createGame,tick,applyLanAction,ally,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS};');
+  '\nglobalThis.engine={createGame,tick,applyLanAction,ally,canDetectEntity,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS};');
 const template=vm.createContext();
 core.runInContext(template);
 const {defaults,colors}=template.engine;
@@ -125,6 +125,9 @@ function publishRecords(frame,key,values) {
 function publish(frame) {
   const {engine}=frame, game=engine.state(), runtime=engine.runtime();
   frame.version++;
+  if(!frame.summary||Object.keys(game.relations).some(key=>game.relations[key]!==frame.summary.relations[key])) {
+    frame.relationVersion=frame.version;
+  }
   for(const key of ['units','buildings','planets','meteors','stars']) publishRecords(frame,key,game[key]);
   publishRecords(frame,'players',game.players.map(({explored,deliveries,discoveries,...player})=>player));
   const fogKey=runtime.nextVision+':'+runtime.layoutVersion;
@@ -145,8 +148,12 @@ function matchState(room,member,input) {
   const records={};
   for(const [key,entries] of Object.entries(frame.records)) {
     records[key]=[];
-    for(const [id,entry] of entries) if(entry.version>since&&(since||entry.value))
-      records[key].push([id,entry.value?JSON.parse(entry.encoded):null]);
+    for(const [id,entry] of entries) {
+      const cloaked=key==='units'&&entry.value?.cloak;
+      if(entry.version<=since&&!(cloaked&&frame.relationVersion>since)) continue;
+      const visible=entry.value&&(!cloaked||frame.engine.canDetectEntity(member.id,entry.value));
+      if(since||visible) records[key].push([id,visible?JSON.parse(entry.encoded):null]);
+    }
   }
   const game=frame.engine.state();
   const planetSignals=game.planetSignals.filter(signal=>signal.expires>game.time&&signal.audience.includes(member.id)&&

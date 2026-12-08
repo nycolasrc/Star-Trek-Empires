@@ -49,7 +49,7 @@ const COMMAND_HELP = {
   autoRepairShips:['repairShip','Procura naves danificadas, próprias ou aliadas, e repara o casco usando ligas. Clique novamente para desligar.'],
   trade:['trade','Escolha um Centro Comercial próprio e depois o destino. Quanto mais distantes os Centros, mais suprimentos a Nova recebe em cada chegada.'],
   openMarket:['trade','Compra e venda de ligas, cristais e raros em lotes de '+MARKET_LOT+'.'],
-  cloak:['cloak','Alterna a camuflagem. As naves gastam energia enquanto estiverem ocultas.'],
+  cloak:['cloak','Oculta as naves dos inimigos enquanto houver energia. Desative a camuflagem para liberar os disparos.'],
   assimilate:['assimilate','Tenta capturar uma nave inimiga com até 30% de casco.'],
   intel:['intel','Envia uma sonda para obter dados de uma instalação inimiga.'],
   rally:['rally','Define para onde as novas naves desta instalação serão enviadas.'],
@@ -405,7 +405,7 @@ function entitiesPanel(entities) {
   }
   const shipMode=e.autoRepair&&!e.current?'Aguardando reparo':UNIT_MODES[e.mode]||e.mode;
   const mode=e.structure?(e.build<1?'Em construção · '+Math.round(e.build*100)+'%':'Operacional'):
-    shipOperational(e)?shipMode+(e.warp==='cruise'?' · dobra':''):'Inoperante · Sem suprimentos';
+    shipOperational(e)?shipMode+(e.warp==='cruise'?' · dobra':'')+(e.cloak?' · Camuflada':''):'Inoperante · Sem suprimentos';
   const count=e.kind==='worker'?'<span>Carga '+number(e.cargo)+' / '+cargoCapacity(e)+'</span>':'';
   const patrol=e.current?.type==='patrol'?'<span>Raio orbital '+number(e.current.radius)+' u</span>':'';
   const surveying=e.current?.type==='scan'?planetAt(e.current.planet):null;
@@ -422,8 +422,10 @@ function entitiesPanel(entities) {
   const upkeep=rate?'<span>'+formatSupplyRate(rate)+' suprimentos/min'+(rate<def.upkeep?' · −50% em órbita':'')+'</span>':'';
   const speedFactor=stellarSpeedFactor(e);
   const slowdown=speedFactor<1?'<span class="stellar-slow">Pulso estelar · −'+Math.round((1-speedFactor)*100)+'% velocidade</span>':'';
+  const support=p.civ===2&&!e.structure&&(e.kind==='worker'||def.attack)?'<span>Coletivo Borg · +'+Math.round(borgSupportBonus(e)*100)+
+    '% '+(e.kind==='worker'?'extração':'dano')+'</span>':'';
   return '<div class="planet-info"><canvas width="64" height="64" data-unit-icon="'+e.id+'" aria-hidden="true"></canvas><div><h3>'+safe(name)+'</h3><p>'+
-    '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts"><span>Casco '+number(e.hp)+'/'+e.maxHp+'</span><span>Escudo '+number(e.shield)+'/'+e.maxShield+'</span>'+count+patrol+warp+income+upkeep+slowdown+
+    '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts"><span>Casco '+number(e.hp)+'/'+e.maxHp+'</span><span>Escudo '+number(e.shield)+'/'+e.maxShield+'</span>'+count+patrol+warp+income+upkeep+slowdown+support+
     '</div>'+queue+(e.structure?economicFacilitySummary(e,p):def.collector?satelliteSummary(e,p):'')+'</div><div class="reserves"><div class="reserve"><small>Integridade do casco</small>'+statsBar(e.hp/e.maxHp)+'</div>'+
     '<div class="reserve"><small>'+(e.kind==='worker'?'Carga':'Escudos')+'</small>'+
     statsBar(e.kind==='worker'?e.cargo/cargoCapacity(e):e.shield/e.maxShield,e.kind==='worker'?'#f1c786':'#8bbbf5')+'</div></div>'+survey+'</div>';
@@ -481,7 +483,11 @@ function shipCommands(ships) {
       cmd('autoRepairShips','Reparar naves',repairShips?'Auto ativo':'Automático',{pressed:repairShips}));
   }
   if(ships.some(ship=>UNIT[ship.kind].trade)) actions.push(cmd('trade','Definir rota comercial','Origem e destino',{hot:true}));
-  if(p.tech.cloak&&ships.some(canUseTacticalSystems)) actions.push(cmd('cloak','Camuflagem','Ativar / desativar',{hot:true}));
+  const cloakFleet=ships.filter(canUseTacticalSystems);
+  if(p.tech.cloak&&cloakFleet.length) {
+    const active=cloakFleet.every(ship=>ship.cloak);
+    actions.push(cmd('cloak','Camuflagem',active?'Ativa · Desativar':'Ativar',{hot:true,pressed:active}));
+  }
   if(p.tech.assimilate&&p.civ===2&&military) actions.push(cmd('assimilate','Assimilar','Alvo com casco abaixo de 30%',{hot:true}));
   if(p.tech.intel&&p.civ===3&&scouts.length) actions.push(cmd('intel','Espionar','Instalação inimiga',{hot:true}));
   return '<div class="cmd-grid">'+actions.join('')+'</div>';
@@ -594,8 +600,10 @@ function foreignEntityCommands(entity,entities) {
   const fleet=entities.filter(ship=>UNIT[ship.kind]?.attack);
   const enemy=opposed(viewer,entity.owner);
   const peace=enemy&&!hostile(viewer,entity.owner);
+  const waiting=fleet.length&&fleet.every(ship=>ship.cloak);
   const attack=enemy?cmd(entity.structure?'attackStructure':'attackShip',entity.structure?'Atacar construção':'Atacar nave',
-    peace?'Tratado de paz em vigor':fleet.length?fleet.length+(fleet.length===1?' nave armada':' naves armadas'):'Selecione naves armadas',
+    peace?'Tratado de paz em vigor':waiting?'Dispara após desativar a camuflagem':fleet.length?
+      fleet.length+(fleet.length===1?' nave armada':' naves armadas'):'Selecione naves armadas',
     {disabled:peace||!fleet.length,hot:true}):'';
   const orbit=entity.structure&&entities.some(ship=>canOrbit(ship,entity))?cmd('orbitStructure','Orbitar construção','Ajustar raio',{hot:true}):'';
   return '<div class="cmd-grid">'+attack+orbit+cmd('planetBack','Voltar à seleção')+'</div>';

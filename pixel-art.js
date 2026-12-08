@@ -24,13 +24,6 @@ const FACILITY_ART = {
     '..#o+o+*****+o+o#..','##o*+ooooooooo+*o##','#o@*o++ooooo++o*@o#',
     '#o**+o+#####+o+**o#','.#o++o#.....#o++o#.','..####.......####..'
   ]},
-  shipyard:{color:'#91ccff',rows:[
-    '..######.######..','.#o++++o#o++++o#.',
-    '#o**+o#...#o+**o#','#o**+o#...#o+**o#','#o+++o#...#o+++o#',
-    '#*+++o#...#o+++*#','#@+++o#...#o+++@#',
-    '#*+++o###o###++*#','#o+++++++++++++o#',
-    '.#o+++*****+++o#.','..##o@@@@@@@@o##..','....###########....'
-  ]},
   hangar:{color:'#bed28b',rows:[
     '...############....','..#oooooooooooo#...','.#o+++oooo+++oo+#..',
     '#o++++oooo++++oo+#.','#oo************oo#.',
@@ -66,7 +59,7 @@ const STRUCTURE_MARKER_ART = {
   bio:['...ooo...','...o@o...','...o@o...','oooo@oooo','o@@@@@@@o','oooo@oooo','...o@o...','...o@o...','...ooo...'],
   satellite:['....@....','...o@o...','....o....','oo..o..oo','o@oo@oo@o','oo..o..oo','....o....','...ooo...','.........'],
   market:['.....o...','......o..','oooooooo.','......o..','.........','..o......','.oooooooo','..o......','...o.....'],
-  shipyard:['oo.....oo','oo.....oo','o@.....@o','oo.....oo','oo.....oo','oo.....oo','.oo...oo.','.ooooooo.','..ooooo..'],
+  shipyard:['....o....','...o@o...','...ooo...','oo.o@o.oo','o@ooooo@o','o..ooo..o','o..ooo..o','oo.ooo.oo','.oo.o.oo.'],
   hangar:['..ooooo..','.ooooooo.','ooooooooo','o..o.o..o','o..o.o..o','o..o.o..o','o..o.o..o','ooooooooo','.ooooooo.'],
   lab:['...ooo...','....o....','....o....','...o.o...','...o.o...','..o@@@o..','.oo@@@oo.','.ooooooo.','..ooooo..'],
   turret:['.oo...oo.','.oo...oo.','.oo...oo.','.oo...oo.','..ooooo..','.oo@@@oo.','ooo@@@ooo','.ooooooo.','..ooooo..']
@@ -159,6 +152,47 @@ function paintRoleSprite(ctx,art,civ,accent=art.color) {
     ctx.fillStyle=CIVS[civ].engine;
     ctx.fillRect(5,19,3,2);
   }
+}
+
+// Each row ends at the center of the station. Mirror the decks and launch bays.
+const DEFENSE_YARD_ART = [
+  {accent:'#80eaff',rows:[
+    '*','o','+','##o','#o@@*','#o***@','#o++o+','##o##o',
+    '##*...#o++o','#o++o##o@o+','#o+o*oooo++','#o--o##o+o+','#*---o#o@@o',
+    '#o---o#o**@','#o-s-o#o+++','#o-s-o#o+o+','#*---o##o+o','#o---o.#o@+',
+    '#o***o.#ooo','#ooooo..###','#####....##'
+  ]},
+  {accent:'#ff856d',rows:[
+    'o','*','##o','#o+*','#o**+','##o+o','#........#oo+','#o.......#o@@',
+    '#*#.....#o+++','#o+#...#o**o+','#o++###o##o+o','#o+*oo+o#+o@o','#o-s-o#o@o*+o',
+    '#*---o#o**o++','.#---o##o+o+o','.#---o..#oo@o','..#*-o...#o+o','...#oo...#o+o',
+    '....##....#*o','...........#o'
+  ]},
+  {accent:'#8cfd85',rows:[
+    '*','##+','#o**','#o**','#o++','####o', '##*....#o+o+', '#o+#####o@@*',
+    '#o+o+o###o+o','#*o---o#o*+o','#o+---o#o++o','#o+--so#o@o@','#*o---o#o+o+',
+    '#o+---o#o+**','#o+---o#o***','#*o---o#o++o','#oooooo#o@o+','#o+o+o#o***+',
+    '##*###.#o+o+', '.......#####'
+  ]},
+  {accent:'#a5f9b1',rows:[
+    '*','#o','#o+','#o@*','#o**@','#o++o','##o#o','...#o+o',
+    '#*......#o++o','#o##...#o@@+o','#o++###o+*o+o','.#*o++o###o+o','..#o---o#o*o+',
+    '...#o--o#o@@o','....#o-o#o+*o','.....#*o#o+oo','......#o#oo+o','.......#o+o#o',
+    '.........#o+o','..........#*o','...........#o'
+  ]},
+  {accent:'#ffca75',rows:[
+    '*','o','###o','#o@*','#o**@','#o++@','##o+o','###....#o+o',
+    '#ooo...#o@@*','#o+oo##o++o+','#*+*o+ooooo+','#o---o##o+o+','#o---o#o@o*o',
+    '#*---o#o*+*+','#o---o#o++o+','#o-s-o#o+ooo','.#*--o#o+o+o','..#ooo#o@@*o',
+    '...#oooo+++o','....#o+o*+o+','.....##ooooo','.......#####'
+  ]}
+];
+function paintDefenseYard(ctx,civ) {
+  const {accent,rows}=DEFENSE_YARD_ART[civ];
+  const [shadow,mid,light,edge]=CIVS[civ].hull;
+  const width=Math.max(...rows.map(row=>row.length));
+  const mirrored=rows.map(row=>row.padStart(width,'.')+[...row.slice(0,-1)].reverse().join('').padEnd(width-1,'.'));
+  paintPixelRows(ctx,mirrored,{'#':'#131c28','-':'#0a1421',s:shadow,'+':mid,o:light,'@':edge,'*':accent},2);
 }
 
 const FERENGI_SUPPORT_ART = {
