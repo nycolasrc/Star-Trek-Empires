@@ -2,7 +2,7 @@ from base64 import b64encode
 from pathlib import Path
 
 root = Path(__file__).parent
-parts = 'data simulation stellar meteors ai lan-actions render pixel-art planet-art stellar-art meteor-art front interface controls research lan audio session'.split()
+parts = 'data simulation stellar meteors walls game-modes ai lan-actions render pixel-art planet-art stellar-art meteor-art front interface controls research lan audio session'.split()
 javascript = '\n\n'.join((root / (part + '.js')).read_text() for part in parts)
 html = (root / 'frame.html').read_text()
 assets = root / 'assets'

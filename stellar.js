@@ -1,8 +1,8 @@
 const STELLAR_PROFILES = [
-  {name:'Anã vermelha',r:58,range:378,period:56,waveSpeed:208,hullLoss:4,shieldLoss:10,slow:.14,slowTime:3,color:'#ff876e',crystalYield:18},
-  {name:'Anã laranja',r:76,range:495,period:65,waveSpeed:224,hullLoss:7,shieldLoss:17,slow:.20,slowTime:4,color:'#ffba72',crystalYield:26},
-  {name:'Anã amarela',r:96,range:621,period:75,waveSpeed:242,hullLoss:11,shieldLoss:25,slow:.26,slowTime:5,color:'#ffe395',crystalYield:36},
-  {name:'Gigante azul',r:146,range:882,period:88,waveSpeed:270,hullLoss:16,shieldLoss:36,slow:.32,slowTime:6,color:'#a7bfff',crystalYield:48}
+  {name:'Anã vermelha',r:58,range:378,period:30,waveSpeed:208,hullLoss:4,shieldLoss:10,slow:.14,slowTime:3,color:'#ff876e',pulseYield:18},
+  {name:'Anã laranja',r:76,range:495,period:35,waveSpeed:224,hullLoss:7,shieldLoss:17,slow:.20,slowTime:4,color:'#ffba72',pulseYield:26},
+  {name:'Anã amarela',r:96,range:621,period:40,waveSpeed:242,hullLoss:11,shieldLoss:25,slow:.26,slowTime:5,color:'#ffe395',pulseYield:36},
+  {name:'Gigante azul',r:146,range:882,period:48,waveSpeed:270,hullLoss:16,shieldLoss:36,slow:.32,slowTime:6,color:'#a7bfff',pulseYield:48}
 ];
 const MAX_STELLAR_BODIES = 6;
 const STELLAR_WARNING_TIME = 5;
@@ -46,7 +46,7 @@ function generateStars(size,seed,starts,planets,time=0,buildings=[]) {
       const site=findSite(profile);
       if(!site) continue;
       stars.push({id:-1-stars.length,type,...site,r:profile.r,seed:Math.floor(random()*2147483647),
-        nextPulse:time+25+random()*profile.period,pulseAt:null,pulseHits:[]});
+        nextPulse:time+12+random()*profile.period,pulseAt:null,pulseHits:[]});
       break;
     }
   }
@@ -57,10 +57,10 @@ const stellarSpeedFactor = unit => unit.stellarSlow?.until>game.time?unit.stella
 const stellarWaveRadius = (star,profile,time) => clamp((time-star.pulseAt)*profile.waveSpeed,0,profile.range);
 const starAt=id=>game.stars.find(star=>star.id===id);
 const collectingSatellite=(ship,star)=>UNIT[ship.kind].collector&&ship.mode==='patrol'&&ship.current?.type==='patrol'&&ship.current.star===star;
-const stellarCollectorCount=star=>game.units.filter(ship=>alive(ship)&&collectingSatellite(ship,star)&&
-  shipOperational(ship)&&!faction(ship.owner).defeated).length;
-const satelliteCrystalYield=(profile,player,collectors=1)=>Math.round(profile.crystalYield*(player.tech.satellite_collectors?1.25:1))/
-  (1+Math.max(0,collectors-1)*.5);
+function satellitePulseYield(profile,player) {
+  const yieldPerPulse=profile.pulseYield*(player.tech.satellite_collectors?1.25:1);
+  return [.25,.35,.45,.12].map(share=>yieldPerPulse*share);
+}
 const satelliteAssemblyTime=player=>player.tech.satellite_assembly?12:UNIT.satellite.time;
 
 function applySatelliteArmor(satellite) {
@@ -141,7 +141,6 @@ function advanceStellarPulses(dt) {
     const outer=stellarWaveRadius(star,profile,game.time);
     const hit=new Set(star.pulseHits);
     const harvested=new Map();
-    const collectors=outer>inner?stellarCollectorCount(star.id):0;
     if(outer>inner) for(const ship of game.units) {
       if(!alive(ship)||hit.has(ship.id)) continue;
       const previous=runtime.shipPoses.get(ship.id)||ship;
@@ -150,11 +149,16 @@ function advanceStellarPulses(dt) {
       if(collectingSatellite(ship,star.id)) {
         const player=faction(ship.owner);
         if(shipOperational(ship)&&!player.defeated) {
-          const amount=satelliteCrystalYield(profile,player,collectors);
-          creditProduction(player,2,amount);
-          ship.crystalsHarvested=(ship.crystalsHarvested||0)+amount;
+          const amounts=satellitePulseYield(profile,player);
+          const totals=harvested.get(player.id)??EMPTY_RES();
+          ship.stellarHarvest??=[0,0,ship.crystalsHarvested||0,0];
+          amounts.forEach((amount,resource)=>{
+            creditProduction(player,resource,amount);
+            ship.stellarHarvest[resource]+=amount;
+            totals[resource]+=amount;
+          });
           ship.lastHarvestAt=game.time;
-          harvested.set(player.id,(harvested.get(player.id)||0)+amount);
+          harvested.set(player.id,totals);
         }
         continue;
       }
@@ -165,8 +169,10 @@ function advanceStellarPulses(dt) {
       ship.stellarSlow={factor:Math.min(factor,1-profile.slow),until:Math.max(game.time+profile.slowTime,ship.stellarSlow?.until||0)};
       if(!alive(ship)) destroy(ship);
     }
-    for(const [owner,amount] of harvested) notifyPlayer(owner,profile.name+' · +'+amount.toLocaleString('pt-BR',{maximumFractionDigits:1})+
-      ' cristais captados do pulso.','info');
+    for(const [owner,totals] of harvested) {
+      const resources=totals.map((amount,index)=>'+'+amount.toLocaleString('pt-BR',{maximumFractionDigits:1})+' '+RES[index].short.toLowerCase());
+      notifyPlayer(owner,profile.name+' · '+resources.join(' · '),'info');
+    }
     if(outer>=profile.range) {star.pulseAt=null;star.pulseHits=[];}
   }
 }

@@ -14,7 +14,8 @@ function clickedMeteor(point,radius=11/view.zoom) {
   return game.meteors.filter(meteor=>alive(meteor)&&dist(meteor,point)<=Math.max(meteor.r+6,radius))
     .sort((a,b)=>dist(a,point)-dist(b,point))[0];
 }
-function clickedStar(point,radius=8/view.zoom) {
+function clickedStar(point,radius=8/view.zoom,visible=ui.worldStars) {
+  if(!visible) return;
   return game.stars.filter(star=>dist(star,point)<=Math.max(star.r,radius))
     .sort((a,b)=>dist(a,point)-dist(b,point))[0];
 }
@@ -40,6 +41,7 @@ function orderAttack(ships,target,append=false) {
   const viewer=human().id;
   if(!alive(target)||!opposed(viewer,target.owner)||!visibleEntity(viewer,target)) return false;
   if(target.structure) inspectEntity(target);
+  if(protectedByConversionArea(target)) {toast('A construção está protegida na área de conversão.');return true;}
   if(!hostile(viewer,target.owner)) {toast('O tratado de paz ainda está em vigor.','warn');return true;}
   const fleet=ships.filter(ship=>UNIT[ship.kind]?.attack);
   if(!fleet.length) {toast('Selecione naves armadas para atacar.','warn');return true;}
@@ -81,7 +83,7 @@ function openOrbitSettings(body,append=false) {
   const fleet=selectedShips().filter(ship=>canOrbit(ship,body));
   if(!fleet.length) {
     const message=body.structure?'Escolha uma construção própria ou aliada e selecione suas naves.':
-      human().tech.planetary_patrol?'Selecione naves de combate para formar a patrulha.':
+      human().tech.planetary_patrol?'Selecione naves de combate ou uma Âncora para orbitar o planeta.':
       'Pesquise '+TECH.planetary_patrol.name+' na Estação de Comando.';
     toast(message,'warn');return;
   }
@@ -126,7 +128,9 @@ $('orbitEditor').addEventListener('submit',event=>{
 });
 function movement(ships,point,type,append) {
   const goal={x:clamp(point.x,0,game.size),y:clamp(point.y,0,game.size)};
-  gameAction('moveFleet',{ships:ships.map(ship=>ship.id),point:goal,order:type,append},()=>moveFleet(ships,goal,type,append));
+  const formation=ui.fleetFormation;
+  gameAction('moveFleet',{ships:ships.map(ship=>ship.id),point:goal,order:type,append,formation},
+    ()=>moveFleet(ships,goal,type,append,formation));
   ui.waypoints.push({...goal,time:renderTime});
 }
 function assignTradeRoute(ships,target,append,origin=null) {
@@ -166,17 +170,53 @@ function assignStellarOrbit(star,append=false) {
   toast('Satélite a caminho · '+STELLAR_PROFILES[star.type].name+'.');
   return true;
 }
-function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlanets,touch=false) {
+function tractorClick(ships,point,hits,selecting=false) {
+  const anchors=ships.filter(ship=>UNIT[ship.kind].tug);
+  if(!anchors.length) return false;
+  const clicked=hits[0];
+  const attached=anchors.find(ship=>ship.current?.type==='tow');
+  if(attached&&!selecting) {
+    const target=at(attached.current.target);
+    const port=hits.find(entity=>entity!==target&&validSpaceport(entity,attached.owner));
+    if(!alive(target)) return false;
+    if(clicked===target) {
+      for(const ship of anchors.filter(ship=>ship.current?.type!=='tow')) orderShip(ship,{type:'tow',target:target.id});
+      return true;
+    }
+    if(!port&&!structureFits(target,point)) {
+      toast('Escolha um destino livre ou um Porto Espacial próprio.','warn');
+      return true;
+    }
+    const order={type:'tow',target:target.id,...(port?{port:port.id}:{x:point.x,y:point.y})};
+    for(const ship of anchors.filter(ship=>ship.current?.type==='tow'&&ship.current.target===target.id)) orderShip(ship,order);
+    return true;
+  }
+  const fleet=anchors.filter(ship=>canTow(ship,clicked));
+  if(!fleet.length) return false;
+  for(const ship of fleet) {
+    if(ship.current?.type!=='tow'||ship.current.target!==clicked.id) orderShip(ship,{type:'tow',target:clicked.id});
+  }
+  return true;
+}
+function openAnchorPlanetOrbit(ships,planet,append) {
+  if(!planet||!ships.some(ship=>UNIT[ship.kind].tug)) return false;
+  keepSelectionFor(planet);
+  openOrbitSettings(planet,append);
+  return true;
+}
+function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlanets,touch=false,starsVisible=ui.worldStars) {
   if(explicit==='context') explicit=null;
   const p=human();
   const chosen=selectedEntities();
   const ships=chosen.filter(e=>!e.structure);
   const bases=chosen.filter(canSetRally);
-  const star=clickedStar(point,(touch?16:8)/view.zoom);
-  if(explicit==='stellarOrbitMode'||!explicit&&star&&ships.some(ship=>UNIT[ship.kind].collector)) return assignStellarOrbit(star,append);
+  const star=clickedStar(point,(touch?16:8)/view.zoom,starsVisible);
+  if(!explicit&&star&&ships.some(ship=>UNIT[ship.kind].collector)) return assignStellarOrbit(star,append);
   const hits=clickedEntities(point,touch?19:13);
   const targeted=hits[0];
   const planet=clickedPlanet(point,planetsVisible,touch?16:9);
+  if(!explicit&&!targeted&&openAnchorPlanetOrbit(ships,planet,append)) return true;
+  if((!explicit||explicit==='move')&&tractorClick(ships,point,hits)) return true;
   if(explicit==='ally') {
     const request=ui.mode.ally;
     const enemy=targeted&&opposed(p.id,targeted.owner)?targeted:null;
@@ -188,26 +228,6 @@ function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlan
   if(explicit==='attackMove'&&ships.length&&orderAttack(ships,targeted,append)) return true;
   if(explicit==='move'||explicit==='attackMove') {
     movement(ships,point,explicit,append);
-    return true;
-  }
-  if(explicit==='scanMode') {
-    if(!planet) return false;
-    keepSelectionFor(planet);assignScan(planet,append);
-    return true;
-  }
-  if(explicit==='orbitStructureMode') {
-    const structure=hits.find(entity=>entity.structure);
-    if(!structure||!ally(p.id,structure.owner)) {
-      toast('Escolha uma construção própria ou aliada.','warn');
-      return false;
-    }
-    if(structure.owner!==p.id) inspectEntity(structure);
-    openOrbitSettings(structure,append);
-    return true;
-  }
-  if(explicit==='patrolMode') {
-    if(!planet) return false;
-    keepSelectionFor(planet);openOrbitSettings(planet,append);
     return true;
   }
   if(explicit==='rally'||!ships.length&&bases.length&&!explicit) {
@@ -274,6 +294,10 @@ function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlan
       return true;
     }
   }
+  if(targeted?.kind==='wallgate'&&ships.length) {
+    const exit=gateExitPoint(ships[0],targeted);
+    if(exit) {movement(ships,exit,'move',append);return true;}
+  }
   if(targeted?.structure&&ships.some(ship=>canOrbit(ship,targeted))) {
     if(targeted.owner!==p.id) inspectEntity(targeted);
     openOrbitSettings(targeted,append);
@@ -308,7 +332,8 @@ function zoomMapAt(from,to,factor) {
   const zoom=clamp(view.zoom*factor,Math.min(.025,galaxyZoom()),1.7);
   view.zoom=view.goal=zoom;
   view.mode=zoom>.66?'tactical':zoom>.26?'strategy':'galaxy';
-  focusPoint({x:x-(to.x-worldWidth/2)/zoom,y:y-(to.y-worldHeight/2)/zoom});
+  if(ui.followShip==null) focusPoint({x:x-(to.x-worldWidth/2)/zoom,y:y-(to.y-worldHeight/2)/zoom});
+  ui.miniDirty=true;
 }
 const touchCenter=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 function moveMapTouch(id,position) {
@@ -355,9 +380,9 @@ $('world').addEventListener('pointerup',event=>{
   ui.touches.delete(event.pointerId);
   const drag=ui.drag;
   if(drag?.id!==event.pointerId) return;
-  const previousClick=ui.shipClick;
+  const previousClick=ui.entityClick;
   ui.drag=null;
-  ui.shipClick=null;
+  ui.entityClick=null;
   if(drag.button===1||drag.pan&&drag.distance>7) return;
   if(drag.touch) closeOrbitSettings();
   closeQuick();
@@ -391,6 +416,12 @@ $('world').addEventListener('pointerup',event=>{
       setMode(null);return;
     }
     const key=ui.mode.build;
+    if(key==='wallgate'&&!wallGateSlot(human().id,point)) {
+      toast('Escolha o centro de um trecho livre do seu muro.','warn');return;
+    }
+    if(key==='bio'&&!nearestBioSocket(human().id,point)) {
+      toast('Escolha um encaixe livre da sua Estação de Comando.','warn');return;
+    }
     const append=appendOrder||ui.mode.append;
     const workers=selectedWorkers();
     const placement=gameAction('place',{kind:key,point,builders:workers.map(worker=>worker.id),append},
@@ -414,12 +445,20 @@ $('world').addEventListener('pointerup',event=>{
   }
   const signal=isLanGame()&&clickedOwnSignal(point);
   if(signal) {submitLanAction({type:'removePlanetSignal',signal:signal.id});return;}
-  const entity=clickedEntities(point,drag.touch?19:13)[0];
+  const hits=clickedEntities(point,drag.touch?19:13);
+  const entity=hits[0];
+  const ships=selectedShips();
+  const planet=clickedPlanet(point,ui.worldPlanets,drag.touch?16:9);
+  if(!entity&&openAnchorPlanetOrbit(ships,planet,appendOrder)) return;
+  if(!appendOrder&&entity?.structure&&ships.length&&ships.every(ship=>UNIT[ship.kind].tug)&&tractorClick(ships,point,hits,true)) {
+    refreshHud(true);
+    return;
+  }
   if(entity) {
     ui.touchSelect=false;
     setMode(null);
     if(entity.owner===human().id) {
-      if(!drag.touch&&!appendOrder&&!entity.structure) ui.shipClick={id:entity.id,repeated:previousClick?.id===entity.id};
+      if(!drag.touch&&!appendOrder) ui.entityClick={id:entity.id,repeated:previousClick?.id===entity.id};
       if(drag.touch) $('bottomHud').dataset.panel='orders';
       setSelection([entity],{append:event.shiftKey||drag.shift});
     } else {
@@ -432,7 +471,6 @@ $('world').addEventListener('pointerup',event=>{
   if(meteor) {setMode(null);inspectMeteor(meteor);return;}
   const star=clickedStar(point);
   if(star) {setMode(null);inspectStar(star);return;}
-  const planet=clickedPlanet(point,ui.worldPlanets,drag.touch?16:9);
   if(planet) {
     setMode(null);
     if(!(event.shiftKey||drag.shift)||!openPlanetExtraction(planet,position,true)) keepSelectionFor(planet);
@@ -442,10 +480,14 @@ $('world').addEventListener('pointerup',event=>{
 });
 $('world').addEventListener('contextmenu',event=>event.preventDefault());
 $('world').addEventListener('dblclick',event=>{
-  if(!game||ui.mode||event.shiftKey||!ui.shipClick?.repeated) return;
+  if(!game||ui.mode||event.shiftKey||!ui.entityClick?.repeated) return;
   const pos=mouseLocal(event),point=screenToWorld(pos.x,pos.y);
   const entity=clickedEntities(point)[0];
-  if(entity?.id!==ui.shipClick.id) return;
+  if(entity?.id!==ui.entityClick.id) return;
+  if(entity.structure) {
+    setSelection(buildingsOf(entity.owner).filter(building=>alive(building)&&building.kind===entity.kind));
+    return;
+  }
   const [x0,y0,x1,y1]=viewBounds();
   const matches=runtime.dynamicGrid.box(x0,y0,x1,y1).filter(u=>alive(u)&&!u.structure&&u.kind===entity.kind&&u.owner===entity.owner&&
     u.x>=x0&&u.x<=x1&&u.y>=y0&&u.y<=y1);
@@ -466,10 +508,6 @@ function miniPoint(event) {
 $('mini').addEventListener('pointerdown',event=>{
   if(!game) return;
   const point=miniPoint(event);
-  if(ui.mode?.order==='stellarOrbitMode') {
-    if(assignStellarOrbit(clickedStar(point,6*game.size/miniLayout().d),event.shiftKey||ui.touchQueue)) setMode(null);
-    refreshHud(true);return;
-  }
   const meteor=clickedMeteor(point,6*game.size/miniLayout().d);
   if(meteor&&!ui.mode) {
     if(event.button===2) interceptMeteor(selectedShips(),meteor,event.shiftKey);
@@ -478,33 +516,39 @@ $('mini').addEventListener('pointerdown',event=>{
   }
   if(event.button===2||ui.mode?.order) {
     const touch=event.pointerType==='touch';
-    if(orderAt(point,{x:worldWidth*.5,y:worldHeight*.55},event.shiftKey||touch&&ui.touchQueue,ui.mode?.order,ui.miniPlanets,touch)&&
+    if(orderAt(point,{x:worldWidth*.5,y:worldHeight*.55},event.shiftKey||touch&&ui.touchQueue,ui.mode?.order,ui.miniPlanets,touch,ui.miniStars)&&
        !(touch&&ui.touchQueue&&ui.mode?.order==='context')) setMode(null);
   } else {
-    const star=clickedStar(point,5*game.size/miniLayout().d);
+    const star=clickedStar(point,5*game.size/miniLayout().d,ui.miniStars);
     if(star) {
       if(view.goal<zoomLevels.strategy) setViewMode('strategy');
       focusPoint(star);inspectStar(star);
-    } else focusPoint(point);
+    } else {
+      const planet=clickedPlanet(point,ui.miniPlanets,5*game.size/miniLayout().d*view.zoom);
+      if(!openAnchorPlanetOrbit(selectedShips(),planet,event.shiftKey||ui.touchQueue)) focusPoint(point);
+    }
   }
 });
 $('mini').addEventListener('pointermove',event=>{
   if(game&&(event.buttons&1)&&!ui.mode) focusPoint(miniPoint(event));
 });
 $('mini').addEventListener('contextmenu',event=>event.preventDefault());
-const planetLayers=[['mapPlanets','worldPlanets','mapa'],['miniPlanets','miniPlanets','minimapa']];
-function updatePlanetLayerButtons() {
-  for(const [id,key,map] of planetLayers) {
+const mapLayers=[
+  ['mapPlanets','worldPlanets','planetas','mapa'],['miniPlanets','miniPlanets','planetas','minimapa'],
+  ['mapStars','worldStars','estrelas','mapa'],['miniStars','miniStars','estrelas','minimapa']
+];
+function updateMapLayerButtons() {
+  for(const [id,key,objects,map] of mapLayers) {
     const button=$(id),visible=ui[key];
-    const label=(visible?'Ocultar':'Mostrar')+' planetas no '+map;
+    const label=(visible?'Ocultar':'Mostrar')+' '+objects+' no '+map;
     button.setAttribute('aria-pressed',String(visible));
     button.setAttribute('aria-label',label);
     button.title=label;
   }
 }
-for(const [id,key] of planetLayers) $(id).addEventListener('click',()=>{
+for(const [id,key] of mapLayers) $(id).addEventListener('click',()=>{
   ui[key]=!ui[key];
-  updatePlanetLayerButtons();
+  updateMapLayerButtons();
   ui.miniDirty=true;
 });
 function selectIdleShips(ships,emptyMessage) {
@@ -606,9 +650,11 @@ document.querySelector('[data-zoom="galaxy"]').addEventListener('click',()=>{
   } else if(ui.localView) {
     const {mode,goal,x,y}=ui.localView;
     view.mode=mode;view.goal=goal;
-    focusPoint({x,y});refreshHud(true);
+    if(ui.followShip==null) focusPoint({x,y});
+    refreshHud(true);
   } else {
-    focusBase();setViewMode('tactical');
+    if(ui.followShip==null) focusBase();
+    setViewMode('tactical');
   }
 });
 document.addEventListener('keydown',event=>{
@@ -653,6 +699,14 @@ function updateCamera(dt) {
   if(x||y) {
     const scale=510*dt/view.zoom/Math.max(1,Math.hypot(x,y));
     focusPoint({x:view.x+x*scale,y:view.y+y*scale});
+  }
+  if(ui.followShip!=null) {
+    const ship=at(ui.followShip);
+    if(alive(ship)&&ship.owner===human().id) {
+      const pose=renderShipPose(ship);
+      view.x=pose.x;
+      view.y=pose.y;
+    } else ui.followShip=null;
   }
   if(Math.abs(view.zoom-view.goal)>.0001) {
     view.zoom+=(view.goal-view.zoom)*(prefs.motion?Math.min(1,dt*9):1);

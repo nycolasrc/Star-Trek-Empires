@@ -22,7 +22,7 @@ python3 build.py
 python3 serve.py --lan
 ```
 
-Abra [http://localhost:3000](http://localhost:3000), entre em **Multiplayer LAN** e clique em **Criar sala**. Envie o convite aos jogadores conectados à mesma rede. Eles também podem abrir o endereço de rede mostrado no terminal do anfitrião e digitar o código da sala. Cada jogador escolhe civilização e equipe. O anfitrião configura o mapa, os eventos e a quantidade de adversários IA.
+Abra [http://localhost:3000](http://localhost:3000), entre em **Multiplayer LAN** e clique em **Criar sala**. Envie o convite aos jogadores conectados à mesma rede. Eles também podem abrir o endereço de rede mostrado no terminal do anfitrião e digitar o código da sala. Cada jogador escolhe a civilização, uma cor de frota exclusiva e uma equipe de 1 a 8. Participantes da mesma equipe são aliados. O anfitrião configura o mapa, os eventos e a quantidade de comandos IA e escolhe o nome, a civilização, a cor da frota, a equipe e a dificuldade de cada um.
 
 Se o anfitrião tiver vários adaptadores, escolha no menu da sala o Wi-Fi ou a Ethernet que compartilha com os convidados. No Windows, execute `ipconfig` em outro terminal para conferir o endereço IPv4 desse adaptador. Para reiniciar o servidor, encerre com **Ctrl+C**, execute `python3 serve.py --lan` de novo e crie outra sala.
 

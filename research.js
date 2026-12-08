@@ -4,17 +4,6 @@ const visibleTasks=new Map();
 let nextTaskToken=1;
 let researchFacilityId=null;
 let selectedResearchId=null;
-const RESEARCH_ICONS={age:'rally',mining:'mine',cargo:'unload',engine:'move',
-  scan_calibration:'scan',scan_automation:'research',stellar_mapping:'explore',deep_space_survey:'scan',sensor:'intel',
-  warp:'warp',warp_network:'warp',shields:'hold',armor:'hold',adapt:'hold',
-  weapons:'attack',targeting:'attack',defense_grid:'hold',industry:'build',production_line:'build',
-  refining_calibration:'mine',refining_automation:'build',refining_high_throughput:'research',
-  warehouse_expansion:'unload',warehouse_modules:'build',warehouse_complex:'build:post',
-  planetary_patrol:'hold',orbital_logistics:'unload',guided_missiles:'missile',
-  satellite_collectors:'mine:2',satellite_armor:'hold',satellite_assembly:'train:satellite',
-  fire_control:'attack',cloak:'cloak',intel:'intel',assimilate:'assimilate',trade:'trade',
-  mobilize:'rally',conquest:'attack',biology:'mine',biosynthesis:'mine',deep_mining:'mine',fleet_maneuvers:'move',bulk_cargo:'unload'};
-
 const TECH_STATES={
   complete:{short:'Concluída',mark:'✓'},
   working:{short:'Em pesquisa',mark:'◐'},
@@ -44,42 +33,58 @@ function progressForTask(task) {
 function renderProductionQueue(player) {
   const panel=$('productionQueue');
   visibleTasks.clear();
-  const markup=game.buildings.filter(b=>alive(b)&&b.owner===player.id&&b.queue.length).map(building=>
-    building.queue.map((task,index)=>{
+  const tiles=[];
+  for(const building of game.buildings) {
+    if(!alive(building)||building.owner!==player.id) continue;
+    const groups=new Map();
+    for(const [index,task] of building.queue.entries()) {
       const token=tokenForTask(task);
       visibleTasks.set(token,{building,task});
+      const key=task.type+':'+task.key;
+      if(!groups.has(key)) groups.set(key,{task,index,first:token,last:token,count:0});
+      const group=groups.get(key);
+      group.count++;
+      group.last=token;
+    }
+    for(const {task,index,first,last,count} of groups.values()) {
       const icon=task.type==='tech'?'research':'train:'+task.key;
-      const label='Cancelar '+taskName(player,task)+' · '+BUILD[building.kind].name;
-      const status=tokenStatus(player,task,index);
-      return '<button class="production-tile '+(index===0?'working':'waiting')+'" data-cancel-job="'+token+'" title="'+
-        safe(label+' · '+status)+'" aria-label="'+safe(label)+'"><canvas width="28" height="28" data-command-icon="'+
-        icon+'" aria-hidden="true"></canvas><span class="production-progress" aria-hidden="true"></span></button>';
-    }).join('')).join('');
-  panel.hidden=!markup;
-  const focused=panel.contains(document.activeElement)?document.activeElement.dataset.cancelJob:null;
-  if(updateMarkup(panel,markup)) {
+      const label=(count>1?'Cancelar 1 de '+count+' · ':'Cancelar ')+taskName(player,task)+' · '+BUILD[building.kind].name;
+      const status=tokenStatus(player,task,index)+(count>1?' · Shift + clique cancela o grupo':'');
+      const badge=count>1?'<span class="production-count" aria-hidden="true">'+count+'</span>':'';
+      tiles.push('<button class="production-tile '+(index===0?'working':'waiting')+'" data-first-job="'+first+
+        '" data-cancel-job="'+last+'" title="'+safe(label+' · '+status)+'" aria-label="'+safe(label)+
+        '"><canvas width="28" height="28" data-command-icon="'+icon+'" aria-hidden="true"></canvas>'+
+        badge+'<span class="production-progress" aria-hidden="true"></span></button>');
+    }
+  }
+  panel.hidden=!tiles.length;
+  const focused=panel.contains(document.activeElement)?document.activeElement.dataset.firstJob:null;
+  if(updateMarkup(panel,tiles.join(''))) {
     for(const canvas of panel.querySelectorAll('[data-command-icon]')) drawCommandIcon(canvas,player.civ);
-    if(focused) (panel.querySelector('[data-cancel-job="'+focused+'"]')||$('world')).focus({preventScroll:true});
+    if(focused) (panel.querySelector('[data-first-job="'+focused+'"]')||$('world')).focus({preventScroll:true});
   }
   for(const tile of panel.children) {
-    const item=visibleTasks.get(Number(tile.dataset.cancelJob));
+    const item=visibleTasks.get(Number(tile.dataset.firstJob));
     tile.style.setProperty('--job-progress',Math.round(progressForTask(item.task)*100)+'%');
   }
 }
-function cancelTaskToken(token) {
+function cancelTaskToken(token,all=false) {
   const item=visibleTasks.get(Number(token));
   if(!item||!alive(item.building)||item.building.owner!==human().id) return;
   const index=item.building.queue.indexOf(item.task);
   if(index<0) return;
-  const name=taskName(human(),item.task);
-  gameAction('cancel',{entity:item.building.id,job:item.task.id},()=>cancelQueue(item.building,index));
-  toast(isLanGame()?'Cancelamento enviado.':name+' · tarefa cancelada e recursos reembolsados.');
+  const {building,task}=item;
+  const name=taskName(human(),task);
+  const matching=all?building.queue.filter(job=>job.type===task.type&&job.key===task.key):[task];
+  gameAction('cancel',{entity:building.id,jobs:matching.map(job=>job.id)},()=>cancelQueueTasks(building,matching));
+  toast(isLanGame()?'Cancelamento enviado.':name+' · '+(matching.length>1?matching.length+' tarefas canceladas':'tarefa cancelada')+
+    ' e recursos reembolsados.');
   refreshHud(true);
   if($('researchPanel').open) refreshResearch();
 }
 $('productionQueue').addEventListener('click',event=>{
   const button=event.target.closest('[data-cancel-job]');
-  if(button) cancelTaskToken(button.dataset.cancelJob);
+  if(button) cancelTaskToken(event.shiftKey?button.dataset.firstJob:button.dataset.cancelJob,event.shiftKey);
 });
 
 function researchNodes(building,player) {
@@ -139,8 +144,8 @@ function technologyNode(node,lane) {
   return '<button type="button" class="tech-node '+state+'" data-tree-node="'+node.id+'" data-select-tech="'+node.id+'" style="grid-column:'+lane+'"'+
     (node.previous?' data-previous="'+node.previous+'"':'')+' aria-pressed="'+selected+'" aria-label="'+
     safe(node.name+' · '+short+(label===short?'':' · '+label))+'">'+
-    '<span class="tech-symbol"><span class="tech-diamond"><canvas width="28" height="28" data-command-icon="'+(RESEARCH_ICONS[node.key]||'research')+
-    '" aria-hidden="true"></canvas></span>'+technologyMark(state)+'</span><span class="tech-name">'+safe(node.name)+'</span>'+
+    '<span class="tech-symbol"><span class="tech-diamond">'+researchIcon(node.key,node.stage)+'</span>'+
+    technologyMark(state)+'</span><span class="tech-name">'+safe(node.name)+'</span>'+
     '<span class="tech-state">'+short+'</span>'+
     (state==='working'?'<span class="tech-node-progress" aria-hidden="true">'+technologyProgress(node)+'</span>':'')+'</button>';
 }
@@ -224,6 +229,20 @@ function refreshResearch() {
     toast('A instalação de pesquisa foi perdida.','warn');
     return;
   }
+  const facilities=buildingsOf(player.id).filter(site=>alive(site)&&site.build>=1&&facilityTechnologies(site.kind,player.civ).length);
+  const picker=$('researchFacility');
+  updateMarkup(picker,selectOptions(facilities.map(site=>[site.id,BUILD[site.kind].name+' #'+site.id+
+    (site.queue.length?' · '+site.queue.length+' na fila':' · livre')]),building.id));
+  picker.value=String(building.id);
+  picker.disabled=facilities.length<2;
+  const icon=$('researchFacilityIcon');
+  if(icon.dataset.facility!==building.kind+':'+player.civ) {
+    icon.dataset.facility=building.kind+':'+player.civ;
+    const ctx=icon.getContext('2d');
+    ctx.clearRect(0,0,icon.width,icon.height);
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(shipSprite(player.civ,building.kind,true),0,0,icon.width,icon.height);
+  }
   $('researchSubtitle').textContent=BUILD[building.kind].name+' · Estágio '+ROMAN_STAGES[player.stage-1]+' de '+ROMAN_STAGES[game.config.maxStage-1];
   updateMarkup($('researchStock'),RES.map((resource,index)=>'<span title="'+resource.name+'">'+gem(index)+
     '<b>'+number(player.bank[index])+'</b> <span>'+resource.short+'</span></span>').join(''));
@@ -249,7 +268,7 @@ function refreshResearch() {
   const focused=columns.contains(document.activeElement)?document.activeElement.closest('[data-tree-node]')?.dataset.treeNode:null;
   const changed=updateMarkup(columns,html);
   if(changed) {
-    for(const canvas of columns.querySelectorAll('[data-command-icon]')) drawCommandIcon(canvas,player.civ);
+    for(const icon of columns.querySelectorAll('[data-research-icon]')) drawResearchIcon(icon);
     if(focused) columns.querySelector('[data-select-tech="'+focused+'"]')?.focus({preventScroll:true});
   }
   renderTechnologyDetail(nodes.find(node=>node.id===selectedResearchId));
@@ -263,15 +282,16 @@ function openResearch(building) {
   selectedResearchId=null;
   ui.keys.clear();
   closeOrbitSettings();closeQuick();
-  const art=$('researchFacilityIcon'),ctx=art.getContext('2d');
-  ctx.clearRect(0,0,art.width,art.height);
-  ctx.imageSmoothingEnabled=false;
-  ctx.drawImage(shipSprite(human().civ,building.kind,true),0,0,art.width,art.height);
   $('researchPanel').showModal();
   $('researchScroll').scrollTop=0;
   refreshResearch();
   drawResearchLinks();
 }
+$('researchFacility').addEventListener('change',event=>{
+  researchFacilityId=Number(event.target.value);
+  $('researchScroll').scrollTop=0;
+  refreshResearch();
+});
 $('researchPanel').addEventListener('click',event=>{
   const button=event.target.closest('button');
   if(!button) return;

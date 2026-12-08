@@ -37,7 +37,7 @@ function refreshMarket(message) {
     row.querySelector('[data-market-stock]').textContent=number(player.bank[resource])+' em estoque';
     row.querySelector('[data-market-price]').textContent='Cotação base '+number(game.marketPrices[resource]);
     for(const button of row.querySelectorAll('button')) {
-      const buy=button.dataset.direction==='buy',price=marketQuote(resource,buy);
+      const buy=button.dataset.direction==='buy',price=marketQuote(resource,buy,player);
       button.disabled=buy?player.bank[1]<price:player.bank[resource]<MARKET_LOT;
       button.querySelector('small span').textContent=number(price)+' suprimentos';
       button.setAttribute('aria-label',(buy?'Comprar ':'Vender ')+MARKET_LOT+' '+RES[resource].name.toLowerCase()+' por '+price+' suprimentos');
@@ -65,6 +65,18 @@ function revealResult() {
   if(game.config.victory==='domination'&&conqueror) {
     const {hasAllies,total}=dominationStanding(conqueror.id);
     reason='<p>'+(hasAllies?'A equipe de ':'')+safe(conqueror.name)+' dominou '+number(total)+' de '+number(game.planets.length)+' planetas.</p>';
+  }
+  if(game.config.victory==='timed'&&game.time>=modeSetting('timeLimit',game.config.timeLimit)*60) {
+    const leaders=modeStandings('timed').filter(team=>team.active);
+    if(leaders.length) reason='<p>Maior pontuação ao fim do tempo: '+number(leaders[0].score)+' pontos.</p>';
+  } else if(game.config.victory==='horde'&&game.result==='win') {
+    reason='<p>Sua Estação de Comando sobreviveu às '+HORDE_WAVES+' hordas.</p>';
+  } else if(game.config.victory==='paint') {
+    const leader=modeStandings('paint').find(team=>team.active);
+    if(leader&&leader.score>=paintRequired()) {
+      const coverage=(leader.score*100/paintGridSize(game.size)**2).toLocaleString('pt-BR',{maximumFractionDigits:1});
+      reason='<p>A equipe vencedora pintou '+coverage+'% do mapa.</p>';
+    }
   }
   dialog('<h2>'+(game.result==='win'?'Vitória':'Derrota')+'</h2><p>'+clockLabel(game.time)+' de operação · '+
     number(human().totalDelivered)+' recursos entregues · '+human().scanCount+' planetas escaneados.</p>'+reason+
@@ -100,9 +112,16 @@ function validSnapshot(candidate) {
       lots.some(lot=>!lot||!ids.has(lot.owner)||lot.resource!==Number(resource)||
         !Number.isFinite(lot.amount)||!Number.isFinite(lot.remaining)||lot.remaining<0||lot.remaining>lot.amount||
         (lot.credited!==undefined&&(!Number.isFinite(lot.credited)||lot.credited<0||lot.credited>lot.amount+.001))))))) return false;
-  if(candidate.meteors!==undefined&&(!Array.isArray(candidate.meteors)||candidate.meteors.length>3||candidate.meteors.some(m=>
+  if(candidate.meteors!==undefined&&(!Array.isArray(candidate.meteors)||candidate.meteors.length>(candidate.config.victory==='horde'?HORDE_METEOR_LIMIT:3)||candidate.meteors.some(m=>
     !m?.meteor||!METEORS[m.type]||!Array.isArray(m.contacts)||
     ![m.id,m.x,m.y,m.hp,m.maxHp,m.r,m.speed,m.damage,m.angle,m.remaining].every(Number.isFinite)))) return false;
+  if(candidate.config.victory==='horde'&&(!Number.isInteger(candidate.hordeWave)||candidate.hordeWave<0||
+    candidate.hordeWave>HORDE_WAVES||!Number.isFinite(candidate.nextHorde)||candidate.meteors?.some(m=>
+      m.horde&&(!Number.isFinite(m.approachSpeed)||m.approachSpeed<=0||!Number.isFinite(m.approachDistance)||m.approachDistance<=0)))) return false;
+  const cells=paintGridSize(candidate.size)**2;
+  if(candidate.config.victory==='paint'&&(!Array.isArray(candidate.territory)||candidate.territory.length>cells||
+    new Set(candidate.territory.map(cell=>cell?.id)).size!==candidate.territory.length||
+    candidate.territory.some(cell=>!cell||!Number.isInteger(cell.id)||cell.id<0||cell.id>=cells||!ids.has(cell.owner)))) return false;
   if(candidate.guidedMissiles!==undefined&&(!Array.isArray(candidate.guidedMissiles)||candidate.guidedMissiles.some(missile=>
     !missile||!ids.has(missile.owner)||!Number.isInteger(missile.id)||!Number.isInteger(missile.target)||
     ![missile.x,missile.y,missile.angle,missile.damage,missile.left].every(Number.isFinite)||
@@ -121,7 +140,7 @@ function validSnapshot(candidate) {
     }
     const star=candidate.stars?.find(star=>star.id===orbit?.star);
     const profile=STELLAR_PROFILES[star?.type];
-    if(!profile?.crystalYield||![orbit.radius,orbit.phase,building.angle,building.crystalsHarvested,building.maxHp,building.maxShield].every(Number.isFinite)||
+    if(!profile?.pulseYield||![orbit.radius,orbit.phase,building.angle,building.crystalsHarvested,building.maxHp,building.maxShield].every(Number.isFinite)||
       building.maxHp<=0||building.maxShield<=0||
       !Number.isInteger(orbit.slot)||orbit.slot<0||orbit.radius<=star.r||orbit.radius>=profile.range||
       building.crystalsHarvested<0||building.lastHarvestAt!==undefined&&!Number.isFinite(building.lastHarvestAt)) return false;
@@ -186,6 +205,10 @@ $('modal').addEventListener('click',event=>{
       game.cam={...view};game.savedRoutes=ui.routes;
       $('modal').close();showPage('home');break;
     case 'free':
+      if(game.config.victory==='horde') game.meteors=game.meteors.filter(meteor=>!meteor.horde);
+      if(game.config.victory==='paint') for(const unit of game.units) {
+        if(unit.autoScout==='autoPaint') configureFleetShip(unit,'scout',false,true);
+      }
       game.config.victory='sandbox';game.mission=null;game.result=null;ui.paused=false;
       $('operation').classList.remove('domination-mode');ui.miniDirty=true;$('modal').close();break;
     case 'guide':
@@ -381,7 +404,7 @@ function frame(now) {
     const running=!networked&&!ui.paused&&(!$('modal').open||marketBook())&&!game.result;
     if(running) {
       accumulator+=elapsed*game.config.speed;
-      while(accumulator>=SIMULATION_STEP) {tick(SIMULATION_STEP);accumulator-=SIMULATION_STEP;}
+      while(accumulator>=SIMULATION_STEP&&!game.result) {tick(SIMULATION_STEP);accumulator-=SIMULATION_STEP;}
     }
     shipBlend=networked?clamp((now-lan.lastFrame)/105,0,1):running?accumulator/SIMULATION_STEP:1;
     updateCamera(elapsed);

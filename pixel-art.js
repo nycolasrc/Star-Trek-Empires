@@ -1,4 +1,12 @@
 const FACILITY_ART = {
+  wall:{color:'#80effc',rows:[
+    '#########','#ooooooo#','#o++*++o#','#o+@*@+o#','#o*****o#',
+    '#o+@*@+o#','#o++*++o#','#ooooooo#','#########'
+  ]},
+  wallgate:{color:'#94f9cb',rows:[
+    '#####...#####','#oo*#...#*oo#','#o@*#####*@o#','#o*@+++++@*o#',
+    '#o@*#####*@o#','#oo*#...#*oo#','#####...#####'
+  ]},
   hangar:{color:'#bed28b',rows:[
     '...############....','..#oooooooooooo#...','.#o+++oooo+++oo+#..',
     '#o++++oooo++++oo+#.','#oo************oo#.',
@@ -20,6 +28,10 @@ const FACILITY_ART = {
   ]}
 };
 const STRUCTURE_MARKER_ART = {
+  wall:['ooooo','o@@@o','o@@@o','o@@@o','ooooo'],
+  wallgate:['oo...oo','o@...@o','oo...oo','ooooooo','oo...oo','o@...@o','oo...oo'],
+  anchor:['.....ooo.','...ooo...','..oo.....','.oo.@@...','.oo.@@...','..oo.....','...ooo...','.....ooo.'],
+  spaceport:['oo.....oo','o@.....@o','oo.ooo.oo','ooo@@@ooo','ooo@@@ooo','oo.ooo.oo','o@.....@o','oo.....oo'],
   base:['o...o...o','oo..o..oo','.ooooooo.','..oo@oo..','ooo@@@ooo','..oo@oo..','.ooooooo.','oo..o..oo','o...o...o'],
   post:['...ooo...','...o@o...','...o@o...','..oo@oo..','.o@@@@@o.','oo@o@o@oo','o@@o.o@@o','ooo...ooo','.........'],
   refinery:['.ooo.ooo.','.o@o.o@o.','.o@o.o@o.','.o@ooo@o.','oo@o@o@oo','oo@o@o@oo','.ooooooo.','...ooo...','...o@o...'],
@@ -49,6 +61,14 @@ function structureMarkerSprite(kind,color) {
 }
 
 const HULL_ART = {
+  anchor:{color:'#77e8ee',rows:[
+    '..............####..','............##oo*##.','..........##o++++*##',
+    '........##o+oooo**#.','......##o+oo###.....','....###o+oo#........',
+    '..##@@o+oo#.........','.#o+@@oooo##***.....','.#ooooo@oooo***.....',
+    '.#o+@@oooo##***.....','..##@@o+oo#.........','....###o+oo#........',
+    '......##o+oo###.....','........##o+oooo**#.','..........##o++++*##',
+    '............##oo*##.','..............####..'
+  ]},
   satellite:{color:'#8fefff',rows:[
     '.......#@#.......','......#o*o#......','......#***#......',
     '#####..#+#..#####','#o*o#####o#####o#','#@++o+o@@@o+o++@#',
@@ -155,12 +175,12 @@ const DEFENSE_YARD_ART = [
     '...#oooo+++o','....#o+o*+o+','.....##ooooo','.......#####'
   ]}
 ];
-function paintDefenseYard(ctx,civ) {
+function paintDefenseYard(ctx,civ,fleetColor) {
   const {accent,rows}=DEFENSE_YARD_ART[civ];
   const [shadow,mid,light,edge]=CIVS[civ].hull;
   const width=Math.max(...rows.map(row=>row.length));
   const mirrored=rows.map(row=>row.padStart(width,'.')+[...row.slice(0,-1)].reverse().join('').padEnd(width-1,'.'));
-  paintPixelRows(ctx,mirrored,{'#':'#131c28','-':'#0a1421',s:shadow,'+':mid,o:light,'@':edge,'*':accent},2);
+  paintPixelRows(ctx,mirrored,{'#':'#131c28','-':'#0a1421',s:shadow,'+':mid,o:light,'@':edge,'*':fleetColor??accent},2);
 }
 
 const FERENGI_SUPPORT_ART = {
@@ -194,9 +214,9 @@ const FERENGI_WARSHIPS = {
   heavy:{wing:9,wingStart:3,wingTip:16,nose:18,rails:3},
   flagship:{wing:9,wingStart:3,wingTip:20,nose:18,rails:3}
 };
-function paintFerengiShip(ctx,kind) {
+function paintFerengiShip(ctx,kind,fleetColor) {
   if(FERENGI_SUPPORT_ART[kind]) {
-    paintRoleSprite(ctx,FERENGI_SUPPORT_ART[kind],FERENGI);
+    paintRoleSprite(ctx,FERENGI_SUPPORT_ART[kind],FERENGI,fleetColor??FERENGI_SUPPORT_ART[kind].color);
     return;
   }
   const {wing,wingStart,wingTip,nose,rails}=FERENGI_WARSHIPS[kind];
@@ -230,9 +250,14 @@ function paintFerengiShip(ctx,kind) {
 
 const COMMAND_ART = {
   move:['......o...','......oo..','.ooooooo*.','.*******oo','.ooooooo*.','......oo..','......o...'],
+  paint:['.......oo.','......oo..','.....oo...','..oooo....','.o***o....','.o***o....','.oooo.....','..*****...','..*******.' ],
   stop:['.******.','********','**oooo**','**oooo**','**oooo**','**oooo**','********','.******.'],
   attack:['.......oo','......oo.','.....oo..','..o.oo...','..ooo....','...oo....','..o..o...','.o....o..'],
   missile:['......***.','.....oo**.','....ooo*..','..ooooo...','.o.ooo....','..ooo.....','.*.o......','*.........'],
+  'formation-line':['.....**.....','....****....','............','.oo.oo.oo.oo','.oo.oo.oo.oo','............','.oo.oo.oo.oo','.oo.oo.oo.oo'],
+  'formation-box':['.....**.....','....****....','............','oo...oo...oo','oo...oo...oo','............','oo........oo','oo........oo','............','oo...oo...oo','oo...oo...oo'],
+  'formation-staggered':['.....**.....','....****....','............','.oo..oo..oo.','.oo..oo..oo.','............','...oo..oo...','...oo..oo...','............','.oo..oo..oo.','.oo..oo..oo.'],
+  'formation-flank':['.....**.....','....****....','............','.oo......oo.','.oo......oo.','............','...oo..oo...','...oo..oo...','............','.oo......oo.','.oo......oo.'],
   hold:['.oooooo.','oo****oo','o******o','o**oo**o','.o*oo*o.','..o**o..','...oo...'],
   warp:['o........','oo.**....','.oo.**...','..oo.**..','...oo.**.','....oo.**','....o...*'],
   explore:['...****...','..*....*..','.*...o..*.','*...o....*','*..oo.*..*','.*......*.','..*....*..','...****...'],
@@ -266,6 +291,78 @@ function planetSignalSprite(kind) {
     planetSignalSprites.set(kind,sprite);
   }
   return planetSignalSprites.get(kind);
+}
+
+const RESEARCH_ICON_ART = {
+  advance:['.....**.....','....****....','...**oo**...','..**o..o**..','.oo......oo.','.....**.....','....****....','...**oo**...','..**o..o**..','.oo......oo.'],
+  mining:['..ooooo.....','.oo***ooo...','oo...oo**o..','.....oo..oo.','....oo....o.','...oo.......','..oo........','.oo.........','.o..........'],
+  cargo:['....oooo....','..oo****oo..','.oo***o**oo.','.o**o***o*o.','.oooo**oooo.','.o..oooo..o.','.o...oo...o.','.o...oo...o.','..oo.oo.oo..','....oooo....'],
+  warehouse:['....oooo....','..oo****oo..','.oo******oo.','.o........o.','.o.oo..oo.o.','.o.**..**.o.','.oooooooooo.','.o.oo..oo.o.','.o.**..**.o.','.oooooooooo.'],
+  engine:['......oooo..','.....oo**oo.','...ooo****o.','.***.o....o.','.....o....o.','***..o....o.','.....o....o.','.***.o....o.','...ooo****o.','.....oo**oo.','......oooo..'],
+  warp:['..oo........','..ooo..**...','....oo.***..','.....oo..**.','......oo..**','......oo..**','.....oo..**.','....oo.***..','..ooo..**...','..oo........'],
+  sensor:['....oooo....','..oo....oo..','.o..o.....o.','.o...o....o.','o.....o....o','o.....*....o','o..*.......o','.o........o.','.o......*.o.','..oo....oo..','....oooo....'],
+  scan:['.ooo....ooo.','.o........o.','.o..oooo..o.','...o....o...','...o.**.o...','.**********.','...o.**.o...','...o....o...','.o..oooo..o.','.o........o.','.ooo....ooo.'],
+  armor:['..oooooooo..','.oo******oo.','.o**oo**o*o.','.o**oo**o*o.','.o**oo**o*o.','.o**oo**o*o.','..o**oo**o..','...o****o...','....o**o....','.....oo.....'],
+  shield:['..oooooooo..','.oo......oo.','.o...**...o.','.o...**...o.','.o.******.o.','.o.******.o.','..o..**..o..','...o.**.o...','....o..o....','.....oo.....'],
+  factory:['..oo........','..oo........','..oo...oo...','..oo..ooo...','..oo.o*oo.o.','.ooo**ooo*o.','.o********o.','.o.oo.oo..o.','.o.oo.oo..o.','.oooooooooo.'],
+  refining:['.oooooooooo.','..o**oo**o..','...o*oo*o...','....o**o....','.....oo.....','.....oo.....','............','.....**.....','....****....','.....**.....'],
+  trade:['........*...','........**..','.**********.','.*********..','........*...','............','...o........','..ooooooooo.','.oooooooooo.','..oo........','...o........'],
+  orbit:['........o...','......oo*o..','....oo..oo..','...o.***.o..','..o.****.o..','..o.****.o..','..o.***.o...','..oo..oo....','...ooo......'],
+  biology:['........oo..','......oo*o..','.....o***o..','.....o**o...','..oo.o*o....','.o**oo*.....','.o***oo.....','..ooo.o.....','......o.....','....ooooo...'],
+  satellite:['.oo.........','.o*o.....*..','..o*o....**.','..o**o..*...','...o**o*....','....oo**o...','.....o..oo..','....o....o..','...ooooooo..'],
+  tractor:['..ooo..ooo..','.oo*oooo*oo.','.o..oooo..o.','...o....o...','...*....*...','..*......*..','..*......*..','.*........*.','.....oo.....','....o**o....','.....oo.....'],
+  reverse:['....oooo....','..ooo.ooo...','.oo.....oo..','.o..****.o..','....*..*.oo.','....*..*ooo.','.ooo****.o..','..oo.....o..','...oo..oo...','....oooo....'],
+  weapons:['........**..','.......**...','......***...','.....oo*....','....ooo.....','...ooo......','..ooo.......','.ooo........','.oo.........','...oo.......'],
+  targeting:['.....oo.....','...oooooo...','..oo.oo.oo..','.oo......oo.','.o....*...o.','ooo..***.ooo','ooo...*..ooo','.o........o.','.oo......oo.','..oo.oo.oo..','...oooooo...','.....oo.....'],
+  cloak:['........*...','.......*....','..oooo*ooo..','.o...*....o.','o...*......o','o..*......oo','.o*...ooooo.','.*ooooo.....','*...........']
+};
+
+// Each effect has one silhouette. Related upgrades use successive palette entries.
+const RESEARCH_ICON_FAMILIES = {
+  mining:['mining','deep_mining'],
+  cargo:['cargo','bulk_cargo'],
+  engine:['engine','fleet_maneuvers'],
+  sensor:['sensor'],
+  warp:['warp','tug_warp','warp_network'],
+  shield:['shields'],
+  factory:['industry','production_line','mobilize','satellite_assembly'],
+  refining:['refining_calibration','refining_automation','refining_high_throughput'],
+  warehouse:['warehouse_expansion','warehouse_modules','warehouse_complex'],
+  trade:['trade_logistics','trade','market_clearance','trade_contracts'],
+  cloak:['cloak'],
+  weapons:['weapons','fire_control','defense_grid'],
+  armor:['armor','adapt','satellite_armor'],
+  rally:['conquest'],
+  assimilate:['assimilate'],
+  intel:['intel'],
+  biology:['biology','biosynthesis'],
+  satellite:['satellite_collectors'],
+  tractor:['tractor_range_3','tractor_range_4'],
+  reverse:['reverse_engineering_1','reverse_engineering_2','reverse_engineering_4'],
+  orbit:['planetary_patrol','orbital_logistics'],
+  targeting:['targeting'],
+  missile:['guided_missiles'],
+  scan:['scan_calibration','scan_automation','stellar_mapping','deep_space_survey']
+};
+const RESEARCH_ICON_PALETTES = [
+  {o:'#65bedf','*':'#baf3ff'},
+  {o:'#7dd4a2','*':'#d2ffd6'},
+  {o:'#df9d57','*':'#ffdf9a'},
+  {o:'#b89ae8','*':'#f0d8ff'}
+];
+const researchIconStyles = new Map(Object.entries(RESEARCH_ICON_FAMILIES).flatMap(([shape,keys])=>
+  keys.map((key,index)=>[key,{shape,palette:index}])));
+
+function researchIcon(key,stage) {
+  const {shape,palette}=key==='age'?{shape:'advance',palette:Math.max(0,(stage??2)-2)}:
+    researchIconStyles.get(key)??{shape:'research',palette:0};
+  return '<canvas class="research-icon" width="32" height="32" data-research-icon="'+shape+
+    '" data-research-palette="'+palette+'" aria-hidden="true"></canvas>';
+}
+function drawResearchIcon(icon) {
+  const shape=icon.dataset.researchIcon;
+  const rows=RESEARCH_ICON_ART[shape]??COMMAND_ART[shape];
+  paintPixelRows(icon.getContext('2d'),rows,RESEARCH_ICON_PALETTES[Number(icon.dataset.researchPalette)],2);
 }
 
 function drawCommandIcon(icon,civ) {
@@ -348,6 +445,7 @@ const STATION_LIGHTS = {
   lab:['#173a68','#4c89ce','#b4eaff'],
   bio:['#19473f','#3e9365','#bcf998'],
   market:['#603a25','#bf7839','#ffe2a1'],
+  spaceport:['#0c3745','#337992','#a6fff1'],
   post:['#56361e','#b57832','#ffce83'],
   refinery:['#243b59','#658db4',RES[0].color],
   refinery_crystal:['#114957','#359aa7',RES[2].color],
@@ -378,6 +476,19 @@ const COMMAND_BRIDGES = [
 
 // Decks are [center X, center Y, width, height, hull, equipment].
 const STATION_ART = {
+  spaceport:['ring','keel','block','swept','bar'].map(hub=>({
+    rails:[
+      [[4,5],[4,24],[9,28],[23,28],[28,24],[28,5]],
+      [[4,11],[10,11],[16,16],[22,11],[28,11]],
+      [[4,21],[10,21],[16,16],[22,21],[28,21]]
+    ],
+    decks:[
+      [4,9,8,16,'bar','dock'],[28,9,8,16,'bar','dock'],
+      [5,23,8,12,'keel','freight'],[27,23,8,12,'keel','freight'],
+      [16,27,10,8,'bar','sensors'],[16,15,17,18,hub,'core'],
+      [4,3,5,5,'ring','beacon'],[28,3,5,5,'ring','beacon']
+    ]
+  })),
   base:[
     {rails:[[[5,9],[10,6],[22,6],[27,9],[27,23],[22,27],[10,27],[5,23],[5,9]],[[5,16],[27,16]],[[16,4],[16,28]]],
       decks:[[6,9,8,6,'bar','beacon'],[26,9,8,6,'bar','beacon'],[6,24,9,8,'bar','dock'],[26,24,9,8,'bar','dock'],
@@ -476,7 +587,7 @@ const INDUSTRIAL_ART = {
 };
 const hasStationArt=kind=>Object.hasOwn(STATION_ART,kind)||Object.hasOwn(INDUSTRIAL_ART,kind);
 
-function paintStation(ctx,civ,kind) {
+function paintStation(ctx,civ,kind,fleetColor) {
   const {rails,decks,ports}=INDUSTRIAL_ART[kind]||STATION_ART[kind][civ];
   const {hull,engine}=CIVS[civ], [shadow,mid,light,edge]=hull;
   const [well,display,signal]=STATION_LIGHTS[kind];
@@ -531,7 +642,7 @@ function paintStation(ctx,civ,kind) {
     const rows=bridge?COMMAND_BRIDGES[civ]:STATION_EQUIPMENT[equipment];
     const scale=!bridge&&w>=15&&h>=15?2:1;
     const left=Math.floor(x-rows[0].length*scale/2),top=Math.floor(y-rows.length*scale/2);
-    const palette={o:display,a:bridge?engine:signal,'@':'#f4fff0'};
+    const palette={o:display,a:fleetColor??(bridge?engine:signal),'@':'#f4fff0'};
     for(const [dy,row] of rows.entries()) {
       for(const [dx,pixel] of [...row].entries()) {
         if(pixel!=='.') mark(left+dx*scale,top+dy*scale,scale,scale,palette[pixel]);

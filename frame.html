@@ -56,12 +56,12 @@
             <fieldset class="lan-picker" id="lanCiv">
               <legend>Sua civilização</legend>
               <div class="lan-civ-options" id="lanCivOptions"></div>
+              <p id="lanCivAdvantages" aria-live="polite"></p>
             </fieldset>
-            <fieldset class="lan-picker" id="lanTeam" aria-describedby="lanTeamHelp">
-              <legend>Sua equipe</legend>
-              <div class="lan-team-options" id="lanTeamOptions"></div>
-              <p id="lanTeamHelp">Jogadores da mesma cor são aliados.</p>
-            </fieldset>
+            <div class="lan-fleet-options">
+              <label class="field">Cor da frota<span class="team-color" id="lanColorSwatch"><span aria-hidden="true"></span><select id="lanColor"></select></span></label>
+              <label class="field">Equipe<select id="lanTeam"></select></label>
+            </div>
           </div>
           <div class="lan-roster-head">
             <h4 id="lanRosterTitle">Participantes</h4>
@@ -71,7 +71,8 @@
         </article>
         <article class="lobby-panel" id="lanConfig">
           <div class="lobby-panel-head"><h3>Configuração da partida</h3></div>
-          <label class="field lan-ai">Adversários IA<select id="lanAI"></select></label>
+          <label class="field lan-ai">Comandos IA<select id="lanAI"></select></label>
+          <div id="lanAISlots"></div>
           <div id="lanSettings"></div>
         </article>
       </div>
@@ -98,7 +99,7 @@
       <div class="lobby-layout">
         <article class="lobby-panel roster" aria-labelledby="rosterTitle">
           <div class="lobby-panel-head"><h3 id="rosterTitle">Participantes</h3><span id="playerCount" aria-live="polite"></span></div>
-          <div class="slot legend" aria-hidden="true"><span></span><span>Jogador</span><span>Controlador</span><span>Civilização</span><span>Frota</span><span>Equipe</span><span>Dificuldade</span></div>
+          <div class="slot legend" aria-hidden="true"><span></span><span>Jogador</span><span>Controlador</span><span>Civilização</span><span>Cor da frota</span><span>Equipe</span><span>Dificuldade</span></div>
           <div id="slots"></div>
         </article>
         <article class="lobby-panel configuration" aria-labelledby="configurationTitle">
@@ -152,11 +153,14 @@
       <div class="fleet-total" data-fleet-kind="worker" title="Operárias"><canvas data-hud-ship="worker" width="24" height="24" aria-hidden="true"></canvas><span class="fleet-label">Operárias</span><b>0</b></div>
       <div class="fleet-total" data-fleet-kind="scout" title="Sondas"><canvas data-hud-ship="scout" width="24" height="24" aria-hidden="true"></canvas><span class="fleet-label">Sondas</span><b>0</b></div>
       <div class="fleet-total" data-fleet-kind="satellite" title="Satélites"><canvas data-hud-ship="satellite" width="24" height="24" aria-hidden="true"></canvas><span class="fleet-label">Satélites</span><b>0</b></div>
+      <div class="fleet-total" data-fleet-kind="science" title="Mercantes"><canvas data-hud-ship="science" width="24" height="24" aria-hidden="true"></canvas><span class="fleet-label">Mercantes</span><b>0</b></div>
+      <div class="fleet-total" data-fleet-kind="anchor" title="Âncoras"><canvas data-hud-ship="anchor" width="24" height="24" aria-hidden="true"></canvas><span class="fleet-label">Âncoras</span><b>0</b></div>
     </div>
     <div id="viewActions" role="group" aria-label="Visualização do mapa">
       <button type="button" data-zoom="galaxy" aria-pressed="false" title="Alternar visão galáctica">Galáctica</button>
       <button type="button" id="routes" aria-pressed="false" title="Rotas logísticas (L)">Rotas</button>
       <button type="button" id="mapPlanets" class="planet-toggle" aria-pressed="true" aria-label="Ocultar planetas no mapa" title="Ocultar planetas no mapa"><span class="planet-toggle-icon" aria-hidden="true"></span></button>
+      <button type="button" id="mapStars" class="layer-toggle" aria-pressed="true" aria-label="Ocultar estrelas no mapa" title="Ocultar estrelas no mapa"><span aria-hidden="true">✦</span></button>
     </div>
     <div class="hud-right">
       <div id="hudCivilization" class="hud-civilization"><canvas data-hud-ship="base" width="32" height="32" aria-hidden="true"></canvas><b id="sectorLabel">Setor inicial</b></div>
@@ -205,7 +209,7 @@
     </section>
     <section id="inspectorPanel" class="hud-panel inspector" aria-label="Seleção e inteligência"><div class="hud-title"><span id="inspectorLabel">SELEÇÃO</span><button id="showOrders" class="quiet hud-panel-switch" type="button" aria-controls="ordersPanel">◂ Comandos</button></div><div id="selectionInfo"></div></section>
     <section class="hud-panel minimap-panel">
-      <div class="hud-title"><span>MINIMAPA</span><div class="mini-actions"><button id="miniPlanets" class="quiet planet-toggle" type="button" aria-pressed="false" aria-label="Mostrar planetas no minimapa" title="Mostrar planetas no minimapa"><span class="planet-toggle-icon" aria-hidden="true"></span><span class="mini-planet-label">Planetas</span></button><button id="homeCam" class="quiet" title="Centralizar base (Espaço)" aria-keyshortcuts="Space">⌖ Base</button></div></div>
+      <div class="hud-title"><span>MINIMAPA</span><div class="mini-actions"><button id="miniPlanets" class="quiet planet-toggle" type="button" aria-pressed="false" aria-label="Mostrar planetas no minimapa" title="Mostrar planetas no minimapa"><span class="planet-toggle-icon" aria-hidden="true"></span><span class="mini-planet-label">Planetas</span></button><button id="miniStars" class="quiet layer-toggle" type="button" aria-pressed="true" aria-label="Ocultar estrelas no minimapa" title="Ocultar estrelas no minimapa"><span aria-hidden="true">✦</span></button><button id="homeCam" class="quiet" title="Centralizar base (Espaço)" aria-keyshortcuts="Space">⌖ Base</button></div></div>
       <canvas id="mini" aria-label="Minimapa interativo" tabindex="0"></canvas>
       <div class="mini-legend"><span class="mini-key-own">Sua frota</span><span class="mini-key-ally">Aliados</span><span class="mini-key-enemy">Inimigos</span><span class="radar-key">Meteoros</span><span class="stellar-key">Estrelas</span><span class="mini-key-control">Domínio na cor da frota</span><span class="mini-key-scan">Em escaneamento</span></div>
     </section>
@@ -217,6 +221,7 @@
     <div><h2 id="researchTitle">Árvore de pesquisa</h2><p id="researchSubtitle"></p></div>
     <form method="dialog"><button class="icon" aria-label="Fechar pesquisas" autofocus>×</button></form>
   </header>
+  <label class="field research-facility">Instalação de pesquisa<select id="researchFacility"></select></label>
   <div id="researchStock" class="research-stock" aria-label="Recursos disponíveis"></div>
   <div class="research-body">
     <div id="researchScroll" class="research-scroll" tabindex="0" aria-label="Estágios tecnológicos">

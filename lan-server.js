@@ -20,19 +20,22 @@ const IDLE_MS=120000;
 const MAX_BODY=512*1024;
 const REPLICA_HISTORY=240;
 const html=path.join(__dirname,'meridiano-estelar.html');
-const core=new vm.Script(['data','simulation','stellar','meteors','ai','lan-actions']
+const core=new vm.Script(['data','simulation','stellar','meteors','walls','game-modes','ai','lan-actions']
   .map(name=>fs.readFileSync(path.join(__dirname,name+'.js'),'utf8')).join('\n')+
-  '\nglobalThis.engine={createGame,tick,applyLanAction,ally,canDetectEntity,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS};');
+  '\nglobalThis.engine={createGame,tick,applyLanAction,ally,canDetectEntity,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
 const template=vm.createContext();
 core.runInContext(template);
-const {defaults,colors}=template.engine;
+const {defaults,colors,civilizations,teams,mapSizes,modeSettings,extraModes}=template.engine;
+const validCiv=value=>Number.isInteger(value)&&value>=-1&&value<civilizations;
+const validTeam=value=>Number.isInteger(value)&&value>=1&&value<teams;
+const defaultAI=()=>({name:'',civ:-1,team:null,colorId:null,difficulty:null});
 const rooms=new Map();
 
 const settingOptions={
   map:['frontier','core','islands','void','rich','hostile','quadrants','random'],
-  size:[0,1,2,3,4,5,6,7],density:[.72,1,1.3],deposits:[.6,1,1.65],initial:[.55,1,2.35],
+  size:Array.from({length:mapSizes},(_,index)=>index),density:[.72,1,1.3],deposits:[.6,1,1.65],initial:[.55,1,2.35],
   stage:[1,2,3,4],maxStage:[1,2,3,4],pop:[50,100,150,200,300,500,1000],speed:[.7,1,1.5,2],difficulty:[0,1,2,3],
-  victory:['conquest','domination','economy','science','sandbox'],visibility:['hidden','explored','full'],peace:[0,3,8,15]
+  victory:['conquest','domination','economy','science',...extraModes.map(([id])=>id),'sandbox'],visibility:['hidden','explored','full'],peace:[0,3,8,15,-1]
 };
 function roomSettings(input) {
   const settings={...defaults};
@@ -40,6 +43,10 @@ function roomSettings(input) {
     if((Object.hasOwn(settingOptions,key)&&settingOptions[key].includes(value))||
       typeof defaults[key]==='boolean'&&typeof value==='boolean') settings[key]=value;
     if(key==='seed'&&typeof value==='string') settings.seed=value.trim().slice(0,48);
+    if(Object.hasOwn(modeSettings,key)) {
+      const {min,max}=modeSettings[key];
+      if(Number.isInteger(value)&&value>=min&&value<=max) settings[key]=value;
+    }
     if(key==='domination'&&Number.isInteger(value)&&value>=1&&value<=100) settings.domination=value;
   }
   settings.maxStage=Math.max(settings.maxStage,settings.stage);
@@ -51,30 +58,51 @@ function roomMember(room,name) {
   if(room.members.size>=8) fail('Esta sala já está cheia.',409);
   const id=colors.findIndex((_,seat)=>![...room.members.values()].some(member=>member.id===seat));
   const token=crypto.randomBytes(24).toString('hex');
-  const member={id,name:validName(name)||'Comandante '+(id+1),civ:id%5,team:0,seen:Date.now(),lastBatch:0};
+  const previousAI=assignedAI(room).slice(0,colors.length-room.members.size-1);
+  const occupied=new Set([...room.members.values(),...previousAI].map(slot=>slot.colorId));
+  const colorId=colors.findIndex((_,index)=>!occupied.has(index+1))+1;
+  room.ai=previousAI;
+  const occupiedTeams=new Set([...room.members.values(),...previousAI].map(slot=>slot.team));
+  const team=colors.findIndex((_,index)=>!occupiedTeams.has(index+1))+1;
+  const member={id,colorId,name:validName(name)||'Comandante '+(id+1),civ:id%civilizations,team,seen:Date.now(),lastBatch:0};
   room.members.set(token,member);
   room.revision++;
   return {room:describeRoom(room),token,id};
 }
 function describeRoom(room) {
   const now=Date.now();
-  return {code:room.code,revision:room.revision,started:Boolean(room.match),settings:room.settings,ai:room.ai,
-    members:[...room.members.values()].map(({id,name,civ,team,seen})=>({id,name,civ,team,online:now-seen<ONLINE_MS}))};
+  return {code:room.code,revision:room.revision,started:Boolean(room.match),settings:room.settings,ai:assignedAI(room),
+    members:[...room.members.values()].map(({id,name,civ,team,colorId,seen})=>({id,name,civ,team,colorId,online:now-seen<ONLINE_MS}))};
 }
 function createRoom(name) {
   if(rooms.size>=MAX_ROOMS) fail('O servidor atingiu o limite de salas.',503);
   let code;
   do {code=crypto.randomBytes(4).toString('hex').toUpperCase();} while(rooms.has(code));
-  const room={code,members:new Map(),ai:1,settings:{...defaults},revision:0,match:null};
+  const room={code,members:new Map(),ai:[],settings:{...defaults},revision:0,match:null};
   rooms.set(code,room);
-  return roomMember(room,name);
+  const host=roomMember(room,name);
+  room.ai=assignedAI({...room,ai:[defaultAI()]});
+  return {...host,room:describeRoom(room)};
+}
+function assignedAI(room) {
+  const members=[...room.members.values()];
+  const seats=colors.map((_,id)=>id).filter(id=>!members.some(member=>member.id===id));
+  const active=room.ai.slice(0,seats.length);
+  const taken=new Set([...members,...active].map(slot=>slot.colorId));
+  const occupiedTeams=new Set([...members,...active].map(slot=>slot.team));
+  return active.map((slot,index)=>{
+    const team=slot.team??colors.findIndex((_,id)=>!occupiedTeams.has(id+1))+1;
+    occupiedTeams.add(team);
+    const colorId=slot.colorId??colors.findIndex((_,id)=>!taken.has(id+1))+1;
+    taken.add(colorId);
+    return {...slot,id:seats[index],team,colorId};
+  });
 }
 function lobbyRoster(room) {
-  const members=[...room.members.values()];
-  const humans=members.map(member=>({id:member.id,name:member.name,civ:member.civ,team:member.team,control:'human',
-    color:colors[member.id],customColor:true,difficulty:room.settings.difficulty}));
-  const ais=colors.map((color,id)=>({id,color,name:'Comando IA '+(id+1),civ:id%5,team:0,control:'ai',difficulty:room.settings.difficulty}))
-    .filter(slot=>!humans.some(member=>member.id===slot.id)).slice(0,room.ai);
+  const humans=[...room.members.values()].map(({id,name,civ,team,colorId})=>({id,name,civ,team,colorId,
+    control:'human',difficulty:room.settings.difficulty}));
+  const ais=assignedAI(room).map((slot,index)=>({...slot,name:slot.name||'Comando IA '+(index+1),
+    control:'ai',difficulty:slot.difficulty??room.settings.difficulty}));
   return [...humans,...ais].sort((a,b)=>a.id-b.id);
 }
 function startRoom(room) {
@@ -98,7 +126,7 @@ function startRoom(room) {
   const engine=context.engine;
   const game=engine.createGame(config,roster);
   const frame={engine,notices,version:0,elapsed:0,updated:performance.now(),published:0,records:{},fogKey:'',
-    meta:{version:game.version,config:game.config,size:game.size,seed:game.seed,mode:game.mode,fogCells:game.fogCells}};
+    meta:{version:game.version,config:game.config,size:game.size,seed:game.seed,mode:game.mode,fogCells:game.fogCells,economicTarget:game.economicTarget}};
   publish(frame);
   room.match=frame;
   room.revision++;
@@ -129,6 +157,10 @@ function publish(frame) {
     frame.relationVersion=frame.version;
   }
   for(const key of ['units','buildings','planets','meteors','stars']) publishRecords(frame,key,game[key]);
+  if(game.territory&&frame.paintVersion!==game.paintVersion) {
+    publishRecords(frame,'territory',game.territory);
+    frame.paintVersion=game.paintVersion;
+  }
   publishRecords(frame,'guidedMissiles',game.guidedMissiles.map(({id,owner,x,y,angle})=>({id,owner,x,y,angle})));
   publishRecords(frame,'players',game.players.map(({explored,deliveries,discoveries,...player})=>player));
   const fogKey=runtime.nextVision+':'+runtime.layoutVersion;
@@ -138,7 +170,7 @@ function publish(frame) {
       explored:packFog(player.explored),visible:packFog(runtime.fog.get(player.id))})));
   }
   frame.summary={time:game.time,relations:{...game.relations},marketPrices:[...game.marketPrices],hazard:game.hazard,
-    hazardUntil:game.hazardUntil,lanWinners:game.lanWinners||null,dominationWinner:game.dominationWinner??null,layout:runtime.layoutVersion,
+    hazardUntil:game.hazardUntil,hordeWave:game.hordeWave,nextHorde:game.nextHorde,lanWinners:game.lanWinners||null,dominationWinner:game.dominationWinner??null,layout:runtime.layoutVersion,
     effects:runtime.effects.slice(),scanFlashes:[...runtime.scanFlashes]};
   frame.published=performance.now();
 }
@@ -220,15 +252,31 @@ function handleMessage(input) {
     case 'room':return describeRoom(room);
     case 'profile':
       if(room.match) fail('A partida já começou.',409);
+      if(input.colorId!==undefined) {
+        if(!validTeam(input.colorId)) fail('Cor de frota inválida.');
+        if(lobbyRoster(room).some(slot=>slot.id!==member.id&&slot.colorId===input.colorId)) fail('Essa cor já está ocupada.',409);
+        member.colorId=input.colorId;
+      }
       if(validName(input.name)) member.name=validName(input.name);
-      if(Number.isInteger(input.civ)&&input.civ>=-1&&input.civ<5) member.civ=input.civ;
-      if(Number.isInteger(input.team)&&input.team>=0&&input.team<=4) member.team=input.team;
+      if(validCiv(input.civ)) member.civ=input.civ;
+      if(validTeam(input.team)) member.team=input.team;
       room.revision++;
       return describeRoom(room);
     case 'settings':
       if(member.id!==0||room.match) fail('Somente o anfitrião pode configurar a sala.',403);
+      if(Array.isArray(input.ai)) {
+        const ai=input.ai.slice(0,colors.length-room.members.size).map(slot=>({
+          colorId:validTeam(slot?.colorId)?slot.colorId:null,
+          name:validName(slot?.name),
+          civ:validCiv(slot?.civ)?slot.civ:-1,
+          team:validTeam(slot?.team)?slot.team:null,
+          difficulty:settingOptions.difficulty.includes(slot?.difficulty)?slot.difficulty:null
+        }));
+        const taken=[...room.members.values(),...ai].map(slot=>slot.colorId).filter(Boolean);
+        if(new Set(taken).size!==taken.length) fail('Essa cor já está ocupada.',409);
+        room.ai=assignedAI({...room,ai});
+      }
       room.settings=roomSettings(input.settings);
-      if(Number.isInteger(input.ai)) room.ai=Math.min(8,Math.max(0,input.ai));
       room.revision++;
       return describeRoom(room);
     case 'start':

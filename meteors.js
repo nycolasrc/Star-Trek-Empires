@@ -85,14 +85,19 @@ function impactPlanet(meteor,planet) {
     const loss=hadReserves?' · '+Math.round(planetLoss*100)+'% das reservas perdidas.':'.';
     notifyPlayer(player.id,'Impacto em '+planet.name+loss,'warn');
   }
-  destroyMeteor(meteor);
+  if(!meteor.horde) destroyMeteor(meteor);
 }
 function advanceMeteors(dt,previousPositions) {
   const impactables=[...game.buildings,...game.units];
   for(const meteor of game.meteors) {
     if(!alive(meteor)) continue;
     const from={x:meteor.x,y:meteor.y};
-    const travel=Math.min(meteor.remaining,meteor.speed*dt);
+    let travel=meteor.speed*dt;
+    if(meteor.horde) {
+      const cruise=Math.max(0,meteor.remaining-meteor.approachDistance);
+      if(travel>cruise) travel=cruise+(dt-cruise/meteor.speed)*meteor.approachSpeed;
+    }
+    travel=Math.min(meteor.remaining,travel);
     const to={x:from.x+Math.cos(meteor.angle)*travel,y:from.y+Math.sin(meteor.angle)*travel};
     const previousContacts=new Set(meteor.contacts), contacts=[];
     const impacts=[];
@@ -106,34 +111,54 @@ function advanceMeteors(dt,previousPositions) {
       const dx=to.x-target.x,dy=to.y-target.y;
       if(dx*dx+dy*dy<=radius*radius) contacts.push(target.id);
     }
+    for(const segment of wallSegments()) {
+      if(segment.gate?.openUntil>game.time) continue;
+      const time=wallHitTime(segment,from,to,meteor.r+3);
+      if(time!==null) impacts.push({time,segment});
+    }
     const planets=runtime.staticGrid.box(Math.min(from.x,to.x)-180,Math.min(from.y,to.y)-180,
       Math.max(from.x,to.x)+180,Math.max(from.y,to.y)+180);
     for(const planet of planets) {
       const time=collisionTime(from,to,planet,planet,planet.r+meteor.r);
-      if(time!==null) impacts.push({time,planet});
+      if(time===null) continue;
+      const contact=-1-planet.id;
+      if(!previousContacts.has(contact)) impacts.push({time,planet});
+      if(dist(to,planet)<=planet.r+meteor.r) contacts.push(contact);
     }
-    impacts.sort((a,b)=>a.time-b.time);
+    impacts.sort((a,b)=>a.time-b.time||Number(Boolean(b.segment))-Number(Boolean(a.segment)));
     for(const hit of impacts) {
       const location={x:from.x+(to.x-from.x)*hit.time,y:from.y+(to.y-from.y)*hit.time};
       if(hit.planet) {
         Object.assign(meteor,location);
         impactPlanet(meteor,hit.planet);
-        break;
+        if(!alive(meteor)) break;
+        continue;
       }
-      const target=hit.target;
+      const link=hit.segment?.link;
+      const target=hit.target||(hit.segment.gate??(dist(location,link.node)<=dist(location,link.other)?link.node:link.other));
       if(!alive(target)) continue;
+      const field=Boolean(hit.segment)||target.kind==='wall'||target.kind==='wallgate';
       const shieldBefore=target.shield,hullBefore=target.hp;
-      applyDamage(null,target,meteor.damage,'impacto');
-      const scale=target.structure?Math.min(1,meteor.r/Math.max(1,dist(location,target))):0;
+      applyDamage(null,target,meteor.damage*(field?2.9:1),'impacto');
+      const scale=target.structure&&!field?Math.min(1,meteor.r/Math.max(1,dist(location,target))):0;
       const x=location.x+(target.x-location.x)*scale;
       const y=location.y+(target.y-location.y)*scale;
       runtime.effects.push({type:'impact',meteor:true,x,y,time:game.time,size:Math.min(target.r,meteor.r)*.85,style:'#ffc49e'});
+      if(target.structure&&!field&&alive(target)) {
+        const push=meteor.r*3.6;
+        relocateStructure(target,{x:target.x+Math.cos(meteor.angle)*push,y:target.y+Math.sin(meteor.angle)*push});
+      }
       if(faction(target.owner).human) {
         const name=target.structure?BUILD[target.kind].name:unitName(faction(target.owner).civ,target.kind);
         const shieldLost=Math.round(shieldBefore-target.shield);
         const hullLost=Math.round(hullBefore-target.hp);
         const losses=[shieldLost?'Escudo −'+number(shieldLost):'',hullLost?'Casco −'+number(hullLost):''].filter(Boolean);
         notifyPlayer(target.owner,'Impacto de meteoro em '+name+(losses.length?' · '+losses.join(' · '):'')+'.','warn');
+      }
+      if(field) {
+        Object.assign(meteor,location);
+        destroyMeteor(meteor);
+        break;
       }
     }
     if(!alive(meteor)) continue;

@@ -3,7 +3,8 @@ const storage = {
   get(key) { try {return localStorage.getItem(key);} catch {return null;} },
   set(key,value) { try {localStorage.setItem(key,value);return true;} catch {return false;} }
 };
-let prefs={sound:true,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,planetMotion:true,theme:true};
+const animateByDefault=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+let prefs={sound:true,motion:animateByDefault,planetMotion:true,theme:true};
 try {Object.assign(prefs,JSON.parse(storage.get('meridiano-prefs')||'{}'));} catch {}
 let lobby={...DEFAULTS};
 let slots=defaultSlots();
@@ -11,17 +12,24 @@ let currentPage='home';
 
 function defaultSlots() {
   return range(8,i=>({id:i,name:i===0?'Comandante':i===1?'Capitã Vey':i===2?'Almirante Korr':'Comando '+String(i+1).padStart(2,'0'),
-    control:i===0?'human':i<=2?'ai':'closed',civ:i===0?0:i===1?3:i===2?1:-1,color:COLORS[i],customColor:false,team:0,difficulty:1}));
+    control:i===0?'human':i<=2?'ai':'closed',civ:i===0?0:i===1?3:i===2?1:-1,colorId:i+1,team:i+1,difficulty:1}));
 }
 function selectOptions(choices,value) {
   return choices.map(([key,label])=>'<option value="'+safe(key)+'"'+(String(key)===String(value)?' selected':'')+'>'+safe(label)+'</option>').join('');
 }
+const colorOptions=TEAMS.slice(1).map((color,index)=>[index+1,color.name.toUpperCase()]);
+const teamOptions=range(8,index=>[index+1,String(index+1)]);
+const availableColors=(participant,roster)=>colorOptions.filter(([id])=>
+  !roster.some(other=>other!==participant&&other.colorId===id));
 function showPage(page) {
   currentPage=page;
   $('front').hidden=false;$('operation').hidden=true;
   $('home').hidden=page!=='home';$('lan').hidden=page!=='lan';$('lobby').hidden=page!=='lobby';$('library').hidden=!['guide','civs','tech','settings','campaign','load','exit'].includes(page);
   $('continueGame').disabled=!storage.get(SAVE_KEY)&&!game;
-  if(page==='lobby') renderLobby();
+  if(page==='lobby') {
+    lobby.centerStarts=DEFAULTS.centerStarts;
+    renderLobby();
+  }
   if(!$('library').hidden) showLibrary(page);
   window.scrollTo(0,0);
 }
@@ -39,9 +47,11 @@ function renderSlots() {
       cell('name','Jogador','<input aria-label="Nome'+position+'"'+data+' data-field="name" maxlength="22" value="'+safe(slot.name)+'"'+off+'>')+
       cell('control','Controlador','<select aria-label="Controlador'+position+'"'+data+' data-field="control"'+(slot.id===0?' disabled':'')+'>'+selectOptions(choices,slot.control)+'</select>')+
       cell('civ','Civilização','<select aria-label="Civilização'+position+'"'+data+' data-field="civ"'+off+'>'+selectOptions([[-1,'Aleatória'],...CIVS.map((c,i)=>[i,c.people])],slot.civ)+'</select>')+
-      cell('color','Frota','<input type="color" aria-label="Cor'+position+'"'+data+' data-field="color" value="'+slot.color+'"'+off+'>')+
-      cell('team','Equipe','<label class="team-color" style="--team-color:'+TEAMS[slot.team].color+'"><span aria-hidden="true"></span>'+
-        '<select aria-label="Equipe'+position+'"'+data+' data-field="team"'+off+'>'+selectOptions(TEAMS.map((team,i)=>[i,team.name]),slot.team)+'</select></label>')+
+      cell('colorId','Cor da frota','<label class="team-color" style="--team-color:'+COLORS[slot.colorId-1]+'"><span aria-hidden="true"></span>'+
+        '<select aria-label="Cor da frota'+position+'"'+data+' data-field="colorId"'+off+'>'+
+        selectOptions(availableColors(slot,slots.filter(other=>other.control!=='closed')),slot.colorId)+'</select></label>')+
+      cell('team','Equipe','<select aria-label="Equipe'+position+'"'+data+' data-field="team"'+off+'>'+
+        selectOptions(teamOptions,slot.team)+'</select>')+
       cell('difficulty','Dificuldade','<select aria-label="Dificuldade'+position+'"'+data+' data-field="difficulty"'+(closed||slot.id===0?' disabled':'')+'>'+selectOptions(DIFFICULTIES.map((d,i)=>[i,d]),slot.difficulty)+'</select>')+'</div>';
   }).join('');
   $('playerCount').textContent=slots.filter(s=>s.control!=='closed').length+' de '+slots.length+' ativos';
@@ -58,22 +68,29 @@ function fields(settings=lobby,prefix='opt-') {
     ['pop','Teto populacional',[50,100,150,200,300,500,1000].map(n=>[n,number(n)])],
     ['speed','Velocidade',[[.7,'Lenta'],[1,'Normal'],[1.5,'Rápida'],[2,'Muito rápida']]],
     ['difficulty','Dificuldade padrão',DIFFICULTIES.map((d,i)=>[i,d])],
-    ['victory','Condição de vitória',[['conquest','Conquista'],['domination','Dominação por planetas'],['economy','Supremacia econômica'],['science','Supremacia científica'],['sandbox','Livre']]],
+    ['victory','Condição de vitória',[['conquest','Conquista'],['domination','Dominação por planetas'],['economy','Supremacia econômica'],['science','Supremacia científica'],...EXTRA_MODES,['sandbox','Livre']]],
     ['visibility','Névoa de guerra',[['hidden','Mapa oculto'],['explored','Mapa explorado'],['full','Mapa totalmente revelado']]],
-    ['peace','Tratado de paz',[[0,'Sem tratado'],[3,'3 minutos'],[8,'8 minutos'],[15,'15 minutos']]],
+    ['peace','Tratado de paz',[[0,'Sem tratado'],[3,'3 minutos'],[8,'8 minutos'],[15,'15 minutos'],[-1,'Infinito']]],
     ['grouped','Posições iniciais',[[1,'Agrupadas por equipe'],[0,'Aleatórias']]]
   ];
-  const goalField='<div class="field domination-field"'+(settings.victory==='domination'?'':' hidden')+'><label for="'+prefix+'domination">Meta de dominação (%)</label>'+
+  const goalField='<div class="field domination-field" data-victory-field="domination"'+(settings.victory==='domination'?'':' hidden')+'><label for="'+prefix+'domination">Meta de dominação (%)</label>'+
     '<input type="number" id="'+prefix+'domination" data-key="domination" inputmode="numeric" min="1" max="100" step="1" value="'+dominationPercent(settings.domination)+'">'+
     '<small>Conclua o escaneamento para dominar um planeta. Os planetas aliados somam na meta da equipe.</small></div>';
+  const modeFields=Object.entries(MODE_SETTINGS).map(([key,{mode,label,min,max}])=>
+    '<div class="field" data-victory-field="'+mode+'"'+(settings.victory===mode?'':' hidden')+'><label for="'+prefix+key+'">'+label+'</label>'+
+    '<input type="number" id="'+prefix+key+'" data-key="'+key+'" inputmode="numeric" min="'+min+'" max="'+max+'" step="1" value="'+
+    modeSetting(key,settings[key])+'"></div>').join('');
   return options.map(([key,label,items])=>'<div class="field"><label for="'+prefix+key+'">'+label+'</label><select id="'+prefix+key+
-    '" data-key="'+key+'">'+selectOptions(items,key==='grouped'?Number(settings[key]):settings[key])+'</select></div>'+(key==='victory'?goalField:'')).join('')+
+    '" data-key="'+key+'">'+selectOptions(items,key==='grouped'?Number(settings[key]):settings[key])+'</select></div>'+(key==='victory'?goalField+modeFields:'')).join('')+
     '<div class="field"><label for="'+prefix+'seed">Semente procedural</label><input id="'+prefix+'seed" data-key="seed" maxlength="48" value="'+
     safe(settings.seed)+'" placeholder="Automática"></div>';
 }
 function lobbyRules(settings,prefix='opt-') {
   return '<div class="toggles">'+[['locked','Equipes bloqueadas'],['diplomacy','Diplomacia em partida'],['vision','Visão compartilhada'],
     ['sharedWin','Vitória compartilhada'],['commerce','Comércio entre aliados'],['events','Eventos aleatórios'],['meteors','Meteoros'],['stars','Estrelas'],
+    ['centerStarts','Bases próximas do centro','Todas as Estações de Comando iniciais ficam na região central do mapa.'],
+    ['instantProduction','Produção instantânea','Construções, naves e pesquisas são concluídas assim que a ordem é aceita. Os custos e requisitos continuam valendo.'],
+    ['noHangars','População sem hangares','Todos começam com o teto populacional configurado, sem precisar construir hangares.'],
     ['cheats','Cheats','Ativa o botão de +'+number(CHEAT_RESOURCE_AMOUNT)+' de cada recurso na barra superior.'],
     ['maxResearch','Pesquisas no máximo','Todos começam no estágio máximo configurado, com as pesquisas disponíveis já concluídas.']].map(([key,label,description])=>
     '<label'+(description?' title="'+safe(description)+'"':'')+'><input type="checkbox" id="'+prefix+key+'" data-key="'+key+'"'+
@@ -118,12 +135,12 @@ function showLibrary(page) {
         'Abra Comprar e vender para trocar suprimentos por ligas, cristais ou raros em lotes de '+MARKET_LOT+'. A cotação é compartilhada. Cada compra aumenta o preço em '+MARKET_PRICE_STEP+' e cada venda reduz em '+MARKET_PRICE_STEP+', com uma taxa de '+MARKET_FEE+'%.',
         'Com a Nova selecionada, use Definir rota comercial para marcar a origem própria e o destino. O clique direito em um Centro Comercial também usa a origem própria mais próxima.',
         'O destino pode ser próprio ou aliado, a pelo menos '+TRADE_MIN_DISTANCE+' u. A Nova passa '+TRADE_DOCK_TIME+' s em cada doca, e rotas mais longas pagam mais por trecho, com ganhos decrescentes.']],
-      ['Exploração',['Sondas e naves científicas descobrem planetas. A ordem Escanear revela as reservas. Uma sonda em órbita leva 5 min. A segunda acelera a leitura em 10%, e cada sonda extra dá um bônus menor. O progresso aparece no painel e no planeta.','Use Somente explorar para revelar regiões sem escanear. Escanear automaticamente dá prioridade a planetas já descobertos que ainda não tiveram suas reservas reveladas.','O botão Sondas ociosas seleciona sondas e naves científicas sem ordens e com a automação desligada.','No mapa, o marcador âmbar indica um planeta pendente e o verde indica um planeta escaneado. Acompanhe as descobertas no Registro.']],
+      ['Exploração',['Sondas e naves científicas descobrem planetas. Clique com o botão direito em um planeta para enviar as sondas selecionadas e revelar suas reservas. Uma sonda em órbita leva 5 min. A segunda acelera a leitura em 10%, e cada sonda extra dá um bônus menor. O progresso aparece no painel e no planeta.','Use Somente explorar para revelar regiões sem escanear. Escanear automaticamente dá prioridade a planetas já descobertos que ainda não tiveram suas reservas reveladas.','O botão Sondas ociosas seleciona sondas e naves científicas sem ordens e com a automação desligada.','No mapa, o marcador âmbar indica um planeta pendente e o verde indica um planeta escaneado. Acompanhe as descobertas no Registro.']],
       ['Estrelas',['As anãs vermelhas, laranjas e amarelas e as gigantes azuis aparecem na carta galáctica e no minimapa. Selecione uma estrela para ver o alcance e o tempo até o próximo pulso.',
         'A onda se expande da estrela até o círculo tracejado. Quando alcança uma nave, causa dano ao casco e ao escudo e reduz a velocidade por alguns segundos. Contorne a região ou atravesse entre pulsos.',
-        'Produza um Satélite Coletor no Centro Biológico e use Orbitar estrela para captar cristais. Vários satélites na mesma estrela reduzem a captação por unidade. O Centro Biológico pesquisa melhorias de coleta, blindagem e montagem.']],
+        'Produza um Satélite Coletor no Centro Biológico e use Orbitar estrela para captar ligas, suprimentos, cristais e raros. Cada satélite capta seu rendimento completo mesmo com outros na mesma estrela. O Centro Biológico pesquisa melhorias de coleta, blindagem e montagem.']],
       ['Câmera',['WASD / setas movem a câmera. Arraste com botão do meio para percorrer o mapa.','Use a roda para ajustar o zoom. Galáctica alterna entre o mapa completo e a visão anterior.','Clique no minimapa para mover a câmera, ou clique direito para enviar a seleção. Espaço centraliza a base.','No celular, arraste o mapa com um dedo e aproxime ou afaste dois dedos para ajustar o zoom. Toque em Selecionar antes de arrastar sobre várias naves. Use Ordenar para indicar um alvo e + Fila para acumular ordens.']],
-      ['Combate e manutenção',['F ordena avanço com ataque. X interrompe ordens. M inicia movimento, P pausa.','Construa estaleiros para produzir navios pesados. Operárias podem reparar estruturas aliadas.','Selecione naves armadas e clique com o botão direito no meteoro para interceptá-lo. Pequenos, médios e grandes destroem respectivamente 5%, 12% e 25% das reservas restantes de um planeta.','Pesquise Patrulha planetária na Estação de Comando, no estágio I, para enviar naves de combate à órbita de um planeta. Use Orbitar construção para acompanhar uma instalação própria ou aliada. Ajuste o raio e confira a prévia no mapa.','Pesquise Propulsão de dobra a partir do estágio II. Camuflagem, assimilação e espionagem exigem pesquisas próprias.']],
+      ['Combate e manutenção',['F ordena avanço com ataque. X interrompe ordens. M inicia movimento, P pausa.','Construa estaleiros para produzir navios pesados. Operárias podem reparar estruturas aliadas.','Selecione naves armadas e clique com o botão direito no meteoro para interceptá-lo. Pequenos, médios e grandes destroem respectivamente 5%, 12% e 25% das reservas restantes de um planeta.','Pesquise Patrulha planetária na Estação de Comando, no estágio I, para enviar naves de combate e Âncoras à órbita de um planeta. Com as naves selecionadas, clique com o botão direito em uma construção própria ou aliada para orbitar. Ajuste o raio e confira a prévia no mapa.','Pesquise Propulsão de dobra a partir do estágio II. Camuflagem, assimilação e espionagem exigem pesquisas próprias.']],
       ['Equipes e vitórias',['O painel Diplomacia contém trocas, pedidos de ajuda e alianças, quando habilitadas.','Conquista elimina as forças rivais. Vitória econômica exige 12.500 unidades entregues. Vitória científica exige o estágio máximo, seis pesquisas e seis planetas escaneados.','Em Dominação por planetas, conclua o escaneamento para assumir o controle. O planeta inicial já escaneado entra no placar. Para retomar um planeta, escaneie-o novamente. O total soma os seus planetas aos dos aliados atuais. A opção Vitória compartilhada concede o resultado vitorioso aos aliados quando a meta da sala é atingida.','A Estação de Comando pesquisa estágios e economia. Construa o Instituto de Pesquisa a partir do estágio I para pesquisar escaneamento, sensores e propulsão. Clique em um quadrado da fila para cancelar a tarefa.','Esc abre o menu com opções de salvamento local e exportação.']]
     ];
     contents=cards.map(([title,items])=>'<article class="pane"><h3>'+title+'</h3><ul>'+items.map(item=>'<li>'+item+'</li>').join('')+'</ul></article>').join('');
@@ -132,10 +149,16 @@ function showLibrary(page) {
       '<div class="overline" style="color:'+c.theme+'">'+c.people+'</div><h3>'+c.name+'</h3><p>'+c.note+'</p><p>'+c.detail+'</p><ul>'+
       c.hulls.slice(1).map(name=>'<li>'+name+'</li>').join('')+'</ul><p>'+c.tech.map(t=>TECH[t].name).join(' · ')+'</p></article>').join('');
   } else if(page==='tech') {
-    contents=Object.entries(TECH).map(([key,tech])=>'<article class="pane"><div class="overline">'+(key==='age'?'PROGRESSÃO':'ESTÁGIO '+tech.stage)+'</div><h3>'+tech.name+
-      '</h3><p>'+tech.description+'</p><p>'+costText(tech.cost)+'</p></article>').join('');
+    contents=Object.entries(TECH).map(([key,tech])=>{
+      const costs=tech.costs?tech.costs.map((cost,index)=>'<p>Estágio '+ROMAN_STAGES[index+1]+' · '+costText(cost)+'</p>').join(''):
+        '<p>'+costText(tech.cost)+'</p>';
+      return '<article class="pane"><header class="library-tech-heading">'+researchIcon(key,tech.stage)+
+        '<div><div class="overline">'+(key==='age'?'PROGRESSÃO':'ESTÁGIO '+tech.stage)+'</div><h3>'+tech.name+
+        '</h3></div></header><p>'+tech.description+'</p>'+costs+'</article>';
+    }).join('');
   } else if(page==='settings') {
-    contents='<article class="pane"><h3>Preferências</h3><div class="toggles">'+[['sound','Efeitos sonoros'],['motion','Animações do fundo, da câmera e das instalações'],['planetMotion','Rotação de planetas e estrelas'],
+    contents='<article class="pane"><h3>Preferências</h3><div class="toggles">'+[['sound','Efeitos sonoros'],['motion','Animações do fundo e da câmera'],
+      ['planetMotion','Rotação de planetas e estrelas'],
       ['theme','Cores da civilização no painel']].map(([key,label])=>'<label><input type="checkbox" data-pref="'+key+'"'+(prefs[key]?' checked':'')+'>'+label+'</label>').join('')+'</div></article>'+soundSettingsMarkup();
   } else if(page==='campaign') {
     contents=CAMPAIGNS.map((mission,i)=>'<article class="pane mission-card"><h3>'+mission.name+'</h3><p>'+mission.desc+
@@ -147,6 +170,7 @@ function showLibrary(page) {
   }
   $('libraryContent').className='library-grid';
   $('libraryContent').innerHTML=contents;
+  for(const icon of $('libraryContent').querySelectorAll('[data-research-icon]')) drawResearchIcon(icon);
   for(const element of $('libraryContent').querySelectorAll('[data-civ-icon]')) {
     const ctx=element.getContext('2d');ctx.imageSmoothingEnabled=false;
     ctx.drawImage(shipSprite(Number(element.dataset.civIcon),'heavy'),0,0,64,64);
@@ -161,7 +185,7 @@ function launchGame(missionIndex=null) {
     mission=CAMPAIGNS[missionIndex];
     options={...DEFAULTS,size:mission.size,map:mission.map,seed:mission.seed,
       peace:mission.goal==='conquest'?3:8,victory:mission.goal,visibility:'hidden'};
-    roster=defaultSlots();
+    roster=defaultSlots().map(slot=>({...slot,team:0}));
     if(mission.goal==='scan') roster[2].control='closed';
   }
   if(!options.seed.trim()) options.seed=(Date.now().toString(36)+'-'+Math.floor(Math.random()*1e8).toString(36)).toUpperCase();
@@ -203,21 +227,27 @@ $('lobby').addEventListener('change',event=>{
   const el=event.target;
   if(el.dataset.field) {
     const p=slots[Number(el.dataset.slot)],field=el.dataset.field;
+    if(field==='colorId') {
+      const next=Number(el.value);
+      const other=slots.find(slot=>slot!==p&&slot.colorId===next);
+      if(other&&other.control!=='closed') {el.value=p.colorId;return;}
+      if(other) other.colorId=p.colorId;
+      p.colorId=next;
+      renderSlots();
+      $('slots').querySelector('[data-field="colorId"][data-slot="'+p.id+'"]').focus({preventScroll:true});
+      drawPreviewMap();
+      return;
+    }
     p[field]=typeof p[field]==='number'?Number(el.value):el.value;
     if(field==='control') renderSlots();
-    if(field==='color') p.customColor=true;
-    if(field==='civ'&&!p.customColor) {
-      p.color=p.civ===FERENGI?CIVS[FERENGI].theme:COLORS[p.id];
-      $('slots').querySelector('[data-field="color"][data-slot="'+p.id+'"]').value=p.color;
-    }
-    if(field==='team') el.closest('.team-color').style.setProperty('--team-color',TEAMS[p.team].color);
-    if(['civ','color','team','control'].includes(field)) drawPreviewMap();
+    if(['civ','team','control'].includes(field)) drawPreviewMap();
     return;
   }
   if(!el.dataset.key) return;
   const key=el.dataset.key;
   lobby[key]=el.type==='checkbox'?el.checked:typeof lobby[key]==='number'?Number(el.value):el.value;
-  if(key==='victory') $('opt-domination').parentElement.hidden=lobby.victory!=='domination';
+  if(key==='victory') for(const field of $('options').querySelectorAll('[data-victory-field]')) field.hidden=field.dataset.victoryField!==lobby.victory;
+  if(Object.hasOwn(MODE_SETTINGS,key)) el.value=lobby[key]=modeSetting(key,el.valueAsNumber);
   if(key==='domination') el.value=lobby.domination=dominationPercent(el.valueAsNumber);
   if(key==='grouped') lobby[key]=Boolean(Number(el.value));
   if(key==='stage'&&lobby.maxStage<lobby.stage) {
@@ -228,7 +258,7 @@ $('lobby').addEventListener('change',event=>{
   }
   if(key==='pop') $('popNote').hidden=lobby.pop<500;
   if(key==='difficulty') {for(const p of slots) if(p.id!==0) p.difficulty=lobby.difficulty;renderSlots();}
-  if(['map','size','density','seed','deposits','grouped','stars'].includes(key)) drawPreviewMap();
+  if(['map','size','density','seed','deposits','grouped','stars','centerStarts'].includes(key)) drawPreviewMap();
 });
 library.addEventListener('change',event=>{
   const field=event.target.dataset.pref;

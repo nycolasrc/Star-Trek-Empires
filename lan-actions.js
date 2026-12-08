@@ -1,10 +1,13 @@
+const canSetScoutMode = (unit,value) => Boolean(UNIT[unit.kind].scan&&
+  ([false,'explore','autoScan'].includes(value)||value==='autoPaint'&&game.config.victory==='paint'));
+
 function configureFleetShip(unit,mode,value,append=false) {
-  if(mode==='stop') {
+  if(mode==='stop'||mode==='releaseTow') {
     unit.queue=[];unit.autoScout=false;unit.autoRepair=false;finish(unit);
   } else if(mode==='warp'&&canWarp(unit)) unit.autoWarp=Boolean(value);
   else if(mode==='cloak') turnCloak(unit,Boolean(value));
   else if(mode==='redirect'&&unit.current?.type==='gather') unit.current.retarget=Boolean(value);
-  else if(mode==='scout'&&UNIT[unit.kind].scan&&[false,'explore','autoScan'].includes(value)) {
+  else if(mode==='scout'&&canSetScoutMode(unit,value)) {
     const replace=value&&!append;
     if(replace) unit.queue=[];
     if(replace||unit.current?.automatic) finish(unit);
@@ -31,6 +34,15 @@ function lanShipOrder(unit,raw) {
   switch(type) {
     case 'move':case 'attackMove':
       return lanPoint(raw)?{type,x:raw.x,y:raw.y}:null;
+    case 'tow': {
+      if(!canTow(unit,target)||!visibleEntity(owner,target)) return null;
+      if(raw.port!==undefined) {
+        const port=at(raw.port);
+        return validSpaceport(port,owner)&&port!==target?{type,target:target.id,port:port.id}:null;
+      }
+      if(raw.x===undefined&&raw.y===undefined) return {type,target:target.id};
+      return lanPoint(raw)&&structureFits(target,raw)?{type,target:target.id,x:raw.x,y:raw.y}:null;
+    }
     case 'hold':return {type};
     case 'attack':
       return def.attack&&attackable(unit,target)&&(target.meteor||visibleEntity(owner,target))?{type,target:target.id}:null;
@@ -114,28 +126,36 @@ function applyLanAction(owner,action) {
       if(!order||action.append&&!canQueueOrder(ship)) return false;
       command(ship,order,action.append===true);return true;
     }
-    case 'moveFleet': {
-      if(!Array.isArray(action.ships)||action.ships.length>game.config.pop||!lanPoint(action.point)||
-        !['move','attackMove'].includes(action.order)) return false;
+    case 'moveFleet':case 'formFleet': {
+      if(!Array.isArray(action.ships)||action.ships.length>game.config.pop||
+        action.formation!=null&&(typeof action.formation!=='string'||!Object.hasOwn(SHIP_FORMATIONS,action.formation))) return false;
       const fleet=[...new Set(action.ships)].map(at).filter(unit=>alive(unit)&&!unit.structure&&!unit.meteor&&unit.owner===owner);
-      return moveFleet(fleet,action.point,action.order,action.append===true);
+      if(action.type==='formFleet') return formFleet(fleet.filter(unit=>UNIT[unit.kind].attack),action.formation);
+      if(!lanPoint(action.point)||!['move','attackMove'].includes(action.order)) return false;
+      return moveFleet(fleet,action.point,action.order,action.append===true,action.formation);
     }
     case 'fleet':
-      if(!ship||!['stop','warp','cloak','redirect','scout','repair'].includes(action.mode)) return false;
+      if(!ship||!['stop','releaseTow','warp','cloak','redirect','scout','repair'].includes(action.mode)||
+        action.mode==='releaseTow'&&ship.current?.type!=='tow'||action.mode==='scout'&&!canSetScoutMode(ship,action.value)) return false;
       configureFleetShip(ship,action.mode,action.value,action.append===true);return true;
     case 'place': {
       if(typeof action.kind!=='string'||!Object.hasOwn(BUILD,action.kind)||!lanPoint(action.point)||!Array.isArray(action.builders)) return false;
       const workers=[...new Set(action.builders)].map(at).filter(u=>alive(u)&&u.owner===owner&&u.kind==='worker');
       return Boolean(placeBuilding(owner,action.kind,action.point,workers,action.append===true));
     }
+    case 'produce': {
+      if(!Array.isArray(action.facilities)||typeof action.key!=='string'||!Object.hasOwn(UNIT,action.key)) return false;
+      const facilities=[...new Set(action.facilities)].map(at).filter(entity=>alive(entity)&&entity.structure&&entity.owner===owner);
+      return enqueueFleetProduction(facilities,action.key,action.fill===true)>0;
+    }
     case 'queue':
       if(!building||typeof action.key!=='string') return false;
       if(action.job==='unit'&&Object.hasOwn(UNIT,action.key)) return enqueue(building,'unit',action.key);
       return action.job==='tech'&&Object.hasOwn(TECH,action.key)&&enqueue(building,'tech',action.key);
     case 'cancel': {
-      const index=building?.queue.findIndex(task=>task.id===action.job);
-      if(index===undefined||index<0) return false;
-      cancelQueue(building,index);return true;
+      const ids=action.jobs??[action.job];
+      if(!building||!Array.isArray(ids)||ids.length>8||!ids.every(Number.isInteger)) return false;
+      return cancelQueueTasks(building,building.queue.filter(task=>ids.includes(task.id)));
     }
     case 'rally': {
       if(!building||!canSetRally(building)) return false;

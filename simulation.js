@@ -22,9 +22,10 @@ function playerStarts(slots, size, config, mode, random) {
   else active.sort((a,b)=>hash(config.seed+a.id)-hash(config.seed+b.id));
   const angle=random()*TAU;
   const spread=mode==='quadrants'?.37:.353;
+  const radius=config.centerStarts?(active.length<=1?0:270+active.length*78):size*spread;
   return active.map((slot,index)=>{
     const rotation=angle+TAU*index/active.length+(random()-.5)*.15/active.length;
-    return {slot,x:size*(.5+spread*Math.cos(rotation)),y:size*(.5+spread*Math.sin(rotation)),rotation};
+    return {slot,x:size/2+radius*Math.cos(rotation),y:size/2+radius*Math.sin(rotation),rotation};
   });
 }
 
@@ -118,10 +119,32 @@ function generateGalaxy(config, slots) {
   return {size,seed,mode,starts,planets,stars:config.stars===false?[]:generateStars(size,seed,starts,planets)};
 }
 
-function startingResearch(civ,stage) {
-  const available=new Set(Object.keys(BUILD).flatMap(kind=>facilityTechnologies(kind,civ)));
-  return Object.fromEntries([...available].filter(key=>TECH[key].stage<=stage).map(key=>[key,true]));
+function researchCatalog(civ,stage) {
+  return [...new Set(Object.keys(BUILD).filter(kind=>BUILD[kind].stage<=stage).flatMap(kind=>facilityTechnologies(kind,civ)))]
+    .filter(key=>key!=='age'&&TECH[key].stage<=stage);
 }
+function startingResearch(civ,stage) {
+  return Object.fromEntries(researchCatalog(civ,stage).map(key=>[key,true]));
+}
+function scienceStanding(player) {
+  const catalog=researchCatalog(player.civ,game.config.maxStage);
+  return {completed:catalog.filter(key=>player.tech[key]).length,required:catalog.length,scans:Math.min(6,game.planets.length)};
+}
+function economicGoal() {
+  const abundance=game.planets.reduce((total,planet)=>total+planet.original.reduce(
+    (sum,amount,resource)=>sum+amount*(REFINING[resource]?.yield??1),0),0);
+  // Sublinear growth keeps large maps from requiring galaxy-wide extraction.
+  const scale=(game.size/WORLD[1][1])**.22*(game.planets.length/55)**.18;
+  const target=clamp(18750*scale,10500,48000);
+  // On depleted presets, budget at most half of each starting player's share.
+  return Math.max(1,Math.min(Math.round(target/100)*100,Math.floor(abundance/(2*game.players.length))));
+}
+function meetsSupremacyGoal(player,goal) {
+  if(goal==='economy') return player.totalDelivered>=game.economicTarget;
+  const science=scienceStanding(player);
+  return player.stage>=game.config.maxStage&&science.completed===science.required&&player.scanCount>=science.scans;
+}
+const isAdmiralAI = player => !player.human&&player.difficulty===3;
 function createGame(config, slots, mission=null) {
   if(config.victory==='domination') config={...config,dominationRule:'survey'};
   const generated=generateGalaxy(config,slots);
@@ -130,9 +153,10 @@ function createGame(config, slots, mission=null) {
   const stage=maxResearch?config.maxStage:config.stage;
   const players=generated.starts.map(({slot,x,y})=>{
     const random=seeded(hash(config.seed+'civilização'+slot.id));
-    const initial=STARTING_RESOURCES.map(amount=>Math.round(amount*config.initial));
+    const startingBonus=isAdmiralAI({human:slot.control==='human',difficulty:Number(slot.difficulty)})?1.3:1;
+    const initial=STARTING_RESOURCES.map(amount=>Math.round(amount*config.initial*startingBonus));
     const civ=slot.civ<0?Math.floor(random()*CIVS.length):slot.civ;
-    const color=civ===FERENGI&&!slot.customColor?CIVS[civ].theme:slot.color;
+    const color=COLORS[slot.colorId-1]??slot.color??CIVS[civ].theme;
     return {id:slot.id,name:slot.name,civ,color,team:Number(slot.team),
       difficulty:Number(slot.difficulty),human:slot.control==='human',x,y,bank:initial,stage,tech:maxResearch?startingResearch(civ,stage):{},defeated:false,
       knowledge:Array(generated.planets.length).fill(config.visibility==='full'?2:config.visibility==='explored'?1:0),
@@ -152,6 +176,7 @@ function createGame(config, slots, mission=null) {
     const base=addBuilding(p.id,'base',p.x,p.y,true);
     for (let i=0;i<3;i++) addUnit(p.id,'worker',p.x-44+i*29,p.y+base.r+27);
     addUnit(p.id,'scout',p.x+base.r+28,p.y-36);
+    if(isAdmiralAI(p)) addUnit(p.id,'scout',p.x-base.r-28,p.y-36);
     const local=game.planets.filter(planet=>planet.startFor===p.id).sort((a,b)=>dist(base,a)-dist(base,b));
     if(local[0]) {
       p.knowledge[local[0].id]=3;
@@ -180,6 +205,7 @@ function migrateDomination() {
 }
 function initRuntime() {
   migrateDomination();
+  if(game.config.victory==='economy') game.economicTarget??=economicGoal();
   game.config.meteors??=Boolean(game.config.events);
   game.meteors??=[];
   game.guidedMissiles??=[];
@@ -193,6 +219,7 @@ function initRuntime() {
     effects:[],refineryNetwork:null,fleetUpkeep:new Map(),nextSupplyAlert:0,nextAttackAlert:0,combatAlert:null,scanFlashes:new Map(),
     patrolRadii:new WeakMap(),satelliteRadii:new WeakMap(),nextVision:0,nextIndex:0,nextLogistics:0,nextVictory:0,layoutVersion:0
   };
+  initGameMode();
   for(const p of game.planets) runtime.staticGrid.add(p);
   migrateSatellites();
   for(const building of game.buildings) if(building.kind==='base') building.r=BUILD.base.r;
@@ -213,12 +240,15 @@ function initRuntime() {
       unit.queue=unit.queue.filter(order=>order.type!=='patrol');
       if(unit.current?.type==='patrol') finish(unit);
     }
-    if(UNIT[unit.kind].trade) {
+    if(!UNIT[unit.kind].warpSpeed) {
+      if(unit.warp!=='idle') unit.travelSpeed=0;
       unit.autoWarp=false;
+      cancelWarp(unit);
+    }
+    if(UNIT[unit.kind].trade) {
       unit.autoScout=false;
       unit.queue=unit.queue.filter(order=>order.type!=='scan'&&order.type!=='explore');
       if(['scan','explore'].includes(unit.current?.type)) finish(unit);
-      cancelWarp(unit);
     }
     const order=unit.current;
     const planet=order?.type==='scan'?runtime.planets.get(order.planet):null;
@@ -240,7 +270,8 @@ const planetAt = id => runtime.planets.get(id);
 const defFor = entity => entity.structure?BUILD[entity.kind]:UNIT[entity.kind];
 const ally = (a,b) => a===b||game.relations[keyFor(a,b)]==='ally';
 const opposed = (a,b) => a!==b&&game.relations[keyFor(a,b)]==='enemy';
-const hostile = (a,b) => game.time>=game.config.peace*60&&opposed(a,b);
+const peaceRemaining = () => game.config.peace===-1?Infinity:Math.max(0,game.config.peace*60-game.time);
+const hostile = (a,b) => peaceRemaining()===0&&opposed(a,b);
 const relationTo = (viewer,owner) => viewer===owner?'own':ally(viewer,owner)?'ally':opposed(viewer,owner)?'enemy':'neutral';
 const alive = entity => Boolean(entity&&entity.hp>0);
 const shipOperational = ship => ship.kind==='worker'||faction(ship.owner).supplyCoverage>=.999;
@@ -422,7 +453,7 @@ function nearNavigationBodies(point,radius) {
   return runtime.staticGrid.near(point,radius)
     .concat(game.stars.filter(star=>Math.abs(star.x-point.x)<=radius&&Math.abs(star.y-point.y)<=radius));
 }
-function blockingBody(from,to,clearance=18) {
+function blockingBody(from,to,clearance=18,structures=[]) {
   const dx=to.x-from.x, dy=to.y-from.y;
   const length2=dx*dx+dy*dy;
   if(length2<1) return null;
@@ -431,7 +462,12 @@ function blockingBody(from,to,clearance=18) {
   let closest=null, first=Infinity;
   for(let i=0;i<=steps;i++) {
     const sample={x:from.x+dx*i/steps,y:from.y+dy*i/steps};
-    for(const p of nearNavigationBodies(sample,278+clearance)) {
+    const search=278+clearance;
+    const bodies=nearNavigationBodies(sample,search);
+    for(const structure of structures) {
+      if(Math.abs(structure.x-sample.x)<=search&&Math.abs(structure.y-sample.y)<=search) bodies.push(structure);
+    }
+    for(const p of bodies) {
       if(checked.has(p.id)) continue;
       checked.add(p.id);
       const t=clamp(((p.x-from.x)*dx+(p.y-from.y)*dy)/length2,0,1);
@@ -455,20 +491,20 @@ function navigablePoint(x,y) {
   }
   return point;
 }
-function routePath(from,to) {
+function routePath(from,to,clearance=18,structures=[]) {
   const path=[];
   let start=from;
   for(let i=0;i<12;i++) {
-    const obstacle=blockingBody(start,to);
+    const obstacle=blockingBody(start,to,clearance,structures);
     if(!obstacle) break;
     const direction=Math.atan2(to.y-start.y,to.x-start.x);
-    const radius=obstacle.r+60;
+    const radius=obstacle.r+clearance+42;
     const options=[1,-1].map(side=>{
       const points=[-.65,.65].map(offset=>navigablePoint(
         obstacle.x+radius*(Math.cos(direction)*offset-Math.sin(direction)*side),
         obstacle.y+radius*(Math.sin(direction)*offset+Math.cos(direction)*side)
       ));
-      const extra=(blockingBody(start,points[0])?220:0)+(blockingBody(points[1],to)?90:0);
+      const extra=(blockingBody(start,points[0],clearance,structures)?220:0)+(blockingBody(points[1],to,clearance,structures)?90:0);
       return {points,cost:dist(start,points[0])+dist(points[1],to)+extra};
     }).sort((a,b)=>a.cost-b.cost);
     path.push(...options[0].points);
@@ -490,22 +526,43 @@ function unitSpeed(unit) {
   const def=UNIT[unit.kind];
   return def.speed*(factionData.tech.engine?1.23:1)*(factionData.civ===2&&isHeavyShip(def)?.86:1);
 }
-const warpSpeed = unit => Math.round(UNIT[unit.kind].warpSpeed*(faction(unit.owner).tech.warp_network?WARP_NETWORK_MULTIPLIER:1));
+function warpSpeed(unit) {
+  const {tech}=faction(unit.owner),def=UNIT[unit.kind];
+  if(def.tug) {
+    const towing=unit.current?.type==='tow'&&unit.current.latched;
+    return Math.floor(MAX_WARP_SPEED*(tech.tug_warp&&!towing?.2:.1));
+  }
+  return Math.round(def.warpSpeed*(tech.warp_network?WARP_NETWORK_MULTIPLIER:1));
+}
 function warpUnlocked(owner) {
   const {stage,tech}=faction(owner);
   return stage>=2&&Boolean(tech.warp);
 }
 const canWarp = unit => Boolean(UNIT[unit.kind]?.warpSpeed&&warpUnlocked(unit.owner));
+const warpFactor = speed => clamp(10*speed/MAX_WARP_SPEED,0,10);
+const warpCrystalRate = speed => warpFactor(speed)*.15;
 const turnDelta = (from,to) => Math.atan2(Math.sin(to-from),Math.cos(to-from));
 function navigate(unit,goal,dt,stop=6,formation=null) {
   const destination=navigablePoint(goal.x,goal.y);
   const player=faction(unit.owner);
-  const needed=!unit.nav||dist(unit.nav.destination,destination)>28;
-  if(needed) unit.nav={destination,path:routePath(unit,destination),index:0};
+  const links=wallLinks();
+  const wallVersion=runtime.wallNetwork.revision;
+  const gateAccess=links.some(link=>link.gate)?game.players.filter(other=>ally(unit.owner,other.id)).map(other=>other.id).join(','):'';
+  const needed=!unit.nav||dist(unit.nav.destination,destination)>28||
+    unit.nav.wallVersion!==wallVersion||unit.nav.gateAccess!==gateAccess;
+  if(needed) {
+    let from=unit;
+    const path=routePath(unit,destination).flatMap(point=>{
+      const leg=routeAroundWalls(unit,from,point);
+      from=point;
+      return leg;
+    });
+    unit.nav={destination,path,index:0,wallVersion,gateAccess};
+  }
   const nav=unit.nav;
   let target=nav.path[nav.index]||destination;
   let distance=dist(unit,target);
-  while(nav.index<nav.path.length-1&&distance<=13) {
+  while(nav.index<nav.path.length-1&&distance<=13&&firstWallHit(unit,unit,nav.path[nav.index+1])===1) {
     target=nav.path[++nav.index];
     distance=dist(unit,target);
   }
@@ -519,7 +576,8 @@ function navigate(unit,goal,dt,stop=6,formation=null) {
     return true;
   }
   const {tech}=player;
-  if(!formation&&unit.warp==='idle'&&unit.autoWarp&&canWarp(unit)&&remaining>920&&game.time>=unit.warpReady) {
+  if(!formation&&unit.warp==='idle'&&unit.autoWarp&&canWarp(unit)&&remaining>920&&game.time>=unit.warpReady&&
+    player.bank[2]>=warpCrystalRate(warpSpeed(unit))*dt) {
     unit.warp='charge';
     unit.warpTime=tech.warp_network?.48:.7;
   }
@@ -545,6 +603,15 @@ function navigate(unit,goal,dt,stop=6,formation=null) {
   const slowDown=unit.warp==='decel'?warpLimit*3.5:brake;
   const previous=isWarp&&formation?formation.travelSpeed:unit.travelSpeed||0;
   unit.travelSpeed=previous+clamp(speedGoal*turnFactor-previous,-slowDown*dt,acceleration*dt);
+  if(isWarp) {
+    const fuel=warpCrystalRate(unit.travelSpeed)*dt;
+    if(player.bank[2]<fuel) {
+      cancelWarp(unit);
+      unit.travelSpeed=0;
+      return false;
+    }
+    player.bank[2]-=fuel;
+  }
   const step=Math.min(gap,unit.travelSpeed*dt);
   unit.angle+=clamp(turning,-5.7*maneuver*dt,5.7*maneuver*dt);
   unit.x+=(target.x-unit.x)*step/distance;
@@ -569,7 +636,7 @@ function updateWarp(unit,dt) {
   }
 }
 
-function updateFlightFormations() {
+function updateFlightFormations(dt) {
   const groups=new Map();
   for(const unit of game.units) {
     const id=unit.current?.formation;
@@ -593,25 +660,37 @@ function updateFlightFormations() {
     const distances=ships.map(ship=>dist(ship,ship.current));
     const front=Math.min(...distances),rear=Math.max(...distances);
     const span=140+28*Math.sqrt(ships.length);
-    const center={x:sum(ships.map(ship=>ship.x))/ships.length,y:sum(ships.map(ship=>ship.y))/ships.length};
-    const mayWarp=!pending&&ships.every(ship=>ship.autoWarp&&canWarp(ship));
+    const center=fleetCenter(ships);
     const compact=ships.every(ship=>dist(ship,center)<=span);
+    const mayWarp=ships.every(ship=>ship.autoWarp&&canWarp(ship));
+    const warpLimit=mayWarp?Math.min(...ships.map(ship=>warpSpeed(ship)*stellarSpeedFactor(ship))):0;
+    // Ships that cannot make the same jump continue under their individual orders.
+    if(!pending&&!compact) continue;
+    const impulse=Math.min(...ships.map(ship=>unitSpeed(ship)*stellarSpeedFactor(ship)));
+    if(!pending&&(!mayWarp||faction(ships[0].owner).bank[2]<warpCrystalRate(warpLimit)*dt*ships.length)) {
+      if(ships[0].current.formationStyle) {
+        for(const ship of ships) cancelWarp(ship);
+        flights.set(id,{pending,span,rear,impulse,warpLimit:0,travelSpeed:0});
+      }
+      continue;
+    }
     const cruising=ships.every(ship=>ship.warp==='cruise');
     const braking=ships.every(ship=>ship.warp==='decel');
     const charging=ships.every(ship=>ship.warp==='charge');
+    if(!pending&&front<=920&&rear>920&&ships.every(ship=>ship.warp==='idle')) continue;
     const obstructed=ships.some(ship=>ship.current.type==='attackMove'&&!ship.cloak&&ship.warp==='idle'&&
       UNIT[ship.kind].attack&&acquire(ship,combatRange(ship)+115));
-    if(!mayWarp||obstructed||!compact&&charging) for(const ship of ships) cancelWarp(ship);
-    else if(cruising&&(front<330||!compact)) {
+    if(pending||obstructed) for(const ship of ships) cancelWarp(ship);
+    else if(cruising&&front<330) {
       for(const ship of ships) {ship.warp='decel';ship.warpTime=.58;}
-    } else if(!cruising&&!braking&&!charging&&front>920&&compact&&ships.every(ship=>game.time>=ship.warpReady)) {
+    } else if(!cruising&&!braking&&!charging&&front>920&&ships.every(ship=>game.time>=ship.warpReady)) {
       const duration=faction(ships[0].owner).tech.warp_network?.48:.7;
       for(const ship of ships) {ship.warp='charge';ship.warpTime=duration;}
     } else if(!cruising&&!braking&&!charging) {
       for(const ship of ships) cancelWarp(ship);
     }
-    flights.set(id,{pending,span,rear,impulse:Math.min(...ships.map(ship=>unitSpeed(ship)*stellarSpeedFactor(ship))),
-      warpLimit:mayWarp?Math.min(...ships.map(ship=>warpSpeed(ship)*stellarSpeedFactor(ship))):0,
+    flights.set(id,{pending,span,rear,impulse,
+      warpLimit,
       travelSpeed:Math.min(...ships.map(ship=>ship.travelSpeed||0))});
   }
   return flights;
@@ -662,6 +741,7 @@ function queuedPopulation(owner) {
     .map(building=>building.queue.filter(task=>task.type==='unit').length));
 }
 function populationCapacity(owner) {
+  if(game.config.noHangars) return game.config.pop;
   const structures=runtime.nextIndex>0?buildingsOf(owner):game.buildings;
   let capacity=STARTING_CAPACITY;
   for(const building of structures) {
@@ -683,9 +763,9 @@ function costFor(player,type,key) {
 }
 const hasCost = (player,cost) => cost.every((value,index)=>player.bank[index]>=value);
 const pay = (player,cost) => cost.forEach((value,index)=>{player.bank[index]-=value;});
-const stationCanTrain = (building,key) => UNIT[key].collector?building.kind==='bio':UNIT[key].trade?building.kind==='market':
+const stationCanTrain = (building,key) => UNIT[key].tug?building.kind==='spaceport':UNIT[key].collector?building.kind==='bio':UNIT[key].trade?building.kind==='market':
   building.kind==='base'?UNIT[key].index<=3:building.kind==='shipyard'&&UNIT[key].index>=3;
-const canSetRally=building=>building.structure&&['base','shipyard','market','bio'].includes(building.kind);
+const canSetRally=building=>building.structure&&['base','shipyard','market','bio','spaceport'].includes(building.kind);
 function availableTech(building,key) {
   if(!alive(building)||building.build<1||!TECH[key]) return false;
   const player=faction(building.owner),tech=TECH[key];
@@ -711,20 +791,39 @@ function enqueue(building,type,key) {
   const cost=costFor(p,type,key);
   if(!hasCost(p,cost)) return false;
   pay(p,cost);
+  if(game.config.instantProduction) {
+    completeProduction(building,{type,key});
+    return true;
+  }
   let duration=type==='unit'&&def.collector?satelliteAssemblyTime(p):def.time;
   if(type==='tech'&&p.civ===0) duration/=1.2;
   if(type==='unit'&&def.attack&&p.civ===1) duration/=(p.tech.mobilize?1.35:1.15);
   if(type==='unit'&&isHeavyShip(def)&&p.civ===3) duration*=1.16;
   if(type==='unit'&&building.kind==='shipyard'&&p.tech.production_line) duration*=.88;
   if(key==='age') duration*=1+(p.stage-1)*.28;
+  if(isAdmiralAI(p)) duration*=.75;
   building.queue.push({type,key,cost,left:duration,total:duration,...(game.config.lan?{id:game.nextId++}:{})});
   return true;
+}
+function enqueueFleetProduction(buildings,key,fill=false) {
+  let added=0;
+  let round;
+  do {
+    round=0;
+    for(const building of buildings) if(enqueue(building,'unit',key)) round++;
+    added+=round;
+  } while(fill&&round);
+  return added;
 }
 function cancelQueue(building,index) {
   const task=building.queue[index];
   if(!task) return;
   task.cost.forEach((cost,r)=>{faction(building.owner).bank[r]+=cost;});
   building.queue.splice(index,1);
+}
+function cancelQueueTasks(building,tasks) {
+  for(const task of tasks) cancelQueue(building,building.queue.indexOf(task));
+  return tasks.length>0;
 }
 function placementAllowed(owner,kind,position) {
   const r=BUILD[kind].r;
@@ -733,15 +832,252 @@ function placementAllowed(owner,kind,position) {
   return !nearNavigationBodies(position,r+145).some(p=>dist(position,p)<r+p.r+43)&&
     !game.buildings.some(b=>alive(b)&&dist(position,b)<r+b.r+38);
 }
+function bioSockets(base) {
+  return range(BIO_SOCKETS,index=>{
+    const angle=-Math.PI/2+index*TAU/BIO_SOCKETS;
+    return {x:base.x+Math.cos(angle)*BIO_SOCKET_RADIUS,y:base.y+Math.sin(angle)*BIO_SOCKET_RADIUS,base:base.id};
+  });
+}
+function bioStation(center) {
+  const base=at(center.bioStation);
+  return alive(base)&&base.kind==='base'&&base.owner===center.owner&&base.build>=1&&bioSockets(base).some(socket=>dist(socket,center)<8)?base:null;
+}
+function nearestBioSocket(owner,point) {
+  let nearest=null,distance=BIO_SOCKET_SNAP;
+  for(const base of game.buildings) {
+    if(base.owner!==owner||base.kind!=='base'||!alive(base)||base.build<1) continue;
+    for(const socket of bioSockets(base)) {
+      const gap=dist(socket,point);
+      if(gap>=distance||!placementAllowed(owner,'bio',socket)) continue;
+      nearest=socket;
+      distance=gap;
+    }
+  }
+  return nearest;
+}
+function structureFits(building,point) {
+  const r=building.r+5;
+  return point.x>=r&&point.y>=r&&point.x<=game.size-r&&point.y<=game.size-r&&
+    !nearNavigationBodies(point,r+165).some(body=>dist(point,body)<r+body.r)&&
+    !game.buildings.some(other=>other!==building&&alive(other)&&dist(point,other)<r+other.r);
+}
+function relocateStructure(building,point) {
+  const origin={x:building.x,y:building.y};
+  const distance=dist(origin,point);
+  if(!distance) return true;
+  const steps=Math.ceil(distance/8);
+  for(let step=1;step<=steps;step++) {
+    const t=step/steps;
+    const next={x:origin.x+(point.x-origin.x)*t,y:origin.y+(point.y-origin.y)*t};
+    if(!structureFits(building,next)) break;
+    building.x=next.x;
+    building.y=next.y;
+  }
+  if(building.x!==origin.x||building.y!==origin.y) {
+    runtime.layoutVersion++;
+    reindex();
+  }
+  return dist(building,point)<.01;
+}
+function canTow(unit,target) {
+  if(!UNIT[unit.kind].tug||!alive(target)||!target.structure||target.kind==='base'||target.conversion) return false;
+  return ally(unit.owner,target.owner)||peaceRemaining()===0;
+}
+function tractorRange(unit) {
+  const {tech}=faction(unit.owner);
+  return TRACTOR_RANGES[tech.tractor_range_4?2:tech.tractor_range_3?1:0];
+}
+function inTractorRange(unit,target,position=unit) {
+  return dist(position,target)<=target.r+tractorRange(unit)+1e-6;
+}
+function latchTow(unit,target) {
+  if(!shipOperational(unit)||!canTow(unit,target)||!inTractorRange(unit,target)) return false;
+  unit.current.latched=true;
+  unit.mode='tow';
+  unit.nav=null;
+  unit.travelSpeed=0;
+  cancelWarp(unit);
+  return true;
+}
+function validSpaceport(port,owner) {
+  return alive(port)&&port.kind==='spaceport'&&port.build>=1&&port.owner===owner;
+}
+function towDock(target,port) {
+  const radius=port.r+target.r+32;
+  const angle=Math.atan2(target.y-port.y,target.x-port.x);
+  return range(12,index=>{
+    const heading=angle+index*TAU/12;
+    return {x:port.x+Math.cos(heading)*radius,y:port.y+Math.sin(heading)*radius};
+  }).filter(point=>structureFits(target,point)).sort((a,b)=>dist(target,a)-dist(target,b))[0];
+}
+function conversionTime(tech) {
+  return tech.reverse_engineering_4?10:tech.reverse_engineering_2?15:tech.reverse_engineering_1?20:30;
+}
+const conversionRadius = (port,target=null) => port.r+55+(target?.r??0);
+function conversionProgress(job) {
+  const duration=job.duration??conversionTime(faction(job.owner).tech);
+  return clamp(1-(job.ends-game.time)/duration,0,1);
+}
+function enemyConversionPort(target) {
+  const radius=conversionRadius(BUILD.spaceport,target);
+  const nearby=runtime.nextIndex>0?runtime.dynamicGrid.near(target,radius):game.buildings;
+  let nearest=null,distance=Infinity;
+  for(const port of nearby) {
+    if(port.kind!=='spaceport'||!alive(port)||port.build<1||!opposed(port.owner,target.owner)) continue;
+    const gap=dist(port,target);
+    if(gap>conversionRadius(port,target)||gap>distance||gap===distance&&port.id>nearest.id) continue;
+    nearest=port;
+    distance=gap;
+  }
+  return nearest;
+}
+function startConversion(target,port) {
+  const duration=conversionTime(faction(port.owner).tech);
+  target.conversion={port:port.id,owner:port.owner,duration,ends:game.time+duration};
+  notifyPlayer(port.owner,'Conversão iniciada no Porto Espacial · '+duration+' s.','info');
+}
+function updateConversion(building) {
+  const job=building.conversion;
+  if(!job) {
+    const port=peaceRemaining()===0?enemyConversionPort(building):null;
+    if(port) startConversion(building,port);
+    return;
+  }
+  const port=at(job.port);
+  if(!validSpaceport(port,job.owner)||dist(port,building)>conversionRadius(port,building)) {
+    building.conversion=null;
+    return;
+  }
+  if(game.time<job.ends) return;
+  const former=building.owner;
+  cancelQueueTasks(building,[...building.queue]);
+  building.owner=job.owner;
+  building.rally=null;
+  building.conversion=null;
+  runtime.layoutVersion++;
+  reindex();
+  notifyPlayer(job.owner,BUILD[building.kind].name+' convertida no Porto Espacial.','info');
+  notifyPlayer(former,BUILD[building.kind].name+' foi convertida no Porto Espacial.','warn');
+}
+function towStructure(unit,order,dt) {
+  const target=at(order.target),port=at(order.port);
+  if(!canTow(unit,target)||order.port!==undefined&&(!validSpaceport(port,unit.owner)||target===port)) {finish(unit);return;}
+  if(!order.latched&&!latchTow(unit,target)) {
+    navigate(unit,target,dt,target.r+tractorRange(unit));
+    return;
+  }
+  if(!inTractorRange(unit,target)) {finish(unit);return;}
+  unit.mode='tow';
+}
+function advanceTow(unit,target,partners,dt) {
+  const order=unit.current,port=at(order.port);
+  const dx=unit.x-target.x,dy=unit.y-target.y;
+  if(!port&&order.x===undefined) return;
+  if(!order.path) {
+    const destination=port?towDock(target,port):order;
+    if(!destination||!structureFits(target,destination)) {
+      notifyPlayer(unit.owner,'Escolha um destino livre para o reboque.','warn');
+      stopTowDestination(partners,order);return;
+    }
+    const obstacles=game.buildings.filter(building=>building!==target&&alive(building));
+    order.path=routePath(target,{x:destination.x,y:destination.y},target.r+8,obstacles);
+    order.pathIndex=0;
+  }
+  const before={x:unit.x,y:unit.y};
+  const waypoint=order.path[order.pathIndex];
+  const goal={x:waypoint.x+dx,y:waypoint.y+dy};
+  const arrived=navigate(unit,goal,dt,3);
+  keepShipOutsideWalls(unit,before);
+  const origin={x:target.x,y:target.y};
+  const reached=relocateStructure(target,{x:target.x+unit.x-before.x,y:target.y+unit.y-before.y});
+  unit.x=target.x+dx;
+  unit.y=target.y+dy;
+  for(const partner of partners) {
+    if(partner===unit) continue;
+    const previous={x:partner.x,y:partner.y};
+    const x=partner.x+target.x-origin.x,y=partner.y+target.y-origin.y;
+    if(x<12||y<12||x>game.size-12||y>game.size-12) {finish(partner);continue;}
+    partner.x=x;
+    partner.y=y;
+    keepShipOutsideWalls(partner,previous);
+  }
+  if(!reached) {
+    notifyPlayer(unit.owner,'Reboque interrompido por um obstáculo.','warn');
+    stopTowDestination(partners,order);return;
+  }
+  if(!arrived||++order.pathIndex<order.path.length) return;
+  if(port&&target.owner!==unit.owner&&dist(port,target)<=conversionRadius(port,target)) {
+    startConversion(target,port);
+    for(const partner of partners) if(partner.current?.type==='tow') finish(partner);
+  } else stopTowDestination(partners,order);
+}
+function stopTowDestination(ships,order) {
+  for(const ship of ships) {
+    const other=ship.current;
+    if(other?.type!=='tow'||other.target!==order.target||other.port!==order.port||other.x!==order.x||other.y!==order.y) continue;
+    if(ship.queue.length) finish(ship);
+    else holdTow(ship);
+  }
+}
+function advanceTowing(dt) {
+  const targets=new Map();
+  for(const ship of game.units) {
+    const order=ship.current;
+    if(order?.type!=='tow'||!order.latched||!alive(ship)||!shipOperational(ship)) continue;
+    const target=at(order.target);
+    if(!canTow(ship,target)||!inTractorRange(ship,target)) continue;
+    if(!targets.has(target)) targets.set(target,[]);
+    targets.get(target).push(ship);
+  }
+  for(const [target,ships] of targets) {
+    const groups=[];
+    for(const ship of ships) {
+      const allies=groups.find(group=>group.every(other=>ally(ship.owner,other.owner)));
+      if(allies) allies.push(ship);
+      else groups.push([ship]);
+    }
+    groups.sort((a,b)=>b.length-a.length);
+    const winners=groups[0];
+    const winner=winners.length>(groups[1]?.length??0)?
+      winners.find(ship=>ship.current.port!==undefined||ship.current.x!==undefined):null;
+    for(const ship of ships) {
+      if(ship===winner) continue;
+      ship.travelSpeed=0;
+      cancelWarp(ship);
+    }
+    if(winner) advanceTow(winner,target,winners,dt);
+  }
+}
+function holdTow(unit) {
+  unit.current={type:'tow',target:unit.current.target,latched:true};
+  unit.nav=null;
+  unit.travelSpeed=0;
+  cancelWarp(unit);
+}
 const canQueueOrder = unit => !unit.current||unit.queue.length<24;
 function placeBuilding(owner,kind,position,builders,append=false) {
   if(!Object.hasOwn(BUILD,kind)) return false;
+  if(kind==='bio') position=nearestBioSocket(owner,position);
+  const gateSlot=kind==='wallgate'?wallGateSlot(owner,position):null;
+  if(kind==='wallgate'&&!gateSlot) return false;
+  if(gateSlot) position=gateSlot.center;
+  if(!position) return false;
   const p=faction(owner);
-  const available=append?builders.filter(canQueueOrder):builders;
+  const available=append&&!game.config.instantProduction?builders.filter(canQueueOrder):builders;
   if(!available.length||p.stage<BUILD[kind].stage||!placementAllowed(owner,kind,position)||!hasCost(p,BUILD[kind].cost)) return false;
   pay(p,BUILD[kind].cost);
+  const split=kind==='wall'?wallLinkToSplit(owner,position):null;
+  const neighbors=kind==='wall'?(split?[split.node,split.other]:wallNeighbors(owner,position)):null;
   const building=addBuilding(owner,kind,position.x,position.y);
-  for(const worker of available) command(worker,{type:'build',target:building.id},append);
+  if(neighbors) building.wallLinks=neighbors.map(node=>node.id);
+  if(split) split.node.wallLinks=split.node.wallLinks.filter(id=>id!==split.other.id);
+  if(gateSlot) {
+    gateSlot.node.wallGates??={};
+    gateSlot.node.wallGates[gateSlot.other.id]=building.id;
+  }
+  if(kind==='bio') building.bioStation=position.base;
+  if(game.config.instantProduction) advanceConstruction(building,1);
+  else for(const worker of available) command(worker,{type:'build',target:building.id},append);
   return building;
 }
 function command(unit,order,append=false) {
@@ -756,28 +1092,105 @@ function command(unit,order,append=false) {
     unit.current.target===order.target&&unit.current.star===order.star&&unit.mode==='patrol';
   const redirectingFlight=order.type!=='hold'&&unit.warp!=='idle';
   if(!append) unit.queue=[];
-  unit.current={...order};
+  const latched=order.type==='tow'&&unit.current?.type==='tow'&&unit.current.target===order.target&&unit.current.latched;
+  unit.current=latched?{...order,latched:true}:{...order};
   unit.nav=null;
   unit.mode=changingPatrol?'patrol':order.type==='gather'?'approach':'travel';
   unit.drop=null;
   unit.routeCheck=0;
   unit.orbitIngress=null;
   unit.tripStart=null;
+  if(order.type==='tow'&&!latched&&latchTow(unit,at(order.target))) return;
   if(redirectingFlight) {
     const destination=order.planet!==undefined?planetAt(order.planet):order.star!==undefined?starAt(order.star):
       order.target!==undefined?at(order.target):order;
     if(unit.warp==='decel'&&destination&&dist(unit,destination)>410) {unit.warp='cruise';unit.warpTime=0;}
   } else cancelWarp(unit);
 }
-function moveFleet(ships,point,type,append=false) {
-  const fleet=ships.filter(ship=>!append||canQueueOrder(ship)).sort((a,b)=>dist(a,point)-dist(b,point));
+function fleetCenter(ships) {
+  return {x:sum(ships.map(ship=>ship.x))/ships.length,y:sum(ships.map(ship=>ship.y))/ships.length};
+}
+
+function formationSlots(count,style) {
+  if(style==='box') {
+    const side=Math.max(2,Math.ceil(Math.sqrt(count*1.5)));
+    const slots=[];
+    for(let low=0,high=side-1;low<=high&&slots.length<count;low++,high--) {
+      const ring=[];
+      for(let col=low;col<=high;col++) ring.push({side:col,forward:-low});
+      for(let row=low+1;row<=high;row++) ring.push({side:high,forward:-row});
+      for(let col=high-1;col>=low;col--) ring.push({side:col,forward:-high});
+      for(let row=high-1;row>low;row--) ring.push({side:low,forward:-row});
+      const needed=Math.min(count-slots.length,ring.length);
+      for(let i=0;i<needed;i++) slots.push(ring[Math.floor(i*ring.length/needed)]);
+    }
+    return slots;
+  }
+  if(style==='flank') {
+    const wingWidth=Math.max(1,Math.ceil(Math.sqrt(count/4)));
+    return range(count,i=>{
+      const rank=Math.floor(i/2);
+      return {side:(i%2?1:-1)*(1.45+rank%wingWidth),forward:-Math.floor(rank/wingWidth)};
+    });
+  }
+  const width=style==='line'?Math.ceil(Math.sqrt(count*2)):Math.max(1,Math.floor(Math.sqrt(count)));
+  return range(count,i=>{
+    const row=Math.floor(i/width),columns=Math.min(width,count-row*width);
+    return {side:i%width-(columns-1)/2+(style==='staggered'&&row%2?.5:0),forward:-row*(style==='staggered'?1.25:1)};
+  });
+}
+
+function moveInFormation(ships,point,type,append,style,align) {
+  const center=fleetCenter(ships);
+  const angle=dist(center,point)<1?ships[0].angle:Math.atan2(point.y-center.y,point.x-center.x);
+  const forwardX=Math.cos(angle),forwardY=Math.sin(angle);
+  const spacing=Math.max(40,2*Math.max(...ships.map(ship=>ship.r))+14);
+  const slots=formationSlots(ships.length,style).sort((a,b)=>a.side-b.side||b.forward-a.forward);
+  const sideCenter=(Math.max(...slots.map(slot=>slot.side))+Math.min(...slots.map(slot=>slot.side)))/2;
+  const frontCenter=(Math.max(...slots.map(slot=>slot.forward))+Math.min(...slots.map(slot=>slot.forward)))/2;
+  const offsets=slots.map(slot=>{
+    const side=(slot.side-sideCenter)*spacing,forward=(slot.forward-frontCenter)*spacing;
+    return {x:forwardX*forward-forwardY*side,y:forwardY*forward+forwardX*side};
+  });
+  const fit=axis=>clamp(point[axis],12-Math.min(...offsets.map(offset=>offset[axis])),
+    game.size-12-Math.max(...offsets.map(offset=>offset[axis])));
+  const x=fit('x'),y=fit('y');
+  const lateral=ship=>ship.y*forwardX-ship.x*forwardY;
+  const along=ship=>ship.x*forwardX+ship.y*forwardY;
+  ships.sort((a,b)=>lateral(a)-lateral(b)||along(b)-along(a)||a.id-b.id);
+  const formation=game.nextId++;
+  for(const [index,ship] of ships.entries()) {
+    const offset=offsets[index];
+    const goal=navigablePoint(x+offset.x,y+offset.y);
+    command(ship,{type,...goal,formation,formationStyle:style,formationAlign:align},append);
+  }
+}
+
+function moveFleet(ships,point,type,append=false,style=null) {
+  let fleet=ships.filter(ship=>!append||canQueueOrder(ship));
+  const combat=Object.hasOwn(SHIP_FORMATIONS,style)?fleet.filter(ship=>UNIT[ship.kind].attack):[];
+  if(combat.length>=2) {
+    moveInFormation(combat,point,type,append,style,false);
+    fleet=fleet.filter(ship=>!UNIT[ship.kind].attack);
+  }
+  fleet.sort((a,b)=>dist(a,point)-dist(b,point));
   const formation=fleet.length>1?game.nextId++:undefined;
   for(const [index,ship] of fleet.entries()) {
     const ring=Math.sqrt(index)*24,angle=index*2.39996;
     const goal=navigablePoint(point.x+Math.cos(angle)*ring,point.y+Math.sin(angle)*ring);
     command(ship,{type,...goal,formation},append);
   }
-  return fleet.length>0;
+  return combat.length>=2||fleet.length>0;
+}
+
+function fleetCanAlign(ships) {
+  return ships.length>=2&&ships.every(ship=>!ship.queue.length&&(!ship.current||ship.current.formationAlign===true));
+}
+
+function formFleet(ships,style) {
+  if(!Object.hasOwn(SHIP_FORMATIONS,style)||!fleetCanAlign(ships)) return false;
+  moveInFormation(ships,fleetCenter(ships),'move',false,style,true);
+  return true;
 }
 function finish(unit) {
   const next=unit.queue.shift();
@@ -825,7 +1238,7 @@ function compatibleDock(dock,owner,resource) {
 }
 const supplyEfficiency = tech => (tech.biology?1.30:1)*(tech.biosynthesis?1.20:1);
 function bioSupplyRate(player) {
-  const centers=buildingsOf(player.id).filter(b=>b.kind==='bio'&&alive(b)&&b.build>=1).length;
+  const centers=buildingsOf(player.id).filter(b=>b.kind==='bio'&&alive(b)&&b.build>=1&&(b.bioStation===undefined||bioStation(b))).length;
   return BIO_SUPPLIES_PER_MINUTE*supplyEfficiency(player.tech)/(1+Math.max(0,centers-1)*BIO_DIMINISHING_RETURN);
 }
 function freePipePost(posts,connections,owner,point) {
@@ -869,7 +1282,7 @@ const dockHasSpace=(dock,resource,amount)=>resource===1||postOreCapacity(faction
 function refiningRate(player,resource) {
   const tech=REFINING_TECHS.findLast(key=>player.tech[key]);
   const multiplier=1+(tech?TECH[tech].refiningBonus:0)/100;
-  return REFINING[resource].rate*multiplier*(player.tech.industry?1.2:1);
+  return REFINING[resource].rate*multiplier*(player.tech.industry?1.2:1)*(isAdmiralAI(player)?1.3:1);
 }
 function connectedRefiners(post,resource) {
   return (refineryNetwork().connections.get(post.id)||[]).filter(b=>alive(b)&&b.build>=1&&BUILD[b.kind].refines===resource).length;
@@ -950,7 +1363,7 @@ function tradeOrigin(ship,target) {
     .sort((a,b)=>dist(ship,a)-dist(ship,b))[0];
 }
 function tradeIncome(player,from,to) {
-  const multiplier=CIVS[player.civ].tradeYield*(player.tech.trade?1.3:1);
+  const multiplier=CIVS[player.civ].tradeYield*(player.tech.trade?1.3:1)*(player.tech.trade_contracts?1.2:1);
   return Math.round((8+24*Math.log1p(dist(from,to)/TRADE_DISTANCE_SCALE))*multiplier);
 }
 function tradeTrip(unit,order,dt) {
@@ -959,7 +1372,7 @@ function tradeTrip(unit,order,dt) {
   const destination=!order.departed||order.back?home:target;
   unit.mode='trade';
   if(order.dockUntil===undefined) {
-    if(navigate(unit,destination,dt,destination.r+21)) order.dockUntil=game.time+TRADE_DOCK_TIME;
+    if(navigate(unit,destination,dt,destination.r+21)) order.dockUntil=game.time+TRADE_DOCK_TIME*(faction(unit.owner).tech.trade_logistics?.75:1);
     return;
   }
   if(game.time<order.dockUntil) return;
@@ -973,13 +1386,14 @@ function tradeTrip(unit,order,dt) {
   if(order.back&&unit.queue.length) {finish(unit);return;}
   order.back=!order.back;
 }
-function marketQuote(resource,buy) {
+function marketQuote(resource,buy,player) {
   const price=game.marketPrices[resource];
-  return buy?Math.ceil(price*(100+MARKET_FEE)/100):Math.floor(price*(100-MARKET_FEE)/100);
+  const fee=player.tech.market_clearance?20:MARKET_FEE;
+  return buy?Math.ceil(price*(100+fee)/100):Math.floor(price*(100-fee)/100);
 }
 function marketExchange(player,center,resource,buy) {
   if(!tradeCenter(center)||center.owner!==player.id||!MARKET_RESOURCES.includes(resource)) return false;
-  const quote=marketQuote(resource,buy);
+  const quote=marketQuote(resource,buy,player);
   const source=buy?1:resource, dest=buy?resource:1;
   const cost=buy?quote:MARKET_LOT, gain=buy?MARKET_LOT:quote;
   if(player.bank[source]<cost) return false;
@@ -1000,10 +1414,11 @@ function orbitalBody(order) {
   const target=at(order.target);
   return alive(target)&&target.structure?target:null;
 }
+const supportsPlanetaryPatrol = ship => Boolean(UNIT[ship.kind]?.attack||UNIT[ship.kind]?.tug);
 function canOrbit(ship,body) {
   return Boolean(alive(ship)&&!ship.structure&&ship.kind!=='worker'&&body&&
     (body.structure?alive(body)&&ally(ship.owner,body.owner):body.id<0?UNIT[ship.kind].collector:
-      UNIT[ship.kind].attack&&faction(ship.owner).tech.planetary_patrol));
+      supportsPlanetaryPatrol(ship)&&faction(ship.owner).tech.planetary_patrol));
 }
 function patrolLimits(body) {
   const cached=runtime.patrolRadii.get(body);
@@ -1227,7 +1642,7 @@ function gather(unit,order,dt) {
   const hazard=((planet.hazard&&game.hazardUntil>game.time)||planet.type===2)&&
     Math.sin(game.time*.7+planet.seed*.013)>.82;
   const rate=HARVEST_RATES[resource]*planet.rate*extractionEfficiency(planet)*depositGrade(planet,resource)*
-    (p.civ===2?1.15:1)*(1+borgSupportBonus(unit))*(p.tech.mining?1.25:1)*(p.tech.deep_mining?1.20:1)*
+    (isAdmiralAI(p)?1.25:1)*(p.civ===2?1.15:1)*(1+borgSupportBonus(unit))*(p.tech.mining?1.25:1)*(p.tech.deep_mining?1.20:1)*
     (resource===1?supplyEfficiency(p.tech):1)*(hazard?.58:1);
   const extracted=Math.min(planet.reserves[resource],cargoCapacity(unit)-unit.cargo,rate*dt);
   unit.cargoType=resource;
@@ -1243,11 +1658,11 @@ function gather(unit,order,dt) {
 }
 
 function scanDuration(owner,orbiters=1) {
-  const {tech}=faction(owner);
+  const player=faction(owner),{tech}=player;
   const soloSeconds=tech.deep_space_survey?60:tech.stellar_mapping?120:tech.scan_automation?180:tech.scan_calibration?240:300;
   // Each extra ship adds 90% of the previous bonus, keeping the fleet bonus below 2×.
   const speed=2-.9**Math.max(0,orbiters-1);
-  return soloSeconds/speed;
+  return soloSeconds/speed*(isAdmiralAI(player)?.65:1);
 }
 const activeScanner = unit => unit.mode==='scan'&&unit.current?.type==='scan'&&alive(unit)&&shipOperational(unit);
 function scanProgress(unit,planet) {
@@ -1400,16 +1815,17 @@ function destroy(target) {
   if(target.structure) runtime.layoutVersion++;
   runtime.effects.push({type:'explosion',x:target.x,y:target.y,time:game.time,style:CIVS[p.civ].weapon,size:target.r});
   if(p.human&&(target.structure||target.cargo>1)) {
-    const lostCapacity=target.structure&&target.build>=1&&BUILD[target.kind].capacity;
+    const lostCapacity=!game.config.noHangars&&target.structure&&target.build>=1&&BUILD[target.kind].capacity;
     const message=lostCapacity?'Hangar destruído · capacidade de '+populationCapacity(p.id)+' naves.':
       target.structure?BUILD[target.kind].name+' perdida.':'Cargueiro destruído. '+number(target.cargo)+' unidades de carga perdidas.';
     notifyPlayer(p.id,message,'warn');
   }
   reindex();
 }
+const protectedByConversionArea = target => Boolean(target.structure&&enemyConversionPort(target));
 const attackable = (attacker,target,respectTreaty=true) => alive(target)&&
   (target.meteor||canDetectEntity(attacker.owner,target)&&
-    (respectTreaty?hostile(attacker.owner,target.owner):opposed(attacker.owner,target.owner)));
+    (respectTreaty?hostile(attacker.owner,target.owner):opposed(attacker.owner,target.owner))&&!protectedByConversionArea(target));
 const weaponsReady=unit=>!unit.cloak&&game.time>=(unit.uncloakAt||0);
 function fireAt(unit,target) {
   const def=defFor(unit);
@@ -1528,14 +1944,42 @@ function advanceConstruction(building,amount) {
   building.shield=building.maxShield*.45;
   runtime.layoutVersion++;
   const def=BUILD[building.kind];
-  const extra=def.capacity?' · capacidade de '+populationCapacity(building.owner)+' naves':'';
+  const extra=def.capacity&&!game.config.noHangars?' · capacidade de '+populationCapacity(building.owner)+' naves':'';
   notifyPlayer(building.owner,def.name+' operacional'+extra+'.','info');
   return true;
 }
-function updateBuilding(building,dt) {
-  if(!alive(building)||building.build<1) return;
+function completeProduction(building,task) {
   const p=faction(building.owner);
-  if(building.kind==='bio') creditProduction(p,1,bioSupplyRate(p)*dt/60);
+  if(task.type==='unit') {
+    const angle=.5+game.nextId*2.39996;
+    const size=building.r+36;
+    const spawn=navigablePoint(building.x+Math.cos(angle)*size,building.y+Math.sin(angle)*size);
+    const unit=addUnit(p.id,task.key,spawn.x,spawn.y);
+    if(building.rally) {
+      const order=building.rally;
+      const buildPlanet=order.type==='gather'?planetAt(order.planet):null;
+      if(buildPlanet&&unit.kind==='worker') command(unit,{...order});
+      else command(unit,buildPlanet?{type:'move',x:buildPlanet.x,y:buildPlanet.y}:order);
+    }
+  } else if(task.key==='age') {
+    p.stage=Math.min(game.config.maxStage,p.stage+1);
+    notifyPlayer(p.id,'Estágio tecnológico '+p.stage+' alcançado.','scan');
+  } else {
+    p.tech[task.key]=true;
+    if(task.key==='satellite_armor') {
+      for(const satellite of game.units) {
+        if(satellite.owner===p.id&&UNIT[satellite.kind].collector&&alive(satellite)) applySatelliteArmor(satellite);
+      }
+    }
+    notifyPlayer(p.id,'Pesquisa concluída · '+TECH[task.key].name+'.','scan');
+  }
+}
+function updateBuilding(building,dt) {
+  if(!alive(building)) return;
+  updateConversion(building);
+  if(building.build<1) return;
+  const p=faction(building.owner);
+  if(building.kind==='bio'&&(building.bioStation===undefined||bioStation(building))) creditProduction(p,1,bioSupplyRate(p)*dt/60);
   if(BUILD[building.kind].refines!==undefined) refineOre(building,dt);
   recover(building,dt);
   const task=building.queue[0];
@@ -1543,29 +1987,7 @@ function updateBuilding(building,dt) {
     task.left=Math.max(0,task.left-dt);
     if(task.left<=0) {
       building.queue.shift();
-      if(task.type==='unit') {
-        const angle=.5+game.nextId*2.39996;
-        const size=building.r+36;
-        const spawn=navigablePoint(building.x+Math.cos(angle)*size,building.y+Math.sin(angle)*size);
-        const unit=addUnit(p.id,task.key,spawn.x,spawn.y);
-        if(building.rally) {
-          const order=building.rally;
-          const buildPlanet=order.type==='gather'?planetAt(order.planet):null;
-          if(buildPlanet&&unit.kind==='worker') command(unit,{...order});
-          else command(unit,buildPlanet?{type:'move',x:buildPlanet.x,y:buildPlanet.y}:order);
-        }
-      } else if(task.key==='age') {
-        p.stage=Math.min(game.config.maxStage,p.stage+1);
-        notifyPlayer(p.id,'Estágio tecnológico '+p.stage+' alcançado.','scan');
-      } else {
-        p.tech[task.key]=true;
-        if(task.key==='satellite_armor') {
-          for(const satellite of game.units) {
-            if(satellite.owner===p.id&&UNIT[satellite.kind].collector&&alive(satellite)) applySatelliteArmor(satellite);
-          }
-        }
-        notifyPlayer(p.id,'Pesquisa concluída · '+TECH[task.key].name+'.','scan');
-      }
+      completeProduction(building,task);
     }
   }
   if(BUILD[building.kind].attack&&building.attackAt<=game.time) {
@@ -1613,7 +2035,11 @@ function updateUnit(unit,dt,formation=null) {
     unit.energy=Math.max(0,unit.energy-dt*(p.civ===3?3.25:5.25));
     if(!unit.energy) turnCloak(unit,false);
   } else unit.energy=Math.min(100,unit.energy+dt*(p.civ===2?2.3:3.7));
-  if(!unit.current&&unit.autoScout&&game.time>=unit.wake) explore(unit);
+  if(!unit.current&&unit.autoScout&&game.time>=unit.wake) {
+    if(unit.autoScout==='autoPaint') {
+      if(game.config.victory==='paint'&&!p.defeated) seekPaintSector(unit);
+    } else explore(unit);
+  }
   if(!unit.current&&unit.autoRepair&&game.time>=unit.wake) seekRepair(unit,p);
   if(formation?.pending) {unit.travelSpeed=0;return;}
   const order=unit.current;
@@ -1627,6 +2053,7 @@ function updateUnit(unit,dt,formation=null) {
       } else if(navigate(unit,order,dt,6,formation)) finish(unit);
       break;
     }
+    case 'tow': towStructure(unit,order,dt);break;
     case 'hold': break;
     case 'patrol': patrolOrbit(unit,order,dt);break;
     case 'gather': gather(unit,order,dt); break;
@@ -1648,7 +2075,7 @@ function updateUnit(unit,dt,formation=null) {
       if(!alive(building)||building.build>=1||!ally(unit.owner,building.owner)) {finish(unit);break;}
       if(!navigate(unit,building,dt,building.r+22)) break;
       unit.mode='build';
-      const amount=dt/BUILD[building.kind].time*(p.tech.industry?1.3:1)*(p.civ===2?1.16:1);
+      const amount=dt/BUILD[building.kind].time*(p.tech.industry?1.3:1)*(p.civ===2?1.16:1)*(isAdmiralAI(p)?1.3:1);
       if(advanceConstruction(building,amount)) finish(unit);
       break;
     }
@@ -1704,6 +2131,16 @@ function updateVictory() {
     for(const player of game.config.lan?game.players:[p]) notifyPlayer(player.id,other.name+' perdeu a capacidade de combate.','warn');
   }
   const remaining=game.players.filter(player=>!player.defeated);
+  if(EXTRA_MODES.some(([id])=>id===goal)) {
+    const winners=modeWinners(goal,remaining);
+    if(game.config.lan) {
+      if(winners) game.lanWinners=winners;
+    } else if(p.defeated||winners) {
+      game.result=winners?.includes(p.id)?'win':'defeat';
+      if(typeof revealResult==='function') revealResult();
+    }
+    return;
+  }
   let dominationWinner=null;
   if(goal==='domination') {
     const counts=dominationCounts(),required=dominationRequired();
@@ -1713,8 +2150,8 @@ function updateVictory() {
     if(dominationWinner) game.dominationWinner=dominationWinner.id;
   }
   if(game.config.lan) {
-    const winner=goal==='domination'?dominationWinner:goal==='economy'?remaining.find(player=>player.totalDelivered>=12500):
-      goal==='science'?remaining.find(player=>player.stage>=game.config.maxStage&&Object.keys(player.tech).length>=6&&player.scanCount>=6):null;
+    const winner=goal==='domination'?dominationWinner:goal==='economy'||goal==='science'?
+      remaining.find(player=>meetsSupremacyGoal(player,goal)):null;
     if(winner) game.lanWinners=remaining.filter(player=>player===winner||game.config.sharedWin&&ally(winner.id,player.id)).map(player=>player.id);
     else if(goal==='domination'&&!remaining.length) game.lanWinners=[];
     else if(goal==='conquest'&&remaining.every(a=>remaining.every(b=>ally(a.id,b.id)))) {
@@ -1728,8 +2165,7 @@ function updateVictory() {
   else if(goal==='scan'&&p.scanCount>=3) winner='win';
   else if(goal==='supply'&&p.totalDelivered>=1600&&buildingsOf(p.id).some(b=>b.kind==='post'&&b.build>=1)) winner='win';
   else if(goal==='economy'||goal==='science') {
-    const qualifies=other=>goal==='economy'?other.totalDelivered>=12500:other.stage>=game.config.maxStage&&Object.keys(other.tech).length>=6&&other.scanCount>=6;
-    const first=game.players.find(other=>!other.defeated&&qualifies(other));
+    const first=remaining.find(other=>meetsSupremacyGoal(other,goal));
     if(first) winner=first.id===p.id||(game.config.sharedWin&&ally(first.id,p.id))?'win':'defeat';
   } else if(goal==='conquest') {
     const other=game.players.filter(other=>!other.defeated&&other.id!==p.id);
@@ -1773,15 +2209,21 @@ function tick(dt) {
     runtime.nextLogistics=game.time+.38;
     updateLogistics();
   }
-  scheduleMeteor();
+  if(game.config.victory==='horde') scheduleHorde();
+  else scheduleMeteor();
   for(const building of game.buildings) updateBuilding(building,dt);
-  const flights=updateFlightFormations();
+  const flights=updateFlightFormations(dt);
   for(const unit of game.units) {
     let pose=runtime.shipPoses.get(unit.id);
     if(!pose) {pose={};runtime.shipPoses.set(unit.id,pose);}
     pose.x=unit.x;pose.y=unit.y;pose.angle=unit.angle;
     updateUnit(unit,dt,flights.get(unit.current?.formation));
+    keepShipOutsideWalls(unit,pose);
   }
+  advanceTowing(dt);
+  const painting=game.config.victory==='paint';
+  const paintVersion=game.paintVersion;
+  if(painting) paintShipTrails();
   if(game.meteors.some(alive)) advanceMeteors(dt,runtime.shipPoses);
   else if(game.meteors.length) game.meteors=[];
   if(game.guidedMissiles.length) advanceGuidedMissiles(dt);
@@ -1793,16 +2235,20 @@ function tick(dt) {
     if(!player.human&&!player.defeated&&game.time>=player.aiNext) updateAI(player);
   }
   if(runtime.effects.length) runtime.effects=runtime.effects.filter(effect=>game.time-effect.time<(effect.type==='shot'?.28:.78));
+  const deadline=game.config.victory==='timed'?modeSetting('timeLimit',game.config.timeLimit)*60:Infinity;
+  if(game.time>=runtime.nextVictory||game.time>=deadline&&game.time-dt<deadline||painting&&paintVersion!==game.paintVersion) {
+    updateVictory();
+  }
   if(game.time>=runtime.nextVictory) {
     runtime.nextVictory=game.time+2;
     for(const [planet,finished] of runtime.scanFlashes) if(game.time-finished>1.35) runtime.scanFlashes.delete(planet);
     updateEvent();
-    updateVictory();
     game.units=game.units.filter(alive);
     game.buildings=game.buildings.filter(alive);
     for(const [id,entity] of runtime.entities) if(!alive(entity)) {
       runtime.entities.delete(id);
       runtime.shipPoses.delete(id);
+      runtime.lastPaintCell?.delete(id);
     }
   }
 }

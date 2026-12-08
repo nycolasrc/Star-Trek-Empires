@@ -42,7 +42,8 @@ const PLANET_SIGNAL_DURATION = 60;
 const WORLD = [
   ['Minúsculo',4096,20,35],['Pequeno',8192,40,70],['Médio',12288,80,130],
   ['Grande',16384,140,220],['Gigante',24576,250,400],['Colossal',32768,450,700],
-  ['Titânico',49152,850,1300],['Intergaláctico',65536,1450,2200]
+  ['Titânico',49152,850,1300],['Intergaláctico',65536,1450,2200],
+  ['Superaglomerado',98304,2100,3000],['Horizonte Cósmico',131072,2900,4100],['Universo Profundo',196608,4000,5600]
 ];
 const PLANET_DENSITIES = [[.72,'Baixa'],[1,'Normal'],[1.3,'Alta']];
 const RICH_MAP_DENSITY = 1.28;
@@ -94,15 +95,24 @@ const UNITS = [
   {key:'heavy',role:'Cruzador pesado',description:'Nave blindada de longo alcance armada com torpedos.',hp:600,shield:245,speed:88,warpSpeed:1320,vision:555,r:21,time:38,cost:[490,310,220,105],upkeep:52,stage:4,attack:66,reach:350,fire:1.55,damage:'torpedo'},
   {key:'flagship',role:'Nave capitânia',description:'A unidade de combate mais resistente, com torpedos de longo alcance.',hp:845,shield:330,speed:76,warpSpeed:1420,vision:590,r:26,time:50,cost:[650,460,330,165],upkeep:72,stage:4,attack:91,reach:390,fire:1.75,damage:'torpedo'},
   {key:'satellite',name:'Satélite Coletor',role:'Coleta energia estelar',
-    description:'Produzido no Centro Biológico. Leve-o até uma estrela e ordene a órbita para converter os pulsos em cristais.',
-    hp:190,shield:50,speed:120,warpSpeed:620,vision:280,r:18,time:18,cost:[120,85,38,0],upkeep:4,stage:2,collector:true}
+    description:'Produzido no Centro Biológico. Leve-o até uma estrela e ordene a órbita para captar ligas, suprimentos, cristais e raros de cada pulso.',
+    hp:190,shield:50,speed:120,vision:280,r:18,time:18,cost:[120,85,38,0],upkeep:4,stage:2,collector:true},
+  {key:'anchor',name:'Âncora',role:'Nave rebocadora',description:'Usa um raio trator para mover construções e entregá-las ao Porto Espacial. Dobra máxima 1 durante o reboque. Sem carga, chega a 2 com a pesquisa Propulsão de Reboque.',
+    hp:245,shield:120,speed:96,warpSpeed:166,vision:505,r:16,time:26,cost:[480,300,185,45],upkeep:8,stage:1,tug:true}
 ];
+const SHIP_FORMATIONS = {
+  line:{name:'Linha',description:'Alinha as naves lado a lado em fileiras.'},
+  box:{name:'Caixa',description:'Distribui as naves num perímetro quadrado.'},
+  staggered:{name:'Escalonada',description:'Desloca as fileiras alternadas para aumentar o espaçamento.'},
+  flank:{name:'Flancos',description:'Divide a frota em duas alas com uma abertura no centro.'}
+};
 const UNIT = Object.fromEntries(UNITS.map((unit,index)=>[unit.key,{...unit,index}]));
 const unitName=(civ,kind)=>UNIT[kind].name??CIVS[civ].hulls[UNIT[kind].index];
 const isHeavyShip=def=>Boolean(def.attack&&def.index>=5);
 const canUseTacticalSystems=unit=>Boolean(UNIT[unit.kind].attack&&UNIT[unit.kind].index>=4);
 const WARP_NETWORK_MULTIPLIER = 1.17;
 const MAX_WARP_SPEED = Math.round(Math.max(...UNITS.map(unit=>unit.warpSpeed||0))*WARP_NETWORK_MULTIPLIER);
+const TRACTOR_RANGES = [90,140,200];
 const STARTING_CAPACITY = 10;
 const HANGAR_CAPACITY = 5;
 const REFINERY_PIPE_RANGE = 420;
@@ -113,6 +123,9 @@ const PLANET_DEPOSITS = [2500,3600,1500,850];
 const HARVEST_RATES = [6,7,3.8,2.4];
 const POST_ORE_CAPACITY = 480;
 const REFINING = {0:{rate:5,yield:.8},2:{rate:3.4,yield:.7},3:{rate:2.2,yield:.6}};
+const BIO_SOCKETS = 6;
+const BIO_SOCKET_RADIUS = 222;
+const BIO_SOCKET_SNAP = 62;
 const BIO_SUPPLIES_PER_MINUTE = 36;
 const BIO_DIMINISHING_RETURN = .4;
 const WARP_UPKEEP_MULTIPLIER = 1.5;
@@ -133,12 +146,18 @@ const BUILD = {
   refinery_crystal:{role:'Processa cristais brutos',name:'Refinaria de Cristais',hp:515,shield:110,vision:475,r:30,cost:[125,55,0,0],time:18,stage:1,accept:[],refines:2},
   refinery_rare:{role:'Processa minerais raros',name:'Refinaria de Raros',hp:515,shield:110,vision:475,r:30,cost:[145,80,20,0],time:18,stage:1,accept:[],refines:3},
   bio:{shortName:'Centro Biológico',role:'Cultivo de suprimentos',
-    description:'O primeiro Centro cultiva '+BIO_SUPPLIES_PER_MINUTE+' suprimentos por minuto. Centros adicionais aumentam a produção total com retornos decrescentes. A instalação também recebe entregas de suprimentos.',
+    description:'Encaixa-se em um dos seis braços de uma Estação de Comando. O primeiro Centro cultiva '+BIO_SUPPLIES_PER_MINUTE+' suprimentos por minuto. Centros adicionais aumentam a produção total com retornos decrescentes. A instalação também recebe entregas de suprimentos.',
     name:'Centro de Processamento Biológico',hp:535,shield:115,vision:460,r:31,meteorRadiusScale:1.03,cost:[175,125,45,0],time:23,stage:2,accept:[1]},
   market:{name:'Centro Comercial',role:'Câmbio e rotas mercantes',description:'Compra e vende ligas, cristais e raros usando suprimentos. Produz naves Nova e serve de terminal para rotas comerciais.',hp:635,shield:145,vision:540,r:39,meteorRadiusScale:1.15,cost:[190,125,45,0],time:24,stage:2,accept:[]},
+  spaceport:{name:'Porto Espacial',role:'Reboque e conversão',description:'Produz a Âncora e converte automaticamente construções inimigas que entrarem no seu raio. Pesquise Engenharia Reversa para acelerar a conversão.',
+    hp:810,shield:210,vision:515,r:46,cost:[230,145,55,0],time:28,stage:3,accept:[]},
   shipyard:{role:'Produção militar',description:'Produz naves de combate e pesquisa melhorias para a fabricação e os armamentos da frota.',name:'Estaleiro de Defesa',hp:740,shield:175,vision:510,r:37,meteorRadiusScale:1.05,cost:[235,135,55,0],time:25,stage:1,accept:[]},
   hangar:{role:'+'+HANGAR_CAPACITY+' vagas para naves',description:'Amplia em '+HANGAR_CAPACITY+' naves a capacidade da frota assim que a construção fica pronta.',name:'Hangar',hp:360,shield:95,vision:360,r:25,meteorRadiusScale:1.11,cost:[95,30,0,0],time:14,stage:1,accept:[],capacity:HANGAR_CAPACITY},
   lab:{role:'Ciência e tecnologia',description:'Pesquisa escaneamento, sensores, propulsão e tecnologias da civilização. Pode ser construído desde o estágio I.',name:'Instituto de Pesquisa',hp:575,shield:130,vision:590,r:34,cost:[165,110,55,0],time:24,stage:1,accept:[]},
+  wall:{name:'Muros Espaciais',role:'Ponto de campo de força',description:'Coloque pontos a até 240 u uns dos outros para ligá-los. O campo bloqueia naves e meteoros. Destruir um ponto abre uma brecha.',
+    hp:570,shield:185,vision:150,r:15,cost:[60,20,12,0],time:10,stage:1,accept:[]},
+  wallgate:{name:'Portão Espacial',role:'Passagem de aliados',description:'Encaixe o portão no centro de um trecho de muro. Abre automaticamente para naves aliadas e fecha depois da passagem.',
+    hp:620,shield:230,vision:170,r:19,artScale:1.45,cost:[115,65,38,0],time:17,stage:1,accept:[]},
   turret:{role:'Defesa automática',description:'Defende a região e pesquisa melhorias para o alcance e o dano das plataformas.',name:'Plataforma defensiva',hp:410,shield:115,vision:450,r:24,meteorRadiusScale:1.21,cost:[135,45,20,0],time:16,stage:1,accept:[],attack:30,reach:405,fire:1.35,damage:'plasma'}
 };
 const MINERAL_REFINERIES = Object.keys(BUILD).filter(kind=>BUILD[kind].refines!==undefined);
@@ -161,7 +180,7 @@ const TECH = {
   cargo:{name:'Porões ampliados',time:22,cost:[135,90,30,0],stage:1,description:'Aumenta a capacidade de carga em 35%.'},
   engine:{name:'Impulso aprimorado',time:21,cost:[125,65,25,0],stage:1,description:'Aumenta a velocidade convencional em 23%.'},
   sensor:{name:'Sensores de longo alcance',time:24,cost:[85,80,50,0],stage:2,description:'Amplia em 25% o alcance dos sensores.'},
-  warp:{name:'Propulsão de dobra',time:30,cost:[150,100,90,0],stage:2,description:'Libera a viagem em dobra. Naves de combate atingem velocidades maiores que as operárias.'},
+  warp:{name:'Propulsão de dobra',time:30,cost:[150,100,90,0],stage:2,description:'Libera a viagem em dobra. Níveis mais altos de dobra consomem mais cristais energéticos por segundo.'},
   shields:{name:'Escudos regenerativos',time:28,cost:[135,80,65,5],stage:2,description:'Recupera escudos mais rapidamente após combate.'},
   industry:{name:'Replicação industrial',time:30,cost:[150,90,70,0],stage:2,description:'Acelera construção e descarregamento e aumenta em 20% a velocidade do refino.'},
   refining_calibration:{name:'Calibração de refino',time:22,cost:[85,45,18,0],stage:1,refiningBonus:15,description:'Aumenta em 15% a velocidade de refino de ligas, cristais e raros.'},
@@ -170,6 +189,9 @@ const TECH = {
   warehouse_expansion:{name:'Armazéns ampliados',time:22,cost:[75,40,15,0],stage:1,oreCapacity:600,description:'Amplia de '+POST_ORE_CAPACITY+' para 600 unidades a capacidade de minério bruto de cada Posto de Extração.'},
   warehouse_modules:{name:'Depósitos modulares',time:30,cost:[145,75,50,0],stage:2,requires:'warehouse_expansion',oreCapacity:720,description:'Amplia de 600 para 720 unidades a capacidade de minério bruto de cada Posto de Extração.'},
   warehouse_complex:{name:'Complexo de armazenamento',time:42,cost:[250,150,120,45],stage:4,requires:'warehouse_modules',oreCapacity:960,description:'Amplia de 720 para 960 unidades a capacidade de minério bruto de cada Posto de Extração.'},
+  trade_logistics:{name:'Logística portuária',time:24,cost:[90,105,40,0],stage:2,description:'Reduz de 8 para 6 segundos o tempo de atracação das naves mercantes.'},
+  market_clearance:{name:'Câmara de compensação',time:29,cost:[125,135,60,12],stage:3,description:'Reduz de 30% para 20% a taxa de câmbio do Centro Comercial.'},
+  trade_contracts:{name:'Contratos intersetoriais',time:36,cost:[185,170,100,28],stage:4,requires:'trade_logistics',description:'Aumenta em 20% os suprimentos recebidos por trecho das rotas comerciais.'},
   trade:{name:'Redes diplomáticas',time:27,cost:[105,155,50,0],stage:2,description:'Aumenta o retorno comercial.'},
   cloak:{name:'Camuflagem tática',time:29,cost:[145,75,75,15],stage:2,description:'Permite a naves táticas e maiores passar despercebidas pelos inimigos. As armas voltam a funcionar quando a camuflagem termina.'},
   weapons:{name:'Disruptores aprimorados',time:28,cost:[160,90,80,10],stage:2,description:'Aumenta em 25% o dano das armas.'},
@@ -185,10 +207,16 @@ const TECH = {
   deep_mining:{name:'Perfuração profunda',time:28,cost:[145,85,95,20],stage:3,requires:'mining',description:'Eleva a extração orbital em mais 20%.'},
   bulk_cargo:{name:'Cargueiros modulares',time:35,cost:[245,185,160,55],stage:4,requires:'cargo',description:'Eleva a capacidade de carga para 70% acima do valor inicial.'},
   biosynthesis:{name:'Biossíntese em escala',time:29,cost:[100,155,75,28],stage:3,requires:'biology',description:'Eleva em mais 20% a extração de suprimentos e a produção dos Centros Biológicos.'},
-  satellite_collectors:{name:'Coletores de banda larga',time:24,cost:[110,80,60,0],stage:2,description:'Aumenta em 25% a quantidade de cristais que os satélites captam de cada pulso.'},
+  satellite_collectors:{name:'Coletores de banda larga',time:24,cost:[110,80,60,0],stage:2,description:'Aumenta em 25% os recursos que os satélites captam de cada pulso.'},
   satellite_armor:{name:'Blindagem orbital',time:30,cost:[155,105,90,15],stage:3,description:'Aumenta em 30% o casco e em 20% os escudos de todos os seus satélites.'},
   satellite_assembly:{name:'Montagem modular',time:36,cost:[190,140,135,30],stage:4,requires:'satellite_armor',description:'Reduz a produção de cada satélite no Centro Biológico de 18 para 12 segundos.'},
-  planetary_patrol:{name:'Patrulha planetária',time:20,cost:[80,45,20,0],stage:1,description:'Libera a órbita de defesa em planetas para as naves de combate.'},
+  tractor_range_3:{name:'Amplificação do Raio Trator',time:30,cost:[600,450,310,65],stage:3,description:'Aumenta o alcance do raio trator da Âncora de '+TRACTOR_RANGES[0]+' para '+TRACTOR_RANGES[1]+' u.'},
+  tractor_range_4:{name:'Focalização de Longo Alcance',time:39,cost:[950,700,500,180],stage:4,requires:'tractor_range_3',description:'Aumenta o alcance do raio trator da Âncora de '+TRACTOR_RANGES[1]+' para '+TRACTOR_RANGES[2]+' u.'},
+  tug_warp:{name:'Propulsão de Reboque',time:25,cost:[125,90,60,0],stage:2,description:'Aumenta de 1 para 2 a dobra máxima da Âncora sem carga. Durante o reboque, o limite é dobra 1.'},
+  reverse_engineering_1:{name:'Engenharia Reversa I',time:24,cost:[125,85,45,0],stage:1,description:'Reduz o tempo de conversão no Porto Espacial de 30 para 20 segundos.'},
+  reverse_engineering_2:{name:'Engenharia Reversa II',time:32,cost:[170,115,75,12],stage:2,requires:'reverse_engineering_1',description:'Reduz o tempo de conversão de 20 para 15 segundos.'},
+  reverse_engineering_4:{name:'Engenharia Reversa IV',time:42,cost:[230,165,120,48],stage:4,requires:'reverse_engineering_2',description:'Reduz o tempo de conversão de 15 para 10 segundos.'},
+  planetary_patrol:{name:'Patrulha planetária',time:20,cost:[80,45,20,0],stage:1,description:'Libera a órbita planetária para naves de combate e para a Âncora.'},
   orbital_logistics:{name:'Logística orbital',time:26,cost:[105,60,45,0],stage:2,requires:'planetary_patrol',description:'Reduz em 50% a manutenção de suprimentos em órbita planetária. Sondas também recebem o desconto ao orbitar instalações próprias ou aliadas.'},
   production_line:{name:'Linha de montagem militar',time:26,cost:[130,90,85,15],stage:2,description:'Reduz em 12% o tempo de produção de naves no estaleiro.'},
   fire_control:{name:'Ciclo de disparo avançado',time:32,cost:[185,116,105,34],stage:3,requires:'production_line',description:'As naves de combate disparam 15% mais rápido.'},
@@ -208,6 +236,8 @@ const RESEARCH_FACILITIES = {
   post:POST_STORAGE_TECHS,
   refinery:[...REFINING_TECHS,'mining','cargo','industry','deep_mining','bulk_cargo'],
   bio:['biology','satellite_collectors','biosynthesis','satellite_armor','satellite_assembly'],
+  market:['trade_logistics','market_clearance','trade_contracts'],
+  spaceport:['reverse_engineering_1','tug_warp','reverse_engineering_2','tractor_range_3','tractor_range_4','reverse_engineering_4'],
   shipyard:['production_line','fire_control'],
   lab:['scan_calibration','engine','sensor','warp','scan_automation','fleet_maneuvers','stellar_mapping','deep_space_survey','warp_network'],
   turret:['targeting','guided_missiles','defense_grid']
@@ -220,12 +250,15 @@ function facilityTechnologies(kind,civ) {
   return [...new Set([...shared,...factionTechnologies])];
 }
 const DIFFICULTIES = ['Recruta','Normal','Veterana','Almirante'];
-const COLORS = ['#79e7eb','#ff8798','#b8a0ff','#f7bb71','#8ee394','#f797d4','#85a6ff','#e1e579'];
 const TEAMS = [
-  {name:'Sem equipe',color:'#8295ab'}, {name:'Azul',color:'#79b6ff'}, {name:'Vermelha',color:'#ff8495'},
-  {name:'Verde',color:'#8ee4a3'}, {name:'Dourada',color:'#ffd480'}
+  {name:'Sem equipe',color:'#8295ab'},
+  {name:'Azul',color:'#0000ff'}, {name:'Vermelha',color:'#ff0000'},
+  {name:'Verde',color:'#00ff00'}, {name:'Amarela',color:'#ffff00'},
+  {name:'Ciano',color:'#00ffff'}, {name:'Roxa',color:'#a000ff'},
+  {name:'Cinza',color:'#808080'}, {name:'Laranja',color:'#ff8000'}
 ];
-const DEFAULTS = {map:'frontier',size:1,density:1,deposits:1,initial:1,stage:1,maxStage:4,pop:150,speed:1,difficulty:1,victory:'conquest',domination:60,visibility:'hidden',events:true,meteors:true,stars:true,peace:0,seed:'',locked:true,diplomacy:true,vision:true,sharedWin:true,commerce:true,grouped:true,cheats:false,maxResearch:false};
+const COLORS = TEAMS.slice(1).map(team=>team.color);
+const DEFAULTS = {map:'frontier',size:1,density:1,deposits:1,initial:1,stage:1,maxStage:4,pop:150,speed:1,difficulty:1,victory:'conquest',domination:60,timeLimit:30,hordeInterval:2,paintGoal:35,centerStarts:false,visibility:'hidden',events:true,meteors:true,stars:true,peace:0,seed:'',locked:true,diplomacy:true,vision:true,sharedWin:true,commerce:true,grouped:true,cheats:false,maxResearch:false,noHangars:false,instantProduction:false};
 const dominationPercent=value=>Number.isFinite(value)?clamp(Math.round(value),1,100):DEFAULTS.domination;
 const CAMPAIGNS = [
   {name:'Primeiro sinal',desc:'Escaneie três planetas fora dos arquivos iniciais.',goal:'scan',size:0,map:'islands',seed:'Primeiro Sinal'},

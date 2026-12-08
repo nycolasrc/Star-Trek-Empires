@@ -117,7 +117,7 @@ function drawStellarBodies(ctx,thin,[left,top,right,bottom]) {
       ctx.imageSmoothingEnabled=false;
       ctx.drawImage(stellarSprite(star),x-side/2,y-side/2,side,side);
     }
-    const orbit=ui.mode?.order==='stellarOrbitMode'?satelliteOrbitRadius(star):null;
+    const orbit=selected&&selectedShips().some(ship=>UNIT[ship.kind].collector)?satelliteOrbitRadius(star):null;
     if(orbit!==null) {
       ctx.strokeStyle='#8fefff9e';ctx.lineWidth=1.25*screen;ctx.setLineDash([4*screen,3*screen]);
       circle(ctx,x,y,orbit);ctx.stroke();ctx.setLineDash([]);
