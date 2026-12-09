@@ -961,6 +961,12 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
   .hud-fleet{gap:3px}
   #viewActions{grid-column:2;grid-row:3}
 }
+@media(max-width:480px){
+  .hud-fleet{gap:2px;padding-inline:4px}
+  .fleet-total{flex-direction:column;width:26px;gap:0;padding:1px 0}
+  .fleet-total canvas{width:15px;height:15px}
+  .fleet-total b{font-size:8.5px;line-height:1.15}
+}
 @media(max-width:410px){
   #viewActions button{padding-inline:3px}
   #viewActions :is(#mapPlanets,#mapStars){min-width:20px}
@@ -1026,8 +1032,8 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .lan-fleet-options .team-color select{width:100%;padding-left:20px}
 
 #modal:has(.battle-result){width:min(760px,calc(100vw - 24px));max-width:none;padding:0;border:1px solid #71668c;background:#101526}
-#modal:has(.battle-result) .dialog-body{padding:0}
-#modal:has(.battle-result) .modal-close{position:absolute;z-index:1;top:12px;right:12px;float:none}
+#modal:has(.battle-result,.match-menu) .dialog-body{padding:0}
+#modal:has(.battle-result,.match-menu) .modal-close{position:absolute;z-index:1;top:12px;right:12px;float:none}
 .battle-result{padding:clamp(14px,3vw,30px);border-left:8px solid var(--console-peach);
   background:linear-gradient(105deg,#121b2d,#1b1930 68%,#272137)}
 .result-defeat{border-left-color:var(--console-lilac)}
@@ -1050,3 +1056,29 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .result-actions{margin-top:16px}
 .result-section-title{margin:12px 0 6px;color:#e1d8ff;font:600 16px/1.15 var(--console-display)}
 .result-actions button:first-child{background:var(--console-peach);color:var(--console-ink);border-color:var(--console-peach)}
+
+#modal:has(.match-menu){width:min(620px,calc(100vw - 24px));max-width:none;padding:0;border:1px solid #71668c;border-radius:18px 7px 7px 7px;background:#151524}
+#modal:has(.match-menu) .modal-close{top:22px;border-color:#71668c;background:#1e1a2e;color:#dccff5}
+.match-menu{padding:clamp(14px,3vw,26px);background:linear-gradient(125deg,#171a2c,#191525 66%,#211b31)}
+.match-menu::before{content:"";display:block;height:7px;border-radius:12px 3px 3px 0;background:linear-gradient(90deg,
+  var(--console-peach) 0 45%,transparent 45% calc(45% + 4px),var(--console-lilac) calc(45% + 4px) 76%,
+  transparent 76% calc(76% + 4px),var(--console-blue) calc(76% + 4px))}
+.match-menu-heading{padding:15px 48px 16px 0;background:linear-gradient(90deg,#17192c 10%,#17192ccc 58%,#17192c70),var(--menu-background) 50% 43% / cover}
+.match-menu-heading h2{color:#fff0dc;font:600 clamp(31px,7vw,52px)/1 var(--console-display);letter-spacing:.02em;text-transform:uppercase}
+.match-menu-heading p{display:flex;flex-wrap:wrap;gap:5px 14px;margin:6px 0 0;color:#c8c1d8;font-size:12px}
+.match-menu-heading b{overflow-wrap:anywhere;color:#f3e7d9;font-weight:600}
+.match-menu-heading time{color:var(--console-blue);font-family:var(--mono)}
+.match-menu-actions{display:grid;gap:7px;margin-top:12px}
+.match-menu-files{grid-template-columns:repeat(3,minmax(0,1fr))}
+.match-menu-navigation{grid-template-columns:repeat(2,minmax(0,1fr))}
+.match-menu .cmd-grid button{min-height:44px;padding:7px 10px;border-color:#6e6087;background:#242035;color:#efe5fa;
+  font:600 16px/1.1 var(--console-display);letter-spacing:.025em;text-transform:uppercase}
+.match-menu .cmd-grid button small{font:11px/1.1 var(--sans);color:#c8badc;text-transform:none}
+.match-menu .cmd-grid button:hover:not(:disabled){background:var(--console-lilac);border-color:var(--console-lilac);color:var(--console-ink)}
+.match-menu .cmd-grid button:hover:not(:disabled) small{color:#37294a}
+.match-menu .match-menu-resume button{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-inline:14px;
+  border-color:var(--console-peach);border-radius:4px 22px 22px 4px;background:var(--console-peach);color:var(--console-ink);font-size:18px}
+.match-menu-resume button::after{content:"→";font:18px/1 var(--sans)}
+.match-menu .match-menu-resume button:hover:not(:disabled){background:var(--console-gold);border-color:var(--console-gold)}
+.match-menu :is(button,a):focus-visible{outline-color:var(--console-gold)}
+@media(max-width:430px){.match-menu .cmd-grid button{padding-inline:6px;font-size:14px}.match-menu .match-menu-resume button{padding-inline:10px;font-size:16px}}

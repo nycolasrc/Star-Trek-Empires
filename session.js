@@ -48,15 +48,17 @@ function refreshMarket(message) {
 }
 function gameMenu() {
   closeOrbitSettings();closeQuick();hideDrawer();
-  if(isLanGame()) {
-    dialog('<h2>Partida LAN</h2><p>Sala '+safe(lan.code)+' · '+clockLabel(game.time)+'</p><div class="cmd-grid">'+
-      cmd('dialog:close','Voltar à partida')+cmd('dialog:leaveLan','Sair da partida')+cmd('dialog:guide','Controles')+'</div>');
-    return;
-  }
-  dialog('<h2>Menu da partida</h2><p>Semente '+safe(game.config.seed)+' · '+clockLabel(game.time)+'</p><div class="cmd-grid">'+
-    cmd('dialog:close','Retomar partida')+cmd('dialog:save','Salvar neste navegador')+
-    cmd('dialog:export','Exportar salvamento','Arquivo JSON')+cmd('dialog:import','Importar salvamento','Arquivo JSON')+
-    cmd('dialog:menu','Menu principal')+cmd('dialog:guide','Controles')+'</div>');
+  const networked=isLanGame();
+  const identity=networked?'Sala <b>'+safe(lan.code)+'</b>':'Semente <b>'+safe(game.config.seed)+'</b>';
+  const saves=networked?'':'<div class="match-menu-files cmd-grid">'+cmd('dialog:save','Salvar neste navegador')+
+    cmd('dialog:export','Exportar salvamento','Arquivo JSON')+cmd('dialog:import','Importar salvamento','Arquivo JSON')+'</div>';
+  const navigation=networked?cmd('dialog:leaveLan','Sair da partida'):cmd('dialog:menu','Menu principal');
+  dialog('<section class="match-menu"><header class="match-menu-heading"><h2 id="matchMenuHeading">'+
+    (networked?'Partida LAN':'Menu da partida')+'</h2><p><span>'+identity+'</span><time datetime="PT'+Math.floor(game.time)+'S" title="Tempo de partida">'+
+    clockLabel(game.time)+'</time></p></header><div class="match-menu-actions">'+
+    '<div class="match-menu-resume cmd-grid">'+cmd('dialog:close',networked?'Voltar à partida':'Retomar partida')+'</div>'+saves+
+    '<div class="match-menu-navigation cmd-grid">'+navigation+cmd('dialog:guide','Controles')+'</div></div></section>');
+  $('modal').setAttribute('aria-labelledby','matchMenuHeading');
 }
 const resultTabs = {
   economy:'Economia', military:'Militar', research:'Pesquisa', stages:'Estágios', exploration:'Exploração'
@@ -345,7 +347,7 @@ $('modal').addEventListener('click',async event=>{
     case 'guide':
       dialog('<h2>Controles da partida</h2><p>WASD / setas movem a câmera. Roda do mouse altera o zoom. Clique para selecionar, clique direito para ordenar e Shift para enfileirar.</p>'+
         '<p>Ctrl + 1–9 grava grupos acima do painel inferior. Espaço centraliza a base, I seleciona operárias ociosas, L mostra rotas, X cancela ordens e P pausa.</p>'+
-        '<p>Selecione uma nave ou construção sua e use Autodestruir ou pressione Delete (Del).</p>'+
+        '<p>Selecione suas naves ou construções e use Autodestruir ou pressione Delete (Del).</p>'+
         '<div class="cmd-grid"><button data-dialog="close">Retomar partida</button></div>');break;
     case 'mark':{
       const input=$('markerName');const name=input.value.trim();

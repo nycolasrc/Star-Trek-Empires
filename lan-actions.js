@@ -121,7 +121,11 @@ function applyLanAction(owner,action) {
     case 'cheatResources':return grantCheatResources(p);
     case 'planetSignal':return sendPlanetSignal(owner,action.planet,action.kind);
     case 'removePlanetSignal':return removePlanetSignal(owner,action.signal);
-    case 'scuttle':return scuttleEntity(owner,entity);
+    case 'scuttle': {
+      if(action.entities===undefined) return scuttleEntities(owner,[entity]);
+      if(!Array.isArray(action.entities)) return false;
+      return scuttleEntities(owner,action.entities.map(at));
+    }
     case 'order': {
       const order=ship&&lanShipOrder(ship,action.order);
       if(!order||action.append&&!canQueueOrder(ship)) return false;

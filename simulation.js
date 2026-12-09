@@ -1983,14 +1983,14 @@ function applyDamage(attacker,target,damage,kind) {
     destroy(target);
   }
 }
-function destroy(target) {
+function destroy(target,{announce=true}={}) {
   target.hp=0;
   const p=faction(target.owner);
   if(!target.structure) p.battle.shipsLost++;
   if(target.structure) runtime.layoutVersion++;
   if(game.config.victory==='horde'&&p.hordeStation===target.id) runtime.nextVictory=0;
   runtime.effects.push({type:'explosion',x:target.x,y:target.y,time:game.time,style:CIVS[p.civ].weapon,size:target.r});
-  if(p.human&&(target.structure||target.cargo>1)) {
+  if(announce&&p.human&&(target.structure||target.cargo>1)) {
     const lostCapacity=!game.config.noHangars&&target.structure&&target.build>=1&&BUILD[target.kind].capacity;
     const message=lostCapacity?'Hangar destruído · capacidade de '+populationCapacity(p.id)+' naves.':
       target.structure?BUILD[target.kind].name+' perdida.':'Cargueiro destruído. '+number(target.cargo)+' unidades de carga perdidas.';
@@ -2003,10 +2003,12 @@ function canScuttle(owner,target) {
   return player&&!player.defeated&&!game.result&&!game.lanWinners&&alive(target)&&target.owner===owner&&
     Object.hasOwn(target.structure?BUILD:UNIT,target.kind);
 }
-function scuttleEntity(owner,target) {
-  if(!canScuttle(owner,target)) return false;
-  destroy(target);
-  return true;
+function scuttleEntities(owner,targets) {
+  const owned=[...new Set(targets)].filter(target=>canScuttle(owner,target));
+  const bulk=owned.length>1;
+  for(const target of owned) destroy(target,{announce:!bulk});
+  if(bulk) notifyPlayer(owner,'Autodestruição concluída · '+number(owned.length)+' unidades.','warn');
+  return owned.length>0;
 }
 const protectedByConversionArea = target => Boolean(target.structure&&enemyConversionPort(target));
 const attackable = (attacker,target,respectTreaty=true) => alive(target)&&

@@ -110,14 +110,14 @@ function surveyProgress(owner,planet,scanners,{showRates=false}={}) {
 function selectedEntities() {
   return [...ui.selected].map(at).filter(e=>alive(e)&&e.owner===human().id);
 }
-function selectedScuttleTarget(entities=selectedEntities()) {
-  if(entities.length!==1||ui.planet!==null||ui.meteor!==null||ui.star||ui.inspectedEntity!==null) return null;
-  const [target]=entities;
-  return canScuttle(human().id,target)?target:null;
+function selectedScuttleTargets(entities=selectedEntities()) {
+  if(ui.planet!==null||ui.meteor!==null||ui.star||ui.inspectedEntity!==null) return [];
+  const owner=human().id;
+  return entities.filter(entity=>canScuttle(owner,entity));
 }
 function scuttleSelection() {
-  const target=selectedScuttleTarget();
-  if(!target||!gameAction('scuttle',{entity:target.id},()=>scuttleEntity(human().id,target))) return false;
+  const targets=selectedScuttleTargets();
+  if(!targets.length||!gameAction('scuttle',{entities:targets.map(target=>target.id)},()=>scuttleEntities(human().id,targets))) return false;
   refreshHud(true);
   return true;
 }
@@ -681,10 +681,12 @@ function refreshThreatAlerts() {
   if(status.textContent!==message) status.textContent=message;
 }
 function refreshFleetTotals(owner) {
-  const totals={worker:0,scout:0,satellite:0,science:0,anchor:0};
+  const totals={worker:0,scout:0,satellite:0,science:0,anchor:0,combat:0};
   const fleet=runtime.nextIndex>0?unitsOf(owner):game.units;
   for(const unit of fleet) {
-    if(unit.owner===owner&&alive(unit)&&Object.hasOwn(totals,unit.kind)) totals[unit.kind]++;
+    if(unit.owner!==owner||!alive(unit)) continue;
+    const kind=UNIT[unit.kind]?.attack?'combat':unit.kind;
+    if(Object.hasOwn(totals,kind)) totals[kind]++;
   }
   for(const counter of $('hudFleet').children) {
     const count=number(totals[counter.dataset.fleetKind]);
@@ -775,7 +777,10 @@ function refreshHud(force=false) {
     updateMarkup($('stock'),stock);
     $('inspectorLabel').textContent=planet?'INTELIGÊNCIA PLANETÁRIA':targetMeteor?'AMEAÇA ORBITAL':
       ui.star?'RISCO ESTELAR':inspected?(inspected.structure?'CONSTRUÇÃO':'NAVE'):'SELEÇÃO';
-    $('scuttleButton').hidden=!selectedScuttleTarget(entities);
+    const scuttleCount=selectedScuttleTargets(entities).length;
+    const scuttleButton=$('scuttleButton');
+    scuttleButton.hidden=scuttleCount===0;
+    scuttleButton.title=scuttleCount>1?'Autodestruir '+number(scuttleCount)+' unidades (Delete)':'Autodestruir (Delete)';
     const selection=planet?planetPanel(planet,known(p.id,planet)):targetMeteor?meteorPanel(targetMeteor):
       ui.star?starPanel(ui.star):inspected?foreignEntityPanel(inspected,p.id):entitiesPanel(entities);
     const busy=updateMarkup($('selectionInfo'),selection);

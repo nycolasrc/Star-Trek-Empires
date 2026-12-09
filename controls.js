@@ -672,7 +672,7 @@ document.addEventListener('keydown',event=>{
     ui.keys.add(code);event.preventDefault();return;
   }
   if(event.repeat) return;
-  if(event.key==='Delete'&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!document.activeElement.isContentEditable) {
+  if((event.key==='Delete'||code==='Delete')&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!document.activeElement.isContentEditable) {
     if(scuttleSelection()) event.preventDefault();
     return;
   }
