@@ -572,6 +572,7 @@ function frame(now) {
   } else if(currentPage!=='home') {
     const staticReady=!prefs.motion&&landingBase&&landingW===$('galaxy').clientWidth&&landingH===$('galaxy').clientHeight;
     if(!staticReady) drawLanding();
+    animateMapPreview();
   }
   requestAnimationFrame(frame);
 }

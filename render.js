@@ -368,8 +368,17 @@ function bindMapPreview(element) {
   element.addEventListener('pointercancel',end);
   element.addEventListener('lostpointercapture',end);
 }
-function paintMapPreview(element,{sample,drag}) {
-  const ctx=element.getContext('2d'),{width,height}=element;
+function animateMapPreview() {
+  if(currentPage!=='lobby'&&currentPage!=='lan') return;
+  const figure=$(currentPage==='lan'?'lanMapProfile':'mapProfile');
+  const element=figure.querySelector('canvas'),state=mapPreviews.get(element);
+  if(!state?.sample.zones?.length||!element.clientWidth||renderTime-state.paintedAt<1/16) return;
+  paintMapPreview(element,state);
+}
+function mapPreviewBackdrop(width,height,sample) {
+  const backdrop=document.createElement('canvas');
+  backdrop.width=width;backdrop.height=height;
+  const ctx=backdrop.getContext('2d');
   const project=(x,y)=>mapPreviewProject(width,height,x,y);
   const line=(x1,y1,x2,y2)=>{
     ctx.moveTo(...project(x1,y1));
@@ -424,11 +433,20 @@ function paintMapPreview(element,{sample,drag}) {
     const [x,y]=project(star.x/sample.size,star.y/sample.size);
     drawStellarMarker(ctx,x,y,6,STELLAR_PROFILES[star.type].color);
   }
+  return backdrop;
+}
+function paintMapPreview(element,state) {
+  const {sample,drag}=state,{width,height}=element;
+  const ctx=element.getContext('2d');
+  const project=(x,y)=>mapPreviewProject(width,height,x,y);
+  state.backdrop??=mapPreviewBackdrop(width,height,sample);
+  state.paintedAt=renderTime;
+  ctx.drawImage(state.backdrop,0,0);
   for(const zone of sample.zones??[]) {
     const [x,y]=drag?.type==='zone'&&drag.id===zone.id?[drag.x,drag.y]:project(zone.x/sample.size,zone.y/sample.size);
     const rx=Math.max(10,zone.r/sample.size*width*.46*Math.SQRT2);
     const ry=Math.max(8,zone.r/sample.size*height*.45*Math.SQRT2);
-    drawAsteroidBelt(ctx,zone.id,x,y,rx,1,0,null,ry/rx);
+    drawAsteroidBelt(ctx,zone.id,x,y,rx,1,renderTime,null,ry/rx);
     drawCaptureNumber(ctx,zone.id,x,y,14,1,'#def5f2');
   }
   for(const start of sample.starts) {
@@ -531,7 +549,7 @@ function drawWorld() {
     drawBattle(ctx);
   }
   drawMarkers(ctx,thin);
-  drawCaptureZones(ctx,[left,top,right,bottom],t);
+  drawCaptureZones(ctx,[left,top,right,bottom],renderTime);
   drawPlanetSignals(ctx,[left,top,right,bottom]);
   drawConstructionGhost(ctx,t);
   ctx.restore();
@@ -556,7 +574,8 @@ function captureBeltLayout(id) {
       angle:(index+random()*.8)*TAU/72,
       spread:.87+random()*.26,
       size:.64+random()**1.5*.96,
-      speed:.12+random()*.045,
+      speed:.24+random()*.044,
+      spin:(index%2?-1:1)*(.45+random()*.4),
       rock:choose(random,captureRockSeeds)
     })));
   }
@@ -579,7 +598,15 @@ function drawAsteroidBelt(ctx,id,x,y,radius,unit,time,accent=null,aspect=1) {
       circle(ctx,px,py,size*.63);ctx.fill();
       ctx.globalAlpha=1;
     }
-    ctx.drawImage(meteorSprite(rock.rock),px-size/2,py-size/2,size,size);
+    const sprite=meteorSprite(rock.rock);
+    if(compact) ctx.drawImage(sprite,px-size/2,py-size/2,size,size);
+    else {
+      ctx.save();
+      ctx.translate(px,py);
+      ctx.rotate(rock.angle+time*rock.spin);
+      ctx.drawImage(sprite,-size/2,-size/2,size,size);
+      ctx.restore();
+    }
   }
   ctx.restore();
 }
