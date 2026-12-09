@@ -322,7 +322,7 @@ function planetPanel(planet,level) {
   const player=human();
   const ownScan=hasOwnSurvey(player.id,planet);
   const type=PLANETS[planet.type];
-  const title=level>=2?planet.name:'Sinal desconhecido';
+  const title=level>=2?planet.name+(planet.giant?' · Planeta gigante':''):'Sinal desconhecido';
   const surveyLabel=ownScan?'Escaneado':scanned?'Dados de aliado':'Não escaneado';
   const category=level>=2?type.name+' · <span class="survey-state '+(ownScan?'complete':'pending')+'">'+surveyLabel+'</span>':'Não identificado';
   const depletion=scanned?planetDepletion(planet):'';

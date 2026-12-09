@@ -48,6 +48,7 @@ const WORLD = [
 const PLANET_DENSITIES = [[.72,'Baixa'],[1,'Normal'],[1.3,'Alta']];
 const RICH_MAP_DENSITY = 1.28;
 const MAX_PLANETS = Math.round(WORLD.at(-1)[3]*PLANET_DENSITIES.at(-1)[0]*RICH_MAP_DENSITY);
+const MAX_PLANET_RADIUS = 240;
 const MAPS = [
   ['frontier','Fronteira Galáctica','Sistemas dispersos e espaço para expansão gradual.'],
   ['core','Núcleo Galáctico','As reservas mais ricas se concentram no centro.'],

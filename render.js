@@ -1340,8 +1340,8 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
       ctx.strokeStyle='#c8f0ff';ctx.lineWidth=1;circle(ctx,x,y,3.1);ctx.stroke();
       continue;
     }
-    const dot=scanned?1.8:1.1;
-    const key=Number(scanned)+':'+Math.floor(x/2)+':'+Math.floor(y/2);
+    const dot=level>=2&&planet.giant?2.8:scanned?1.8:1.1;
+    const key=dot+':'+Math.floor(x/2)+':'+Math.floor(y/2);
     if(planetDots.has(key)) continue;
     planetDots.add(key);
     ctx.fillStyle=scanned?'#659ca4':level===2?'#708da4':'#596c80';

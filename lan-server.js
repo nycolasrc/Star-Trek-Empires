@@ -211,13 +211,13 @@ function publishMember(frame,member) {
   for(const planet of game.planets) {
     const level=sharedKnowledge?.[planet.id]??viewer.knowledge[planet.id];
     if(!level) continue;
-    const {id,x,y,r,type,seed,rings,capacity,name,controller,original,reserves,impactAt,hazard,pulse,influence}=planet;
+    const {id,x,y,r,type,seed,rings,capacity,name,controller,original,reserves,impactAt,hazard,pulse,influence,giant}=planet;
     const visible=engine.fogAt(owner,x,y)===2;
     const resourceHints=level===2?original.map((amount,index)=>({amount,index})).filter(resource=>resource.amount>0)
       .sort((a,b)=>b.amount-a.amount).slice(0,2).map(resource=>resource.index):undefined;
     planets.push({id,x,y,r,type:level>=2?type:0,seed:level>=2?seed:0,rings:level>=2&&rings,
       name:level>=2?name:'Sinal desconhecido',capacity,controller,resourceHints,
-      hazard:level>=2?hazard:undefined,pulse:visible?pulse:undefined,influence:visible?influence:undefined,
+      hazard:level>=2?hazard:undefined,giant:level>=2?giant:undefined,pulse:visible?pulse:undefined,influence:visible?influence:undefined,
       ...(planet.startFor===owner?{startFor:owner}:{}),
       original:level>=3?original:[0,0,0,0],reserves:level>=3?reserves:[0,0,0,0],
       assigned:planet.assigned.filter(id=>visibleIds.has(id)),orbiters:planet.orbiters.filter(id=>visibleIds.has(id)),

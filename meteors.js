@@ -111,8 +111,9 @@ function advanceMeteors(dt,previousPositions) {
       const time=wallHitTime(segment,from,to,meteor.r+3);
       if(time!==null) impacts.push({time,segment});
     }
-    const planets=runtime.staticGrid.box(Math.min(from.x,to.x)-180,Math.min(from.y,to.y)-180,
-      Math.max(from.x,to.x)+180,Math.max(from.y,to.y)+180);
+    const planetMargin=MAX_PLANET_RADIUS+meteor.r;
+    const planets=runtime.staticGrid.box(Math.min(from.x,to.x)-planetMargin,Math.min(from.y,to.y)-planetMargin,
+      Math.max(from.x,to.x)+planetMargin,Math.max(from.y,to.y)+planetMargin);
     for(const planet of planets) {
       const time=collisionTime(from,to,planet,planet,planet.r+meteor.r);
       if(time===null) continue;

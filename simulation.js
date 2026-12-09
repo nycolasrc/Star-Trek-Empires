@@ -47,12 +47,13 @@ function generateGalaxy(config, slots) {
   const names=['Astra','Aurora','Cígnia','Ceres','Dione','Érebo','Fornax','Helion','Ítaca','Kairon','Kepler','Lira','Mérion','Nexora','Nimbo','Orion','Palas','Quíron','Rigel','Sargas','Talassa','Therion','Umbra','Véspera','Vulpis','Xênia','Zênite'];
   const endings=['Prime','II','III','IV','V','Sul','Norte','Epsilon','Ômega'];
   const used=new Set();
-  function add(x,y,type,rich,owner=null,guaranteed=[]) {
+  function add(x,y,type,rich,owner=null,guaranteed=[],giant=false) {
     const def=PLANETS[type];
-    const radius=Math.round((44+33*random())*def.radius);
+    const radius=giant?Math.round(175+(MAX_PLANET_RADIUS-175)*random()):Math.round((44+33*random())*def.radius);
     const point={x,y};
     if (x<radius+28||y<radius+28||x>size-radius-28||y>size-radius-28) return false;
-    if (placement.near(point,325).some(p=>dist(p,point)<p.r+radius+(owner===null?146:112))) return false;
+    const spacing=owner===null?146:112;
+    if (placement.near(point,MAX_PLANET_RADIUS+radius+spacing).some(p=>dist(p,point)<p.r+radius+spacing)) return false;
     if (starts.some(start=>dist(start,point)<radius+(owner===null?425:138))) return false;
     const home=owner!==null&&guaranteed.includes(0);
     const reserves=RES.map((_,resource)=>{
@@ -71,10 +72,11 @@ function generateGalaxy(config, slots) {
     used.add(name);
     const color=def.air;
     const p={id:planets.length,x,y,r:radius,type,name,color,reserves,original:[...reserves],
-      seed:Math.floor(random()*2147483647),rings:random()<(type===5?.52:.11), capacity:clamp(Math.round(radius/20),3,7),
+      seed:Math.floor(random()*2147483647),rings:random()<(giant?.65:type===5?.52:.11), capacity:clamp(Math.round(radius/20),3,giant?12:7),
       rate:def.rate*(.86+.31*random()),startFor:owner,influence:null,controlled:[],
       orbiters:[],assigned:[],pulse:0,hazard:(mode==='hostile'||alternate==='hostile')&&random()<.22, anomaly:type===8&&random()<.7};
     if(config.victory==='domination') p.controller=null;
+    if(giant) p.giant=true;
     planets.push(p);
     placement.add(p);
     return true;
@@ -88,6 +90,15 @@ function generateGalaxy(config, slots) {
         const d=radius+Math.floor(attempt/6)*90;
         if(add(start.x+Math.cos(angle)*d,start.y+Math.sin(angle)*d,type,1,start.slot.id,resources)) break;
       }
+    }
+  }
+  const giantRandom=seeded(hash(config.seed+':giantes'));
+  for(let slot=0;slot<=config.size&&planets.length<count;slot++) {
+    if(giantRandom()>=.32+config.size*.025) continue;
+    const type=choose(giantRandom,[0,2,3,4,5,6,7,8]);
+    for(let attempt=0;attempt<24;attempt++) {
+      const x=size*(.08+.84*giantRandom()),y=size*(.08+.84*giantRandom());
+      if(add(x,y,type,3.6,null,[0,1,2,3],true)) break;
     }
   }
   for(let tries=0;planets.length<count&&tries<count*95;tries++) {
@@ -396,7 +407,7 @@ function updateVision() {
         visible[y*cells+x]=1;
         p.explored[y*cells+x]=1;
       }
-      for(const planet of runtime.staticGrid.near(entity,radius+95)) {
+      for(const planet of runtime.staticGrid.near(entity,radius+MAX_PLANET_RADIUS/2)) {
         const distance=dist(entity,planet)-planet.r*.5;
         if(distance>radius||p.knowledge[planet.id]>=2) continue;
         const previous=p.knowledge[planet.id];
@@ -484,7 +495,7 @@ function planetDepletion(planet) {
 }
 
 function nearNavigationBodies(point,radius) {
-  return runtime.staticGrid.near(point,radius)
+  return runtime.staticGrid.near(point,Math.max(radius,MAX_PLANET_RADIUS+85))
     .concat(game.stars.filter(star=>Math.abs(star.x-point.x)<=radius&&Math.abs(star.y-point.y)<=radius));
 }
 function blockingBody(from,to,clearance=18,structures=[]) {

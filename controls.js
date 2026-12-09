@@ -6,7 +6,7 @@ function clickedEntities(point,hitPixels=13) {
 }
 function clickedPlanet(point,planetsVisible=ui.worldPlanets,hitPixels=9) {
   if(!planetsVisible) return null;
-  const radius=Math.max(132,hitPixels/view.zoom);
+  const radius=Math.max(MAX_PLANET_RADIUS+12,hitPixels/view.zoom);
   return runtime.staticGrid.near(point,radius).filter(planet=>known(human().id,planet)>0&&dist(planet,point)<=Math.max(planet.r+12,hitPixels/view.zoom))
     .sort((a,b)=>dist(a,point)-dist(b,point))[0];
 }

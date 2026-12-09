@@ -28,7 +28,7 @@ function generateStars(size,seed,starts,planets,time=0,buildings=[]) {
       const fromStart=Math.min(...starts.map(start=>dist(point,start)));
       if(fromStart<profile.range+220) continue;
       if(stars.some(star=>dist(point,star)<profile.range+STELLAR_PROFILES[star.type].range+210)) continue;
-      const crowded=terrain.near(point,profile.range+160).some(body=>{
+      const crowded=terrain.near(point,profile.range+MAX_PLANET_RADIUS).some(body=>{
         const clearance=body.startFor!=null?profile.range+20:profile.r+105;
         return dist(point,body)<body.r+clearance;
       });
