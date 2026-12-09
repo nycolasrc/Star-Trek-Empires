@@ -1289,6 +1289,20 @@ function drawConstructionGhost(ctx,t) {
       drawBioPipe(ctx,at(socket.base),socket,human().color,true);
     }
   } else valid=placementAllowed(owner,ui.mode.build,pos);
+  if(ui.mode.build==='watch'&&human().tech.watch_orbit) {
+    const active=valid?nearbyWatchPlanet(owner,pos):null;
+    const [left,top,right,bottom]=viewBounds();
+    const margin=MAX_PLANET_RADIUS+320;
+    ctx.save();
+    ctx.setLineDash([5/view.zoom,5/view.zoom]);
+    for(const planet of runtime.staticGrid.box(left-margin,top-margin,right+margin,bottom+margin)) {
+      if(known(owner,planet)<2) continue;
+      ctx.strokeStyle=planet===active?'#8bf0eb':'#8bf0eb70';
+      ctx.lineWidth=(planet===active?2:1)/view.zoom;
+      circle(ctx,planet.x,planet.y,watchOrbitLimit(planet));ctx.stroke();
+    }
+    ctx.restore();
+  }
   if(valid&&ui.mode.build==='wall') {
     for(const node of wallNeighbors(owner,pos)) drawWallField(ctx,node,pos,human().color,true);
   }

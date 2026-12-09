@@ -1067,6 +1067,10 @@ function inTractorRange(unit,target,position=unit) {
 }
 function latchTow(unit,target) {
   if(!shipOperational(unit)||!canTow(unit,target)||!inTractorRange(unit,target)) return false;
+  if(target.kind==='watch') {
+    delete target.watchOrbit;
+    target.watchOrbitPending=true;
+  }
   unit.current.latched=true;
   unit.mode='tow';
   unit.nav=null;
@@ -1181,10 +1185,19 @@ function advanceTow(unit,target,partners,dt) {
     notifyPlayer(unit.owner,'Reboque interrompido por um obstáculo.','warn');
     stopTowDestination(partners,order);return;
   }
+  if(!port&&target.kind==='watch'&&faction(target.owner).tech.watch_orbit) {
+    const planet=nearbyWatchPlanet(target.owner,order);
+    if(planet&&!watchOrbitInRange(origin,planet)&&startWatchOrbit(target,planet)) {
+      for(const partner of partners) finish(partner);
+      return;
+    }
+  }
   if(!arrived||++order.pathIndex<order.path.length) return;
   if(port&&target.owner!==unit.owner&&dist(port,target)<=conversionRadius(port,target)) {
     startConversion(target,port);
     for(const partner of partners) if(partner.current?.type==='tow') finish(partner);
+  } else if(!port&&startWatchOrbit(target)) {
+    for(const partner of partners) finish(partner);
   } else stopTowDestination(partners,order);
 }
 function stopTowDestination(ships,order) {
@@ -1204,6 +1217,11 @@ function advanceTowing(dt) {
     if(!canTow(ship,target)||!inTractorRange(ship,target)) continue;
     if(!targets.has(target)) targets.set(target,[]);
     targets.get(target).push(ship);
+  }
+  for(const building of game.buildings) {
+    if(!building.watchOrbitPending||targets.has(building)) continue;
+    delete building.watchOrbitPending;
+    if(alive(building)) startWatchOrbit(building);
   }
   for(const [target,ships] of targets) {
     const groups=[];
@@ -2198,6 +2216,7 @@ function advanceConstruction(building,amount) {
   faction(building.owner).battle.structuresBuilt++;
   building.shield=building.maxShield*.45;
   runtime.layoutVersion++;
+  if(!building.watchOrbitPending) startWatchOrbit(building);
   const def=BUILD[building.kind];
   const extra=def.capacity&&!game.config.noHangars?' · capacidade de '+populationCapacity(building.owner)+' naves':'';
   notifyPlayer(building.owner,def.name+' operacional'+extra+'.','info');
@@ -2223,6 +2242,11 @@ function completeProduction(building,task) {
     notifyPlayer(p.id,'Estágio tecnológico '+p.stage+' alcançado.','scan');
   } else {
     p.tech[task.key]=true;
+    if(task.key==='watch_orbit') {
+      for(const watch of buildingsOf(p.id)) {
+        if(watch.kind==='watch'&&!watch.watchOrbitPending&&alive(watch)) startWatchOrbit(watch);
+      }
+    }
     if(task.key==='galactic_vision'||WATCH_VISION_UPGRADES.some(([key])=>key===task.key)) {
       updateVision();
     } else if(task.key==='satellite_armor') {
@@ -2233,15 +2257,26 @@ function completeProduction(building,task) {
     notifyPlayer(p.id,'Pesquisa concluída · '+TECH[task.key].name+'.','scan');
   }
 }
-function toggleWatchOrbit(building,planet) {
-  if(building.kind!=='watch'||building.build<1||!planet||!faction(building.owner).tech.watch_orbit) return false;
-  if(building.watchOrbit?.planet===planet.id) {
-    delete building.watchOrbit;
-    return true;
+const watchOrbitLimit = planet => planet.r+320;
+function watchOrbitInRange(point,planet) {
+  const radius=dist(point,planet);
+  return radius>=planet.r+BUILD.watch.r+8&&radius<=watchOrbitLimit(planet);
+}
+function nearbyWatchPlanet(owner,point) {
+  let nearest=null,minGap=Infinity;
+  for(const planet of runtime.staticGrid.near(point,MAX_PLANET_RADIUS+320)) {
+    if(known(owner,planet)<2||!watchOrbitInRange(point,planet)) continue;
+    const gap=dist(point,planet)-planet.r;
+    if(gap<minGap) {nearest=planet;minGap=gap;}
   }
-  const radius=dist(building,planet);
-  if(known(building.owner,planet)<2||radius<planet.r+building.r+8||radius>planet.r+320) return false;
-  building.watchOrbit={planet:planet.id,radius};
+  return nearest;
+}
+function startWatchOrbit(building,planet) {
+  if(building.kind!=='watch'||building.build<1||building.conversion||!faction(building.owner).tech.watch_orbit) return false;
+  planet??=nearbyWatchPlanet(building.owner,building);
+  if(!planet||!watchOrbitInRange(building,planet)) return false;
+  building.watchOrbit={planet:planet.id,radius:dist(building,planet)};
+  delete building.watchOrbitPending;
   return true;
 }
 function advanceWatchOrbit(building,dt) {

@@ -126,7 +126,6 @@ function applyLanAction(owner,action) {
       if(!Array.isArray(action.entities)) return false;
       return scuttleEntities(owner,action.entities.map(at));
     }
-    case 'watchOrbit':return Boolean(building&&Number.isInteger(action.planet)&&toggleWatchOrbit(building,planetAt(action.planet)));
     case 'order': {
       const order=ship&&lanShipOrder(ship,action.order);
       if(!order||action.append&&!canQueueOrder(ship)) return false;

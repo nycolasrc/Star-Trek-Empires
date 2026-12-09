@@ -242,8 +242,8 @@ const TECH = {
   scan_calibration:{name:'Calibração de sondas',time:21,cost:[85,55,40,0],stage:1,description:scanResearchDescription('scan_calibration')},
   scan_automation:{name:'Análise automatizada',time:26,cost:[110,90,75,12],stage:2,requires:'scan_calibration',description:scanResearchDescription('scan_automation')},
   stellar_mapping:{name:'Cartografia estelar',time:32,cost:[110,105,128,30],stage:3,requires:'scan_automation',description:scanResearchDescription('stellar_mapping')+' Amplia a órbita de leitura.'},
-  deep_space_survey:{name:'Sondagem de espaço profundo',time:38,cost:[180,155,170,45],stage:4,requires:'stellar_mapping',description:scanResearchDescription('deep_space_survey')},
-  watch_orbit:{name:'Vigilância orbital I',time:22,cost:[75,55,35,0],stage:1,description:'Permite orbitar planetas próximos. Com o posto selecionado, clique com o botão direito no planeta para entrar ou sair da órbita. Reduz a manutenção de suprimentos do posto em 25%.'},
+  deep_space_survey:{name:'Sondagem de espaço profundo',time:38,cost:[270,235,255,70],stage:4,requires:'stellar_mapping',description:scanResearchDescription('deep_space_survey')},
+  watch_orbit:{name:'Vigilância orbital I',time:22,cost:[75,55,35,0],stage:1,description:'Postos construídos ou rebocados para perto de um planeta conhecido entram em órbita automaticamente. Reduz a manutenção de suprimentos do posto em 25%.'},
   watch_orbit_3:{name:'Vigilância orbital III',time:36,cost:[145,100,95,20],stage:3,requires:'watch_orbit',description:'Eleva para 50% a redução na manutenção de suprimentos do Posto de Vigia.'},
   galactic_vision:{name:'Visão Galáctica',time:60,cost:[350,250,550,160],stage:4,description:'Revela todo o mapa e mantém a visão atualizada em tempo real. Planetas ainda exigem escaneamento para liberar a extração.'},
   ...Object.fromEntries(WATCH_VISION_UPGRADES.map(([key,radius],index)=>[key,{
