@@ -22,7 +22,7 @@ const REPLICA_HISTORY=240;
 const html=path.join(__dirname,'meridiano-estelar.html');
 const core=new vm.Script(['data','simulation','stellar','meteors','walls','game-modes','ai','lan-actions']
   .map(name=>fs.readFileSync(path.join(__dirname,name+'.js'),'utf8')).join('\n')+
-  '\nglobalThis.engine={createGame,tick,applyLanAction,ally,visibleEntity,fogAt,known,dominationCounts,modeStandings,surrenderPlayer,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
+  '\nglobalThis.engine={createGame,tick,applyLanAction,ally,visibleEntity,fogAt,known,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
 const template=vm.createContext();
 core.runInContext(template);
 const {defaults,colors,civilizations,teams,mapSizes,modeSettings,extraModes}=template.engine;
@@ -49,6 +49,7 @@ function roomSettings(input) {
     }
     if(key==='domination'&&Number.isInteger(value)&&value>=1&&value<=100) settings.domination=value;
   }
+  template.engine.normalizeHordeInterval(settings);
   settings.maxStage=Math.max(settings.maxStage,settings.stage);
   return settings;
 }
@@ -162,7 +163,7 @@ function publish(frame) {
     frame.paintVersion=game.paintVersion;
   }
   frame.summary={time:game.time,relations:{...game.relations},marketPrices:[...game.marketPrices],hazard:game.hazard,
-    hazardUntil:game.hazardUntil,hordeWave:game.hordeWave,nextHorde:game.nextHorde,lanWinners:game.lanWinners||null,dominationWinner:game.dominationWinner??null,layout:runtime.layoutVersion,
+    hazardUntil:game.hazardUntil,hordeWave:game.hordeWave,hordeWaveSize:game.hordeWaveSize,nextHorde:game.nextHorde,lanWinners:game.lanWinners||null,dominationWinner:game.dominationWinner??null,layout:runtime.layoutVersion,
     effects:runtime.effects.slice(),
     timedStandings:game.config.victory==='timed'?engine.modeStandings('timed'):undefined,
     dominationTotals:game.config.victory==='domination'?[...engine.dominationCounts()]:undefined};

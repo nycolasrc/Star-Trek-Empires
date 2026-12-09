@@ -1,17 +1,28 @@
 const EXTRA_MODES = [['timed','Limite de Tempo'],['horde','Horda'],['paint','Pintura Galáctica']];
 const MODE_SETTINGS = {
   timeLimit:{mode:'timed',label:'Limite de tempo (min)',min:1,max:180},
-  hordeInterval:{mode:'horde',label:'Intervalo entre hordas (min)',min:1,max:15},
+  hordeInterval:{mode:'horde',label:'Intervalo entre hordas (minutos)',min:0,max:15},
+  hordeSeconds:{mode:'horde',label:'Intervalo entre hordas (segundos)',min:0,max:59,help:'Use minutos e segundos juntos. Intervalo mínimo de 10 segundos.'},
   hordeGoal:{mode:'horde',label:'Quantidade de hordas',min:1,max:100},
   paintGoal:{mode:'paint',label:'Mapa a pintar (%)',min:1,max:100}
 };
 const LEGACY_HORDE_GOAL=10;
-const HORDE_ATTACKERS_PER_BASE=4;
-const HORDE_METEOR_LIMIT=8*HORDE_ATTACKERS_PER_BASE*4;
+const MAX_HORDE_METEORS=50;
+const HORDE_METEOR_LIMIT=MAX_HORDE_METEORS*11;
+const MIN_HORDE_INTERVAL=10;
 
 function modeSetting(key,value) {
   const {min,max}=MODE_SETTINGS[key];
   return Number.isFinite(value)?clamp(Math.round(value),min,max):DEFAULTS[key];
+}
+
+function hordeInterval(config) {
+  return Math.max(MIN_HORDE_INTERVAL,modeSetting('hordeInterval',config.hordeInterval)*60+
+    modeSetting('hordeSeconds',config.hordeSeconds));
+}
+
+function normalizeHordeInterval(config) {
+  if(config.hordeInterval===0) config.hordeSeconds=hordeInterval(config);
 }
 
 function paintGridSize(size) {
@@ -22,6 +33,7 @@ function initGameMode() {
   if(game.config.victory==='horde') {
     game.config.hordeGoal??=LEGACY_HORDE_GOAL;
     game.hordeWave??=0;
+    if(!Number.isSafeInteger(game.hordeBaseCursor)||game.hordeBaseCursor<0) game.hordeBaseCursor=0;
     for(const player of game.players) {
       player.hordeStation??=game.buildings.find(base=>base.owner===player.id&&base.kind==='base'&&alive(base))?.id;
     }
@@ -30,7 +42,7 @@ function initGameMode() {
       delete meteor.approachSpeed;
       delete meteor.approachDistance;
     }
-    game.nextHorde??=modeSetting('hordeInterval',game.config.hordeInterval)*60;
+    game.nextHorde??=hordeInterval(game.config);
   }
   if(game.config.victory==='paint') {
     game.territory??=[];
@@ -97,37 +109,63 @@ function modeWinners(goal,remaining) {
   return standings.filter(team=>team.score===leader.score).flatMap(team=>team.members);
 }
 
+function hordeSpawnPoint(index,count,sides,base) {
+  const size=game.size,band=Math.floor(index/4);
+  const fraction=(band+.12+.76*randomState(game))/Math.ceil(count/4);
+  const along=fraction*size;
+  const points=[{x:along,y:0},{x:size,y:along},{x:size-along,y:size},{x:0,y:size-along}];
+  const first=(index+band)%sides.length;
+  for(let i=0;i<sides.length;i++) {
+    const point=points[sides[(first+i)%sides.length].side];
+    if(dist(point,base)>=650) return point;
+  }
+  return points.reduce((farthest,point)=>dist(point,base)>dist(farthest,base)?point:farthest);
+}
+
 function scheduleHorde() {
   const goal=hordeGoal();
   if(game.time<game.nextHorde||game.hordeWave>=goal) return;
   const bases=game.players.filter(player=>!player.defeated).map(hordeCommandStation).filter(Boolean);
-  const progress=game.hordeWave/Math.max(1,goal-1);
-  const count=1+Math.min(HORDE_ATTACKERS_PER_BASE-1,Math.floor(progress*HORDE_ATTACKERS_PER_BASE));
-  if(game.meteors.length+count*bases.length>HORDE_METEOR_LIMIT) return;
+  if(!bases.length) return;
+  const progress=game.hordeWave/(MODE_SETTINGS.hordeGoal.max-1);
+  const expected=2+(MAX_HORDE_METEORS-2)*progress**1.6;
+  const spread=2+Math.floor(3*progress);
+  const min=Math.max(2,Math.floor(expected-spread));
+  const max=Math.min(MAX_HORDE_METEORS,Math.ceil(expected+spread));
+  if(game.meteors.length+max>HORDE_METEOR_LIMIT) return;
   const wave=++game.hordeWave;
-  game.nextHorde=game.time+modeSetting('hordeInterval',game.config.hordeInterval)*60;
-  const corners=[{x:0,y:0},{x:game.size,y:0},{x:game.size,y:game.size},{x:0,y:game.size}];
-  for(const base of bases) {
-    const approaches=corners.map(start=>{
-      const blocked=game.planets.reduce((total,planet)=>total+Number(
-        collisionTime(start,base,planet,planet,planet.r+72)!==null),0);
-      return {start,blocked,order:randomState(game)};
-    }).sort((a,b)=>a.blocked-b.blocked||a.order-b.order);
-    for(let i=0;i<count;i++) {
-      const {start}=approaches[i];
-      const distance=dist(start,base);
-      const direction=Math.atan2(base.y-start.y,base.x-start.x);
-      const type=Math.min(METEORS.length-1,Math.floor((progress+i*.07)*METEORS.length));
-      const meteor=addMeteor(type,start,direction,distance+200);
-      meteor.horde=true;
-      meteor.hp=meteor.maxHp=Math.round(meteor.hp*(1+.55*progress));
-      meteor.damage=Math.round(meteor.damage*(1+.28*progress));
-      const arrival=clamp(distance/90,35,150)+i*6;
-      meteor.speed=distance/arrival;
-    }
+  const count=wave===MODE_SETTINGS.hordeGoal.max?MAX_HORDE_METEORS:
+    min+Math.floor(randomState(game)*(max-min+1));
+  game.hordeWaveSize=count;
+  const interval=hordeInterval(game.config);
+  game.nextHorde+=interval;
+
+  const sides=range(4,side=>({side,order:randomState(game)})).sort((a,b)=>a.order-b.order);
+  const large=Math.floor(count*.12*progress);
+  const medium=Math.floor((count-large)*.35*progress);
+  const types=range(count,index=>({type:index<large?2:index<large+medium?1:0,order:randomState(game)}))
+    .sort((a,b)=>a.order-b.order);
+  const cursor=game.hordeBaseCursor;
+  game.hordeBaseCursor=(cursor+count)%bases.length;
+  const ranks=Math.ceil(count/bases.length);
+  const flightTime=Math.min(interval*7,Math.max(clamp(game.size*.62/90,45,140),game.size/500));
+  // Stagger impacts at each base without changing a meteor's speed after launch.
+  const arrivalGap=ranks>1?Math.min(6,interval*.78/(ranks-1)):0;
+  for(let index=0;index<count;index++) {
+    const base=bases[(cursor+index)%bases.length];
+    const start=hordeSpawnPoint(index,count,sides,base);
+    const distance=dist(start,base);
+    const direction=Math.atan2(base.y-start.y,base.x-start.x);
+    const meteor=addMeteor(types[index].type,start,direction,distance+200);
+    meteor.horde=true;
+    meteor.planetLossScale=Math.min(1,10/count);
+    meteor.hp=meteor.maxHp=Math.round(meteor.hp*(1+.24*progress));
+    meteor.damage=Math.round(meteor.damage*(1+.18*progress));
+    const arrival=flightTime+Math.floor(index/bases.length)*arrivalGap+randomState(game)*4;
+    meteor.speed=distance/arrival;
   }
   for(const player of game.players) if(player.human&&!player.defeated) {
-    notifyPlayer(player.id,'Horda '+wave+'/'+goal+' · Meteoros detectados nos cantos do mapa.','warn','meteor');
+    notifyPlayer(player.id,'Horda '+wave+'/'+goal+' · '+count+' meteoros surgiram nas bordas do mapa.','warn','meteor');
   }
 }
 
@@ -214,32 +252,4 @@ function seekPaintSector(unit) {
     }
   }
   unit.wake=game.time+3;
-}
-
-function aiPaintRoute(player,ship) {
-  if(!ship||ship.current?.type==='move') return;
-  const n=paintGridSize(game.size), step=game.size/n, owner=runtime.paintOwners.get(player.id);
-  const source=paintCellId(ship,n,step);
-  const x=source%n,y=Math.floor(source/n);
-  let target=null;
-  let best=-Infinity;
-  for(let i=0;i<18;i++) {
-    const angle=TAU*i/18;
-    const length=3+player.difficulty+randomState(game)*5;
-    const column=clamp(Math.round(x+Math.cos(angle)*length),0,n-1);
-    const row=clamp(Math.round(y+Math.sin(angle)*length),0,n-1);
-    const lengthInCells=Math.hypot(column-x,row-y);
-    if(lengthInCells<2) continue;
-    let score=0;
-    for(let j=1;j<=6;j++) {
-      const id=Math.round(x+(column-x)*j/6)+n*Math.round(y+(row-y)*j/6);
-      if(runtime.paintCells.get(id)?.owner!==owner) score++;
-    }
-    score+=lengthInCells*.11;
-    if(score>best) {
-      target=navigablePoint((column+.5)*step,(row+.5)*step);
-      best=score;
-    }
-  }
-  if(target) command(ship,{type:'move',...target});
 }

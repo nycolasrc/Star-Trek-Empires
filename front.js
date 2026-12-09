@@ -76,10 +76,10 @@ function fields(settings=lobby,prefix='opt-') {
   const goalField='<div class="field domination-field" data-victory-field="domination"'+(settings.victory==='domination'?'':' hidden')+'><label for="'+prefix+'domination">Meta de dominação (%)</label>'+
     '<input type="number" id="'+prefix+'domination" data-key="domination" inputmode="numeric" min="1" max="100" step="1" value="'+dominationPercent(settings.domination)+'">'+
     '<small>Conclua o escaneamento para dominar um planeta. Os planetas aliados somam na meta da equipe.</small></div>';
-  const modeFields=Object.entries(MODE_SETTINGS).map(([key,{mode,label,min,max}])=>
+  const modeFields=Object.entries(MODE_SETTINGS).map(([key,{mode,label,min,max,help}])=>
     '<div class="field" data-victory-field="'+mode+'"'+(settings.victory===mode?'':' hidden')+'><label for="'+prefix+key+'">'+label+'</label>'+
     '<input type="number" id="'+prefix+key+'" data-key="'+key+'" inputmode="numeric" min="'+min+'" max="'+max+'" step="1" value="'+
-    modeSetting(key,settings[key])+'"></div>').join('');
+    modeSetting(key,settings[key])+'">'+(help?'<small>'+help+'</small>':'')+'</div>').join('');
   return options.map(([key,label,items])=>'<div class="field"><label for="'+prefix+key+'">'+label+'</label><select id="'+prefix+key+
     '" data-key="'+key+'">'+selectOptions(items,key==='grouped'?Number(settings[key]):settings[key])+'</select></div>'+(key==='victory'?goalField+modeFields:'')).join('')+
     '<div class="field"><label for="'+prefix+'seed">Semente procedural</label><input id="'+prefix+'seed" data-key="seed" maxlength="48" value="'+
@@ -248,6 +248,10 @@ $('lobby').addEventListener('change',event=>{
   lobby[key]=el.type==='checkbox'?el.checked:typeof lobby[key]==='number'?Number(el.value):el.value;
   if(key==='victory') for(const field of $('options').querySelectorAll('[data-victory-field]')) field.hidden=field.dataset.victoryField!==lobby.victory;
   if(Object.hasOwn(MODE_SETTINGS,key)) el.value=lobby[key]=modeSetting(key,el.valueAsNumber);
+  if(key==='hordeInterval'||key==='hordeSeconds') {
+    normalizeHordeInterval(lobby);
+    $('opt-hordeSeconds').value=lobby.hordeSeconds;
+  }
   if(key==='domination') el.value=lobby.domination=dominationPercent(el.valueAsNumber);
   if(key==='grouped') lobby[key]=Boolean(Number(el.value));
   if(key==='stage'&&lobby.maxStage<lobby.stage) {

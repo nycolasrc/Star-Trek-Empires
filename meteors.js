@@ -74,7 +74,7 @@ function collisionTime(from,to,targetFrom,targetTo,radius) {
   return time<=1?time:null;
 }
 function impactPlanet(meteor,planet) {
-  const {planetLoss}=METEORS[meteor.type];
+  const planetLoss=METEORS[meteor.type].planetLoss*(meteor.planetLossScale??1);
   const hadReserves=planet.reserves.some(amount=>amount>0);
   planet.reserves=planet.reserves.map(amount=>{
     const remaining=amount*(1-planetLoss);

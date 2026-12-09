@@ -260,7 +260,7 @@ const TEAMS = [
   {name:'Cinza',color:'#808080'}, {name:'Laranja',color:'#ff8000'}
 ];
 const COLORS = TEAMS.slice(1).map(team=>team.color);
-const DEFAULTS = {map:'frontier',size:1,density:1,deposits:1,initial:1,stage:1,maxStage:4,pop:150,speed:1,difficulty:1,victory:'conquest',domination:60,timeLimit:30,hordeInterval:2,hordeGoal:100,paintGoal:35,centerStarts:false,visibility:'hidden',events:true,meteors:true,stars:true,peace:0,seed:'',locked:true,diplomacy:true,vision:true,sharedWin:true,commerce:true,grouped:true,cheats:false,maxResearch:false,noHangars:false,instantProduction:false};
+const DEFAULTS = {map:'frontier',size:1,density:1,deposits:1,initial:1,stage:1,maxStage:4,pop:150,speed:1,difficulty:1,victory:'conquest',domination:60,timeLimit:30,hordeInterval:2,hordeSeconds:0,hordeGoal:100,paintGoal:35,centerStarts:false,visibility:'hidden',events:true,meteors:true,stars:true,peace:0,seed:'',locked:true,diplomacy:true,vision:true,sharedWin:true,commerce:true,grouped:true,cheats:false,maxResearch:false,noHangars:false,instantProduction:false};
 const dominationPercent=value=>Number.isFinite(value)?clamp(Math.round(value),1,100):DEFAULTS.domination;
 const CAMPAIGNS = [
   {name:'Primeiro sinal',desc:'Escaneie três planetas fora dos arquivos iniciais.',goal:'scan',size:0,map:'islands',seed:'Primeiro Sinal'},

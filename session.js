@@ -244,7 +244,8 @@ function validSnapshot(candidate) {
   if(candidate.config.victory==='horde'&&(!Number.isInteger(candidate.hordeWave)||candidate.hordeWave<0||
     candidate.hordeWave>modeSetting('hordeGoal',candidate.config.hordeGoal??LEGACY_HORDE_GOAL)||
     !Number.isFinite(candidate.nextHorde)||candidate.meteors?.some(m=>m.horde&&
-      (m.speed<=0||m.approachSpeed!==undefined&&(!Number.isFinite(m.approachSpeed)||m.approachSpeed<=0))))) return false;
+      (m.speed<=0||m.approachSpeed!==undefined&&(!Number.isFinite(m.approachSpeed)||m.approachSpeed<=0)||
+        m.planetLossScale!==undefined&&(!Number.isFinite(m.planetLossScale)||m.planetLossScale<=0||m.planetLossScale>1))))) return false;
   const cells=paintGridSize(candidate.size)**2;
   if(candidate.config.victory==='paint'&&(!Array.isArray(candidate.territory)||candidate.territory.length>cells||
     new Set(candidate.territory.map(cell=>cell?.id)).size!==candidate.territory.length||

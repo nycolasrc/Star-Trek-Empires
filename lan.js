@@ -376,6 +376,8 @@ $('lanConfig').addEventListener('change',event=>{
     settings[key]=key==='domination'?dominationPercent(field.valueAsNumber):Object.hasOwn(MODE_SETTINGS,key)?modeSetting(key,field.valueAsNumber):field.type==='checkbox'?field.checked:key==='grouped'?Boolean(Number(field.value)):
       typeof settings[key]==='number'?Number(field.value):field.value;
   }
+  normalizeHordeInterval(settings);
+  $('lan-opt-hordeSeconds').value=settings.hordeSeconds;
   if(event.target.dataset.key==='maxStage'&&settings.stage>settings.maxStage) {
     settings.stage=settings.maxStage;
     $('lan-opt-stage').value=String(settings.stage);

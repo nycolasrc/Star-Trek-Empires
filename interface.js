@@ -886,6 +886,7 @@ function refreshHud(force=false) {
       progress+='<br>Estações de Comando ativas '+surviving+'/'+commanders.length;
       if(p.defeated&&surviving) progress+='<br>Sua Estação de Comando foi perdida.';
     }
+    if(game.hordeWaveSize) progress+='<br>Meteoros da última horda '+number(game.hordeWaveSize);
     if(incoming) progress+='<br>Meteoros no mapa '+number(incoming);
     if(game.hordeWave<hordeGoal()) progress+='<br>Próxima horda em '+clockLabel(Math.max(0,Math.ceil(game.nextHorde-game.time)));
     updateMarkup($('mission'),'<b>'+title+'</b><br>'+progress+treatyLabel);
