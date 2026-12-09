@@ -988,6 +988,13 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .colored-standings{gap:3px}
 .colored-standing{grid-template-columns:24px minmax(0,1fr) auto;gap:7px;min-height:21px;padding:2px 5px 2px 2px;border-radius:3px;background:color-mix(in srgb,var(--standing-color) 22%,#101b2b)}
 .standing-swatch{display:block;width:24px;height:15px;border:1px solid #dceafa66;border-radius:2px;background:var(--standing-color)}
+#mission:has(.domination-standings){width:min(198px,100%);max-width:none;padding-block:5px}
+.domination-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.domination-heading>span{white-space:nowrap}
+.domination-standings{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;border-top:0;margin-top:4px;padding-top:0}
+.domination-standing{grid-template-columns:minmax(0,1fr) auto;gap:3px;padding:1px 4px;min-height:19px;border:1px solid transparent;border-inline-start:3px solid var(--standing-color);border-radius:3px;background:color-mix(in srgb,var(--standing-color) 17%,#101b2b)}
+.domination-standing[aria-current="true"]{border-block-color:#93b5cb;border-inline-end-color:#93b5cb}
+.domination-team{color:#b7ccde;font-size:.9em}
 #mission:has(.timed-standings){width:min(220px,100%);max-width:none}
 .timed-standings .mission-standing{grid-template-columns:8px minmax(0,1fr) auto auto}
 .timed-standings b{grid-column:4}

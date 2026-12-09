@@ -681,27 +681,37 @@ function refreshFleetTotals(owner) {
     if(value.textContent!==count) value.textContent=count;
   }
 }
+const standingColor = player => /^#(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(player.color)?player.color:'#8295ab';
+function dominationScoreboard(viewer,required) {
+  const ownTeam=teamOwner(viewer);
+  const rows=modeStandings('domination').map(team=>{
+    const player=faction(team.owner);
+    const own=team.members.includes(viewer.id)||viewer.defeated&&game.config.locked&&team.owner===ownTeam;
+    const label=team.label+(own?' (sua)':'')+' · '+number(team.score)+' de '+number(required)+' planetas';
+    const short=team.team?'#'+team.team:player.name;
+    return '<li class="mission-standing domination-standing" style="--standing-color:'+standingColor(player)+'"'+
+      (own?' aria-current="true"':'')+'><span class="visually-hidden">'+safe(label)+'</span>'+
+      '<span class="domination-team" aria-hidden="true">'+safe(short)+'</span>'+
+      '<b aria-hidden="true">'+number(team.score)+'</b></li>';
+  }).join('');
+  return '<ul class="mission-standings domination-standings" aria-label="Planetas dominados por equipe">'+rows+'</ul>';
+}
 function missionStandings(goal,viewer) {
   const timed=goal==='timed';
-  const domination=goal==='domination';
   const standings=modeStandings(goal);
   const leadingScore=timed?standings.find(team=>team.active)?.score:null;
   const tied=timed&&standings.filter(team=>team.active&&team.score===leadingScore).length>1;
   if(timed) standings.sort((a,b)=>Number(b.active)-Number(a.active));
   const ownTeam=teamOwner(viewer);
-  const cells=goal==='paint'?paintGridSize(game.size)**2:0;
-  const required=domination?dominationRequired():0;
+  const cells=timed?0:paintGridSize(game.size)**2;
   const rows=standings.map(team=>{
     const player=faction(team.owner);
-    const teamLabel=team.label||(player.team?'Equipe '+player.team:player.name);
-    const own=domination?team.members.includes(viewer.id)||viewer.defeated&&game.config.locked&&team.owner===ownTeam:
-      team.owner===ownTeam;
-    const label=teamLabel+(own?' (sua)':'');
-    const score=timed?number(team.score)+' pts':domination?number(team.score)+' / '+number(required):
+    const teamLabel=player.team?'Equipe '+player.team:player.name;
+    const label=teamLabel+(team.owner===ownTeam?' (sua)':'');
+    const score=timed?number(team.score)+' pts':
       (Math.floor(team.score*10000/cells)/100).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
     if(!timed) {
-      const color=/^#(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(player.color)?player.color:'#8295ab';
-      return '<li class="mission-standing colored-standing" style="--standing-color:'+color+'">'+
+      return '<li class="mission-standing colored-standing" style="--standing-color:'+standingColor(player)+'">'+
         '<span class="standing-swatch" aria-hidden="true"></span>'+
         '<span title="'+safe(label)+'">'+safe(label)+'</span><b>'+score+'</b></li>';
     }
@@ -712,7 +722,7 @@ function missionStandings(goal,viewer) {
       '<span title="'+safe(label)+'">'+safe(label)+'</span>'+status+'<b>'+score+'</b></li>';
   }).join('');
   return '<ul class="mission-standings '+(timed?'timed-standings':'colored-standings')+'" aria-label="'+
-    (timed?'Pontuação por equipe':domination?'Planetas dominados por equipe':'Área pintada por equipe')+'">'+rows+'</ul>';
+    (timed?'Pontuação por equipe':'Área pintada por equipe')+'">'+rows+'</ul>';
 }
 function refreshHud(force=false) {
   if(!game||$('operation').hidden) return;
@@ -854,13 +864,15 @@ function refreshHud(force=false) {
   $('routes').setAttribute('aria-pressed',String(ui.routes));
   const count=game.players.filter(rival=>!rival.defeated&&opposed(p.id,rival.id)).length;
   const treaty=peaceRemaining();
-  const treatyLabel=treaty===Infinity?' · Tratado infinito':treaty>0?' · Tratado '+clockLabel(treaty):'';
+  const treatyStatus=treaty===Infinity?'Tratado infinito':treaty>0?'Tratado '+clockLabel(treaty):'';
+  const treatyLabel=treatyStatus?' · '+treatyStatus:'';
   const title=game.mission?.name||{conquest:'Conquista',domination:'Dominação por planetas',economy:'Supremacia econômica',science:'Supremacia científica',sandbox:'Partida livre'}[game.config.victory]||EXTRA_MODES.find(([id])=>id===game.config.victory)?.[1];
   const goal=game.mission?.goal||game.config.victory;
   if(goal==='domination') {
     const required=dominationRequired();
-    updateMarkup($('mission'),'<b>'+title+'</b><br>Meta <b>'+number(required)+(required===1?' planeta':' planetas')+
-      '</b> ('+dominationPercent(game.config.domination)+'%)'+treatyLabel+missionStandings(goal,p)+
+    updateMarkup($('mission'),'<div class="domination-heading"><b>'+safe(game.mission?.name||'Dominação')+'</b><span>Meta <b>'+
+      number(required)+'</b><span class="visually-hidden"> '+(required===1?'planeta':'planetas')+'</span></span></div>'+
+      dominationScoreboard(p,required)+(treatyStatus?'<small>'+treatyStatus+'</small>':'')+
       '<span class="mission-scan-key">Em escaneamento</span>');
     return;
   }

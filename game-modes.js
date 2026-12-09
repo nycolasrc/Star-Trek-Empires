@@ -100,7 +100,7 @@ function dominationStandings() {
         coalition.length===active.filter(member=>member.team===player.team).length;
       const owner=originalTeam?teamOwner(player):player.id;
       const label=originalTeam?'Equipe '+player.team:coalition.map(member=>member.name).join(' + ');
-      standings.set(key,{owner,score:total,label,members:[]});
+      standings.set(key,{owner,score:total,label,team:originalTeam?player.team:0,members:[]});
     }
     standings.get(key).members.push(player.id);
   }
