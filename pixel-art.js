@@ -74,10 +74,24 @@ const HULL_ART = {
     '#####..#+#..#####','#o*o#####o#####o#','#@++o+o@@@o+o++@#',
     '#o*o#####o#####o#','#####..#+#..#####','......#ooo#......','.......###.......'
   ]},
-  worker:{color:'#ffc07b',rows:[
-    '..#########....','..#o+***+o##...','###o+***+o++##.',
-    '#*o+oooo++o#..#','#@+oo**oooo+#+#','#@+oo**oooo+#+#',
-    '#*o+oooo++o#..#','###o+***+o++##.','..#o+***+o##...','..#########....'
+  worker:{color:'#efbd69',colors:{B:'#75c8df',b:'#32657b',x:'#54412a',Y:'#f2c35a'},rows:[
+    '....................',
+    '..#####.........###.',
+    '.#o+++o#######.#xYo#',
+    '#Eo++o#+o#o+o###Yxo#',
+    '#Eo++o#o+#YxYx##xYo#',
+    '.#o+++o###xYxY##Yxo#',
+    '..###############o#.',
+    '..#o+oo*oo++ooo#....',
+    '.#Eo+o+o+o++oBBb#...',
+    '..#o+oo*oo++ooo#....',
+    '..###############o#.',
+    '.#o+++o###xYxY##Yxo#',
+    '#Eo++o#o+#YxYx##xYo#',
+    '#Eo++o#+o#o+o###Yxo#',
+    '.#o+++o#######.#xYo#',
+    '..#####.........###.',
+    '....................'
   ]},
   scout:{color:'#9effeb',rows:[
     '...###..........','....#o##........','.....#o+###.....',
@@ -149,7 +163,7 @@ for(const [key,{rows,palette}] of Object.entries(HUD_ICON_ART)) {
 function paintRoleSprite(ctx,art,civ,accent=art.color) {
   const [shadow,mid,light,edge]=CIVS[civ].hull;
   paintPixelRows(ctx,art.rows,{'#':shadow,'+':mid,o:light,'*':accent,'@':edge,'!':CIVS[civ].weapon,E:CIVS[civ].engine,...art.colors},2);
-  if(art===HULL_ART.worker||art===HULL_ART.scout) {
+  if(art===HULL_ART.scout) {
     ctx.fillStyle=CIVS[civ].engine;
     ctx.fillRect(5,19,3,2);
   }
@@ -197,13 +211,7 @@ function paintDefenseYard(ctx,civ,fleetColor) {
 }
 
 const FERENGI_SUPPORT_ART = {
-  worker:{color:'#ffb562',rows:[
-    '....######.###.....','...#o++++###o+##...','..#o+***++#o+*+#...',
-    '.##o++++++#o++##...','#o+o@@oooooo+oooo#.',
-    '#!+++ooooo++++o@@o#','#!+++ooooo++++o@@o#',
-    '#o+o@@oooooo+oooo#.','.##o++++++#o++##...',
-    '..#o+***++#o+*+#...','...#o++++###o+##...','....######.###.....'
-  ]},
+  worker:HULL_ART.worker,
   scout:{color:'#ffe099',rows:[
     '....###............','...#o+o#...........','....#++o##.........',
     '.....#++oo##.......','..#####o+oo+###....',
