@@ -925,6 +925,7 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
     const selected=ui.selected.has(e.id);
     const inspected=ui.inspectedEntity===e.id;
     const target=attackTargets.get(e.id);
+    const displayRadius=e.kind==='base'&&!thin?structureSpriteSize(e)*.47:e.r;
     const operating=e.structure||shipOperational(e);
     const visibility=e.cloak?.35:operating?1:.5;
     ctx.globalAlpha=visibility*(e.structure&&e.build<1?.65:1);
@@ -993,10 +994,10 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
     }
     if(selected) {
       ctx.strokeStyle=color;ctx.lineWidth=1.1/view.zoom;
-      circle(ctx,x,y,Math.max((thin&&!e.structure?7:11)/view.zoom,e.r*(e.structure?1.13:1.30)));ctx.stroke();
+      circle(ctx,x,y,Math.max((thin&&!e.structure?7:11)/view.zoom,displayRadius*(e.structure?1.13:1.30)));ctx.stroke();
     }
     if(selected||inspected||target||!thin&&e.lastHit>game.time-3||!thin&&e.structure&&e.build<1) {
-      const r=Math.max(e.r,12/view.zoom),barWidth=r*1.53;
+      const r=Math.max(displayRadius,12/view.zoom),barWidth=r*1.53;
       const barX=x-barWidth/2,barY=y-r-8/view.zoom;
       ctx.fillStyle='#1a2536';ctx.fillRect(barX,barY,barWidth,3/view.zoom);
       ctx.fillStyle=e.hp>e.maxHp*.33?'#8feaaf':'#fd899d';

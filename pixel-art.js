@@ -775,10 +775,14 @@ function paintCommandBase(ctx,civ,fleetColor,compact) {
     ctx.stroke();
   };
   const girder=(points,width)=>{
+    if(!compact) rail(points.map(([x,y])=>[x,y+4]),width+4,dark);
     rail(points,width+4,dark);
     rail(points,width,shadow);
     rail(points,width-2,mid);
-    if(!compact) rail(points,1,light);
+    if(!compact) {
+      rail(points.map(([x,y])=>[x,y-width/4]),1,light);
+      rail(points.map(([x,y])=>[x,y+width/3]),1,shadow);
+    }
   };
   const arc=(start,end,rx,ry,width)=>{
     const points=Array.from({length:25},(_,i)=>atAngle(start+(end-start)*i/24,rx,ry));
@@ -795,8 +799,11 @@ function paintCommandBase(ctx,civ,fleetColor,compact) {
     fill(shadow,x+2,y+3,size-4,size-5);
     fill(accent,x+size/2-2,y+size/2-1,4,3);
     if(!compact) {
+      fill(dark,x,y+size,size,3);
+      fill(shadow,x+1,y+size,size-2,2);
       fill(edge,x+size-3,y+3,1,size-5);
       fill(engine,x+2,y+size-2,2,1);
+      if(size>=8) fill(light,x+2,y+3,2,1);
     }
   };
   const angles=Array.from({length:civ===0?8:6},(_,i)=>i*TAU/(civ===0?8:6)-Math.PI/2);
@@ -816,6 +823,14 @@ function paintCommandBase(ctx,civ,fleetColor,compact) {
   if(civ===0) {
     for(const angle of angles) girder([[48,48],atAngle(angle,37,33)],5);
     arc(0,TAU,37,33,7);
+    if(!compact) {
+      const windows=Array.from({length:40},(_,i)=>atAngle((i+.5)*TAU/40,37,33));
+      for(const [x,y] of windows) {
+        fill(shadow,Math.round(x)-1,Math.round(y)+2,3,2);
+        fill(engine,Math.round(x),Math.round(y)+2,1,1);
+      }
+      arc(0,TAU,20,17,4);
+    }
     for(const angle of angles) module(...atAngle(angle,37,33),8);
   } else if(civ===1) {
     const towers=angles.map(angle=>atAngle(angle,37));
@@ -844,6 +859,12 @@ function paintCommandBase(ctx,civ,fleetColor,compact) {
     }
   }
   arc(0,TAU,14,13,7);
+  if(!compact) {
+    const dome=Array.from({length:25},(_,i)=>atAngle(i*TAU/24,8,6));
+    rail(dome.map(([x,y])=>[x,y+5]),5,shadow);
+    rail(dome,5,mid);
+    rail(dome.slice(12,24),2,edge);
+  }
   fill(shadow,39,40,18,16);
   fill(light,43,42,10,12);
   fill(mid,45,43,6,10);
