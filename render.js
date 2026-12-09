@@ -616,20 +616,34 @@ function drawCaptureNumber(ctx,id,x,y,size,unit,color) {
   ctx.lineJoin='round';ctx.lineWidth=3*unit;
   ctx.strokeStyle='#080e1a';ctx.fillStyle=color;
   const text=String(id+1).padStart(2,'0');
-  ctx.strokeText(text,x,y);ctx.fillText(text,x,y);
+  ctx.strokeText(text,x,y);
+  ctx.save();ctx.globalAlpha*=.72;ctx.fillText(text,x,y);ctx.restore();
+}
+function drawZoneOwnership(ctx,x,y,radius,unit,color) {
+  ctx.save();
+  circle(ctx,x,y,radius);
+  ctx.fillStyle=color;
+  ctx.globalAlpha=.46;ctx.fill();
+  ctx.globalAlpha=1;
+  ctx.strokeStyle='#090e19';ctx.lineWidth=5*unit;ctx.stroke();
+  const outline=rgb(color).map(channel=>Math.round(channel*.72+255*.28));
+  ctx.strokeStyle='rgb('+outline.join(',')+')';
+  ctx.lineWidth=2.6*unit;ctx.stroke();
+  ctx.restore();
 }
 function drawCaptureZone(ctx,zone,x,y,radius,unit,time=null) {
   const owned=faction(zone.owner)?.color;
   const accent=zone.contested?'#ffb173':owned;
   const claiming=faction(zone.claimant)?.color??owned??'#92afc7';
-  if(time===null) {
+  const compact=radius/unit<=32;
+  if(time!==null) drawAsteroidBelt(ctx,zone.id,x,y,radius,unit,time,accent);
+  if(owned&&(compact||time===null)) drawZoneOwnership(ctx,x,y,radius,unit,owned);
+  else if(time===null) {
     ctx.strokeStyle=accent??'#92afc7';
     ctx.lineWidth=2*unit;
     circle(ctx,x,y,radius);ctx.stroke();
-  } else {
-    drawAsteroidBelt(ctx,zone.id,x,y,radius,unit,time,accent);
-    drawCaptureNumber(ctx,zone.id,x,y,clamp(radius*.34,17*unit,48*unit),unit,zone.contested?'#ffd2ad':'#e1f5ff');
   }
+  if(time!==null) drawCaptureNumber(ctx,zone.id,x,y,clamp(radius*.34,17*unit,48*unit),unit,zone.contested?'#ffd2ad':'#e1f5ff');
   if(zone.progress>0) {
     const ratio=zone.progress/modeSetting('zoneSeconds',game.config.zoneSeconds);
     const edge=time===null?radius+4*unit:radius*1.13+clamp(radius*.06,4*unit,16*unit);
