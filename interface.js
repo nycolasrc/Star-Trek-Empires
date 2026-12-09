@@ -376,6 +376,10 @@ function satelliteSummary(unit,player) {
 }
 function economicFacilitySummary(entity,player) {
   if(entity.build<1) return '';
+  if(entity.kind==='watch') {
+    return '<div class="metric-row"><span>Manutenção · '+formatSupplyRate(watchUpkeep(entity))+' suprimentos/min'+
+      (entity.watchOrbit?' · Em órbita':'')+'</span></div>';
+  }
   if(entity.kind==='bio') {
     if(entity.bioStation!==undefined&&!bioStation(entity)) return '<div class="metric-row">Cultivo interrompido · estação desconectada</div>';
     const rate=formatSupplyRate(bioSupplyRate(player));

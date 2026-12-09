@@ -853,11 +853,21 @@ function shipUpkeep(unit) {
     order.planet===undefined&&canOrbit(unit,orbitalBody(order));
   return inPlanetOrbit||probeOrbitingFacility?upkeep*.5:upkeep;
 }
+function watchUpkeep(building) {
+  if(building.kind!=='watch'||building.build<1) return 0;
+  const {tech}=faction(building.owner);
+  return BUILD.watch.upkeep*(tech.watch_orbit_3?.5:tech.watch_orbit?.75:1);
+}
 const fleetUpkeep = owner => runtime.fleetUpkeep.get(owner)||0;
 function countFleetUpkeep() {
   runtime.fleetUpkeep.clear();
   for(const unit of game.units) {
     if(alive(unit)) runtime.fleetUpkeep.set(unit.owner,fleetUpkeep(unit.owner)+shipUpkeep(unit));
+  }
+  for(const building of game.buildings) {
+    if(building.kind==='watch'&&alive(building)) {
+      runtime.fleetUpkeep.set(building.owner,fleetUpkeep(building.owner)+watchUpkeep(building));
+    }
   }
 }
 function chargeFleetUpkeep(dt) {
@@ -1038,6 +1048,7 @@ function relocateStructure(building,point) {
     building.y=next.y;
   }
   if(building.x!==origin.x||building.y!==origin.y) {
+    delete building.watchOrbit;
     runtime.layoutVersion++;
     reindex();
   }
@@ -1876,10 +1887,12 @@ function gather(unit,order,dt) {
 
 function scanDuration(owner,planet,orbiters=1) {
   const player=faction(owner),{tech}=player;
-  const soloSeconds=tech.deep_space_survey?60:tech.stellar_mapping?120:tech.scan_automation?180:tech.scan_calibration?240:300;
+  const improvement=Object.keys(SCAN_RESEARCH_TIMES).findLast(key=>tech[key]);
+  const soloSeconds=SCAN_RESEARCH_TIMES[improvement]??300;
+  const size=planet.giant?'giant':planet.small?'small':'standard';
   // Each extra ship adds 90% of the previous bonus, keeping the fleet bonus below 2×.
   const speed=2-.9**Math.max(0,orbiters-1);
-  return soloSeconds/speed*(isAdmiralAI(player)?.65:1)*(planet.giant?2:planet.small?.4:1);
+  return soloSeconds/speed*(isAdmiralAI(player)?.65:1)*SCAN_SIZE_FACTOR[size];
 }
 const activeScanner = unit => unit.mode==='scan'&&unit.current?.type==='scan'&&alive(unit)&&shipOperational(unit);
 function scanProgress(unit,planet) {
@@ -2220,10 +2233,39 @@ function completeProduction(building,task) {
     notifyPlayer(p.id,'Pesquisa concluída · '+TECH[task.key].name+'.','scan');
   }
 }
+function toggleWatchOrbit(building,planet) {
+  if(building.kind!=='watch'||building.build<1||!planet||!faction(building.owner).tech.watch_orbit) return false;
+  if(building.watchOrbit?.planet===planet.id) {
+    delete building.watchOrbit;
+    return true;
+  }
+  const radius=dist(building,planet);
+  if(known(building.owner,planet)<2||radius<planet.r+building.r+8||radius>planet.r+320) return false;
+  building.watchOrbit={planet:planet.id,radius};
+  return true;
+}
+function advanceWatchOrbit(building,dt) {
+  const orbit=building.watchOrbit;
+  const planet=planetAt(orbit.planet);
+  if(!planet||!faction(building.owner).tech.watch_orbit) {
+    delete building.watchOrbit;
+    return;
+  }
+  const angle=Math.atan2(building.y-planet.y,building.x-planet.x)+24*dt/orbit.radius;
+  const point={x:planet.x+Math.cos(angle)*orbit.radius,y:planet.y+Math.sin(angle)*orbit.radius};
+  if(!structureFits(building,point)) {
+    delete building.watchOrbit;
+    return;
+  }
+  building.x=point.x;
+  building.y=point.y;
+  runtime.layoutVersion++;
+}
 function updateBuilding(building,dt) {
   if(!alive(building)||faction(building.owner).defeated) return;
   updateConversion(building);
   if(building.build<1) return;
+  if(building.watchOrbit&&!building.conversion) advanceWatchOrbit(building,dt);
   const p=faction(building.owner);
   if(building.kind==='bio'&&(building.bioStation===undefined||reconnectBio(building))) creditProduction(p,1,bioSupplyRate(p)*dt/60);
   if(BUILD[building.kind].refines!==undefined) refineOre(building,dt);

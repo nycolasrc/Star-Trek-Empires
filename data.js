@@ -142,6 +142,15 @@ const MARKET_FEE = 30;
 const TRADE_MIN_DISTANCE = 280;
 const TRADE_DOCK_TIME = 8;
 const TRADE_DISTANCE_SCALE = 1200;
+const SCAN_SIZE_FACTOR = {small:.4,standard:1,giant:2};
+const SCAN_RESEARCH_TIMES = {scan_calibration:240,scan_automation:180,stellar_mapping:120,deep_space_survey:60};
+function scanResearchDescription(key) {
+  const sizes=Object.values(SCAN_SIZE_FACTOR).map(factor=>{
+    const seconds=Math.round(SCAN_RESEARCH_TIMES[key]*factor);
+    return seconds<60?seconds+' s':Math.floor(seconds/60)+' min'+(seconds%60?' '+seconds%60+' s':'');
+  });
+  return 'Tempo com uma sonda: pequeno '+sizes[0]+', comum '+sizes[1]+', gigante '+sizes[2]+'.';
+}
 const WATCH_VISION_UPGRADES = [
   ['watch_vision_1',800],['watch_vision_2',1050],['watch_vision_3',1360],['watch_vision_4',1740]
 ];
@@ -165,7 +174,7 @@ const BUILD = {
   wallgate:{name:'Portão Espacial',role:'Passagem de aliados',description:'Encaixe o portão no centro de um trecho de muro. Abre automaticamente para naves aliadas e fecha depois da passagem.',
     hp:620,shield:230,vision:170,r:19,artScale:1.45,cost:[115,65,38,0],time:17,stage:1,accept:[]},
   turret:{role:'Defesa automática',description:'Defende a região e pesquisa melhorias para o alcance e o dano das plataformas.',name:'Plataforma defensiva',hp:410,shield:115,vision:450,r:24,meteorRadiusScale:1.21,cost:[135,45,20,0],time:16,stage:1,accept:[],attack:30,reach:405,fire:1.35,damage:'plasma'},
-  watch:{name:'Posto de Vigia',role:'Vigilância orbital',description:'Mantém a área ao redor visível em tempo real. Pesquise melhorias de alcance no próprio posto.',hp:245,shield:65,vision:620,r:22,cost:[85,45,15,0],time:14,stage:1,accept:[]}
+  watch:{name:'Posto de Vigia',role:'Vigilância orbital',description:'Mantém a área ao redor visível em tempo real. Pesquise melhorias de alcance no próprio posto.',hp:245,shield:65,vision:620,upkeep:8,r:22,cost:[85,45,15,0],time:14,stage:1,accept:[]}
 };
 const MINERAL_REFINERIES = Object.keys(BUILD).filter(kind=>BUILD[kind].refines!==undefined);
 for(const kind of MINERAL_REFINERIES) {
@@ -230,10 +239,12 @@ const TECH = {
   targeting:{name:'Mira de longo alcance',time:25,cost:[125,65,75,12],stage:2,description:'Aumenta em 15% o alcance das plataformas defensivas.'},
   guided_missiles:{name:'Mísseis teleguiados',time:30,cost:[145,95,100,24],stage:3,description:'Equipe as plataformas defensivas com mísseis que acompanham o alvo e causam 20% a mais de dano no impacto.'},
   defense_grid:{name:'Rede de defesa orbital',time:34,cost:[190,95,140,42],stage:4,requires:'targeting',description:'Aumenta em 25% o dano causado pelas plataformas defensivas.'},
-  scan_calibration:{name:'Calibração de sondas',time:21,cost:[85,55,40,0],stage:1,description:'Reduz o escaneamento de uma sonda de 5 para 4 min.'},
-  scan_automation:{name:'Análise automatizada',time:26,cost:[110,90,75,12],stage:2,requires:'scan_calibration',description:'Reduz o escaneamento de uma sonda de 4 para 3 min.'},
-  stellar_mapping:{name:'Cartografia estelar',time:32,cost:[110,105,128,30],stage:3,requires:'scan_automation',description:'Reduz o escaneamento de uma sonda de 3 para 2 min e amplia a órbita de leitura.'},
-  deep_space_survey:{name:'Sondagem de espaço profundo',time:38,cost:[180,155,170,45],stage:4,requires:'stellar_mapping',description:'Reduz o escaneamento de uma sonda de 2 para 1 min.'},
+  scan_calibration:{name:'Calibração de sondas',time:21,cost:[85,55,40,0],stage:1,description:scanResearchDescription('scan_calibration')},
+  scan_automation:{name:'Análise automatizada',time:26,cost:[110,90,75,12],stage:2,requires:'scan_calibration',description:scanResearchDescription('scan_automation')},
+  stellar_mapping:{name:'Cartografia estelar',time:32,cost:[110,105,128,30],stage:3,requires:'scan_automation',description:scanResearchDescription('stellar_mapping')+' Amplia a órbita de leitura.'},
+  deep_space_survey:{name:'Sondagem de espaço profundo',time:38,cost:[180,155,170,45],stage:4,requires:'stellar_mapping',description:scanResearchDescription('deep_space_survey')},
+  watch_orbit:{name:'Vigilância orbital I',time:22,cost:[75,55,35,0],stage:1,description:'Permite orbitar planetas próximos. Com o posto selecionado, clique com o botão direito no planeta para entrar ou sair da órbita. Reduz a manutenção de suprimentos do posto em 25%.'},
+  watch_orbit_3:{name:'Vigilância orbital III',time:36,cost:[145,100,95,20],stage:3,requires:'watch_orbit',description:'Eleva para 50% a redução na manutenção de suprimentos do Posto de Vigia.'},
   galactic_vision:{name:'Visão Galáctica',time:60,cost:[350,250,550,160],stage:4,description:'Revela todo o mapa e mantém a visão atualizada em tempo real. Planetas ainda exigem escaneamento para liberar a extração.'},
   ...Object.fromEntries(WATCH_VISION_UPGRADES.map(([key,radius],index)=>[key,{
     name:'Vigilância '+['I','II','III','IV'][index],stage:index+1,time:20+index*10,
@@ -246,7 +257,7 @@ const REFINING_TECHS = ['refining_calibration','refining_automation','refining_h
 const POST_STORAGE_TECHS = ['warehouse_expansion','warehouse_modules','warehouse_complex'];
 const ECONOMIC_RESEARCH = new Set(['mining','cargo','industry','trade','deep_mining','bulk_cargo','biology','biosynthesis']);
 const RESEARCH_FACILITIES = {
-  watch:WATCH_VISION_UPGRADES.map(([key])=>key),
+  watch:[...WATCH_VISION_UPGRADES.map(([key])=>key),'watch_orbit','watch_orbit_3'],
   base:['age','mining','cargo','industry','planetary_patrol','orbital_logistics','galactic_vision'],
   post:POST_STORAGE_TECHS,
   refinery:[...REFINING_TECHS,'mining','cargo','industry','deep_mining','bulk_cargo'],

@@ -215,6 +215,20 @@ function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlan
   const hits=clickedEntities(point,touch?19:13);
   const targeted=hits[0];
   const planet=clickedPlanet(point,planetsVisible,touch?16:9);
+  const watches=chosen.filter(entity=>entity.kind==='watch'&&entity.build>=1);
+  if(!explicit&&!ships.length&&planet&&watches.length) {
+    if(!p.tech.watch_orbit) toast('Pesquise Vigilância orbital I no Posto de Vigia.','warn');
+    else {
+      let assigned=0;
+      for(const watch of watches) {
+        if(dist(watch,planet)>planet.r+320||known(p.id,planet)<2) continue;
+        if(gameAction('watchOrbit',{entity:watch.id,planet:planet.id},()=>toggleWatchOrbit(watch,planet))) assigned++;
+      }
+      if(!assigned) toast('Escolha um planeta conhecido próximo ao Posto de Vigia.','warn');
+      refreshHud(true);
+    }
+    return true;
+  }
   if(!explicit&&!targeted&&openAnchorPlanetOrbit(ships,planet,append)) return true;
   if((!explicit||explicit==='move')&&tractorClick(ships,point,hits)) return true;
   if(explicit==='ally') {

@@ -536,7 +536,7 @@ const RESEARCH_ICON_FAMILIES = {
   satellite:['satellite_collectors'],
   tractor:['tractor_range_3','tractor_range_4'],
   reverse:['reverse_engineering_1','reverse_engineering_2','reverse_engineering_4'],
-  orbit:['planetary_patrol','orbital_logistics'],
+  orbit:['planetary_patrol','orbital_logistics','watch_orbit','watch_orbit_3'],
   missile:['guided_missiles'],
   scan:['scan_calibration','scan_automation','stellar_mapping','deep_space_survey']
 };
