@@ -73,12 +73,6 @@ const HULL_ART = {
     '.......#@#.......','......#o*o#......','......#***#......',
     '#####..#+#..#####','#o*o#####o#####o#','#@++o+o@@@o+o++@#',
     '#o*o#####o#####o#','#####..#+#..#####','......#ooo#......','.......###.......'
-  ]},
-  scout:{color:'#9effeb',rows:[
-    '...###..........','....#o##........','.....#o+###.....',
-    '##....#o++o##...','#*#####o@*+o###.','#@+++*+o@**oo+o#',
-    '#*#####o@*+o###.','##....#o++o##...','.....#o+###.....',
-    '....#o##........','...###..........'
   ]}
 };
 
@@ -126,10 +120,61 @@ for(const [key,{rows,palette}] of Object.entries(HUD_ICON_ART)) {
 function paintRoleSprite(ctx,art,civ,accent=art.color) {
   const [shadow,mid,light,edge]=CIVS[civ].hull;
   paintPixelRows(ctx,art.rows,{'#':shadow,'+':mid,o:light,'*':accent,'@':edge,'!':CIVS[civ].weapon},2);
-  if(art===HULL_ART.scout) {
-    ctx.fillStyle=CIVS[civ].engine;
-    ctx.fillRect(5,19,3,2);
+}
+
+function paintScout(ctx,civ,compact=false) {
+  const {hull:[shadow,mid,light,edge],engine}=CIVS[civ];
+  const fill=(color,x,y,w,h)=>{
+    ctx.fillStyle=color;
+    ctx.fillRect(x,y,w,h);
+  };
+  const outline='#132032';
+  for(const y of [4,48]) {
+    fill(outline,18,y,11,12);
+    fill('#42617d',19,y+1,9,10);
+    if(!compact) {
+      for(const x of [21,24,27]) fill('#7b9cb3',x,y+1,1,10);
+      for(const row of [3,6,9]) fill('#2a435d',19,y+row,9,1);
+    }
   }
+  fill(shadow,22,15,4,34);
+  for(const y of [18,38]) {
+    fill(outline,8,y-2,17,10);
+    fill(mid,11,y-1,14,8);
+    fill(light,12,y,10,2);
+    fill(engine,7,y+1,4,4);
+  }
+  for(const [x,y,w,h] of [[10,22,24,20],[30,24,12,16],[40,26,11,12],[50,28,7,8],[56,30,4,4]]) {
+    fill(outline,x,y,w,h);
+    fill(light,x+1,y+1,w-1,h-2);
+    fill(mid,x+1,y+h-3,w-1,2);
+  }
+  fill('#24425b',43,28,10,8);
+  fill('#8cc7dc',44,29,7,2);
+  fill(CIVS[civ].theme,37,25,3,2);
+  fill(CIVS[civ].theme,37,37,3,2);
+
+  // Draw the sensor dish in whole-pixel rows.
+  for(let dy=-8;dy<=8;dy++) {
+    const width=Math.floor(Math.sqrt(64-dy*dy));
+    fill(outline,29-width,32+dy,2*width+1,1);
+    if(width>1) fill(dy<0?edge:light,30-width,32+dy,2*width-1,1);
+  }
+  if(compact) {
+    fill(shadow,28,31,3,3);
+    return;
+  }
+  for(let step=1;step<=5;step++) {
+    fill(mid,29-step,32-step,1,1);
+    fill(mid,29+step,32-step,1,1);
+    fill(shadow,29-step,32+step,1,1);
+    fill(shadow,29+step,32+step,1,1);
+  }
+  fill(shadow,27,30,5,5);
+  fill(edge,28,31,3,3);
+  fill(light,47,30,1,5);
+  fill(shadow,14,25,5,1);
+  fill(shadow,14,38,5,1);
 }
 
 function paintMerchant(ctx,civ,compact=false) {
@@ -306,15 +351,6 @@ function paintDefenseYard(ctx,civ,fleetColor) {
   paintPixelRows(ctx,mirrored,{'#':'#131c28','-':'#0a1421',s:shadow,'+':mid,o:light,'@':edge,'*':fleetColor??accent},2);
 }
 
-const FERENGI_SUPPORT_ART = {
-  scout:{color:'#ffe099',rows:[
-    '....###............','...#o+o#...........','....#++o##.........',
-    '.....#++oo##.......','..#####o+oo+###....',
-    '.#!!+o++o*o+++o##..','#o++oo++o@@oo+o+o##',
-    '.#!!+o++o*o+++o##..','..#####o+oo+###....',
-    '.....#++oo##.......','....#++o##.........','...#o+o#...........','....###............'
-  ]}
-};
 const FERENGI_WARSHIPS = {
   frigate:{wing:5,wingStart:7,wingTip:15,nose:19,rails:1},
   tactical:{wing:7,wingStart:6,wingTip:18,nose:17,rails:2},
@@ -323,10 +359,6 @@ const FERENGI_WARSHIPS = {
   flagship:{wing:9,wingStart:3,wingTip:20,nose:18,rails:3}
 };
 function paintFerengiShip(ctx,kind,fleetColor) {
-  if(FERENGI_SUPPORT_ART[kind]) {
-    paintRoleSprite(ctx,FERENGI_SUPPORT_ART[kind],FERENGI,fleetColor??FERENGI_SUPPORT_ART[kind].color);
-    return;
-  }
   const {wing,wingStart,wingTip,nose,rails}=FERENGI_WARSHIPS[kind];
   const {hull,engine}=CIVS[FERENGI], [shadow,mid,light,edge]=hull;
   const pixel=canvas(20),art=pixel.getContext('2d');
