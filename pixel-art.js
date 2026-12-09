@@ -628,7 +628,6 @@ const STATION_HULLS = {
 };
 
 const STATION_LIGHTS = {
-  base:['#13445e','#4194af','#a6e8ff'],
   lab:['#173a68','#4c89ce','#b4eaff'],
   bio:['#19473f','#3e9365','#bcf998'],
   market:['#603a25','#bf7839','#ffe2a1'],
@@ -652,33 +651,8 @@ const STATION_EQUIPMENT = {
   furnace:['.ooo.','oaoao','oa@ao','oaoao','oa@ao','oaoao','.ooo.'],
   separator:['.aaa.','ao.oa','a.@.a','ao.oa','.aaa.']
 };
-const COMMAND_BRIDGES = [
-  ['...o...','..oao..','.oa@ao.','oa@@@ao','.oaoao.','..ooo..'],
-  ['a.....a','oa...ao','.oa.ao.','..a@a..','...@...','..ooo..'],
-  ['ooooooo','oa.a.ao','o.o@o.o','oa@@@ao','o.o@o.o','ooooooo'],
-  ['...@...','..a@a..','.ao.oa.','aa...aa','o..@..o','..ooo..'],
-  ['.aoooa.','aoo@ooa','o@o@o@o','oa.@.ao','.oaoao.','..ooo..']
-];
-
 // Decks are [center X, center Y, width, height, hull, equipment].
 const STATION_ART = {
-  base:[
-    {rails:[[[5,9],[10,6],[22,6],[27,9],[27,23],[22,27],[10,27],[5,23],[5,9]],[[5,16],[27,16]],[[16,4],[16,28]]],
-      decks:[[6,9,8,6,'bar','beacon'],[26,9,8,6,'bar','beacon'],[6,24,9,8,'bar','dock'],[26,24,9,8,'bar','dock'],
-        [16,5,8,8,'bar','sensors'],[16,26,10,10,'bar','freight'],[16,15,21,18,'ring','bridge']]},
-    {rails:[[[4,5],[6,15],[10,21],[16,25],[22,21],[26,15],[28,5]],[[5,21],[16,16],[27,21]],[[16,5],[16,28]]],
-      decks:[[5,8,6,13,'wing','sensors'],[27,8,6,13,'swept','sensors'],[6,22,9,8,'wing','dock'],[26,22,9,8,'swept','dock'],
-        [16,27,10,8,'keel','freight'],[16,14,16,24,'keel','bridge']]},
-    {rails:[[[6,5],[27,5],[27,26],[6,26],[6,5]],[[10,10],[23,23]],[[22,10],[10,23]]],
-      decks:[[6,6,9,9,'block','cells'],[26,5,8,8,'block','sensors'],[26,26,10,10,'block','freight'],[6,25,9,10,'block','dock'],
-        [11,13,10,12,'block','sensors'],[21,20,12,12,'block','cells'],[17,15,17,17,'block','bridge']]},
-    {rails:[[[4,12],[10,14],[16,24],[22,14],[28,12]],[[7,6],[16,10],[25,6]],[[16,6],[16,28]]],
-      decks:[[6,13,11,16,'wing','dock'],[26,13,11,16,'swept','dock'],[8,24,8,7,'keel','sensors'],[24,24,8,7,'keel','sensors'],
-        [16,26,8,10,'keel','freight'],[16,12,16,20,'keel','bridge']]},
-    {rails:[[[5,7],[5,21],[10,27],[22,27],[27,21],[27,7]],[[5,10],[27,10]],[[7,23],[25,23]]],
-      decks:[[6,8,8,10,'ring','dock'],[26,8,8,10,'ring','dock'],[7,22,10,9,'ring','freight'],[25,22,10,9,'ring','freight'],
-        [16,27,10,7,'bar','freight'],[16,14,19,20,'ring','bridge']]}
-  ],
   lab:[
     {rails:[[[6,6],[14,14],[24,24]],[[7,24],[16,16],[26,8]]],
       decks:[[7,24,7,7,'block','beacon'],[26,8,9,7,'bar','sensors'],[24,24,10,11,'ring','dish'],
@@ -753,7 +727,7 @@ const INDUSTRIAL_ART = {
   },
   ...Object.fromEntries(MINERAL_REFINERIES.map(kind=>[kind,REFINERY_ART]))
 };
-const hasStationArt=kind=>kind==='spaceport'||Object.hasOwn(STATION_ART,kind)||Object.hasOwn(INDUSTRIAL_ART,kind);
+const hasStationArt=kind=>(kind==='spaceport'||kind==='base')||Object.hasOwn(STATION_ART,kind)||Object.hasOwn(INDUSTRIAL_ART,kind);
 
 function paintSpaceport(mark,[shadow,mid,light,edge],engine,accent) {
   // A stepped roof over one recessed bay, with an open approach at the bottom.
@@ -781,6 +755,103 @@ function paintSpaceport(mark,[shadow,mid,light,edge],engine,accent) {
   for(const x of [8,22]) for(const y of [20,23,26]) mark(x,y,2,1,'#ffca78');
   mark(12,28,8,1,shadow);
   mark(14,28,4,1,engine);
+}
+
+function paintCommandBase(ctx,civ,fleetColor,compact) {
+  const {hull:[shadow,mid,light,edge],engine}=CIVS[civ];
+  const accent=fleetColor??engine;
+  const dark='#121a28';
+  const fill=(color,x,y,w,h)=>{
+    ctx.fillStyle=color;
+    ctx.fillRect(x,y,w,h);
+  };
+  const atAngle=(angle,rx,ry=rx)=>[48+Math.cos(angle)*rx,48+Math.sin(angle)*ry];
+  const rail=(points,width,color)=>{
+    ctx.strokeStyle=color;
+    ctx.lineWidth=width;
+    ctx.lineJoin='bevel';
+    ctx.beginPath();
+    for(const [x,y] of points) ctx.lineTo(Math.round(x),Math.round(y));
+    ctx.stroke();
+  };
+  const girder=(points,width)=>{
+    rail(points,width+4,dark);
+    rail(points,width,shadow);
+    rail(points,width-2,mid);
+    if(!compact) rail(points,1,light);
+  };
+  const arc=(start,end,rx,ry,width)=>{
+    const points=Array.from({length:25},(_,i)=>atAngle(start+(end-start)*i/24,rx,ry));
+    girder(points,width);
+    if(!compact) for(const [index,[x,y]] of points.entries()) {
+      if(index%4===2) fill(engine,Math.round(x),Math.round(y),2,1);
+    }
+  };
+  const module=(x,y,size)=>{
+    x=Math.round(x-size/2);y=Math.round(y-size/2);
+    fill(dark,x-1,y-1,size+2,size+2);
+    fill(mid,x,y,size,size);
+    fill(light,x,y,size,2);
+    fill(shadow,x+2,y+3,size-4,size-5);
+    fill(accent,x+size/2-2,y+size/2-1,4,3);
+    if(!compact) {
+      fill(edge,x+size-3,y+3,1,size-5);
+      fill(engine,x+2,y+size-2,2,1);
+    }
+  };
+  const angles=Array.from({length:civ===0?8:6},(_,i)=>i*TAU/(civ===0?8:6)-Math.PI/2);
+  if(civ===2) {
+    const nodes=[[20,20],[76,20],[76,76],[20,76],[11,48],[85,48]];
+    for(const node of nodes) girder([[48,48],node],5);
+    if(!compact) for(const [x,y] of [[9,26],[87,26],[87,70],[9,70]]) {
+      rail([[x,y],[48,48]],1,engine);
+      module(x,y,5);
+    }
+    for(const [x,y] of nodes) module(x,y,x===11||x===85?10:15);
+    module(48,48,27);
+    if(!compact) for(const x of [37,42,52,57]) fill(light,x,38,1,19);
+    return;
+  }
+
+  if(civ===0) {
+    for(const angle of angles) girder([[48,48],atAngle(angle,37,33)],5);
+    arc(0,TAU,37,33,7);
+    for(const angle of angles) module(...atAngle(angle,37,33),8);
+  } else if(civ===1) {
+    const towers=angles.map(angle=>atAngle(angle,37));
+    girder([...towers,towers[0]],8);
+    for(const [i,tower] of towers.entries()) {
+      girder([[48,48],atAngle(angles[i],43)],10);
+      module(...tower,12);
+    }
+  } else {
+    const span=civ===FERENGI?1.12:1.29;
+    for(const side of [0,Math.PI]) {
+      arc(side-span,side+span,38,33,civ===FERENGI?11:7);
+      girder([[48,48],atAngle(side,38,33)],8);
+      module(...atAngle(side,38,33),10);
+      if(civ!==FERENGI) for(const offset of [-.8,.8]) {
+        girder([[48,48],atAngle(side+offset,42,38)],5);
+        module(...atAngle(side+offset,34,30),7);
+      }
+    }
+    if(civ!==FERENGI) {
+      girder([[48,5],[48,91]],5);
+      for(const tip of [8,88]) {
+        const shoulder=tip<48?29:67;
+        girder([[41,shoulder],[48,tip],[55,shoulder]],3);
+      }
+    }
+  }
+  arc(0,TAU,14,13,7);
+  fill(shadow,39,40,18,16);
+  fill(light,43,42,10,12);
+  fill(mid,45,43,6,10);
+  fill(engine,46,45,4,6);
+  if(!compact) for(const angle of angles) {
+    const [x,y]=atAngle(angle,15,14);
+    fill(accent,Math.round(x)-1,Math.round(y)-1,3,2);
+  }
 }
 
 function paintStation(ctx,civ,kind,fleetColor) {
@@ -832,19 +903,10 @@ function paintStation(ctx,civ,kind,fleetColor) {
     face(x,y+.5,w-3,h-4,shape,ports?display:mid);
     face(x,y,w-5,h-5,shape,well);
 
-    const bridge=equipment==='bridge';
-    if(bridge) {
-      mark(x-4,y-4,8,8,shadow);
-      mark(x-4,y-3,8,6,well);
-      mark(x-4,y-3,1,5,display);
-      mark(x+3,y-2,1,5,display);
-      mark(x-4,y+3,1,1,engine);
-      mark(x+3,y-3,1,1,engine);
-    }
-    const rows=bridge?COMMAND_BRIDGES[civ]:STATION_EQUIPMENT[equipment];
-    const scale=!bridge&&w>=15&&h>=15?2:1;
+    const rows=STATION_EQUIPMENT[equipment];
+    const scale=w>=15&&h>=15?2:1;
     const left=Math.floor(x-rows[0].length*scale/2),top=Math.floor(y-rows.length*scale/2);
-    const palette={o:display,a:fleetColor??(bridge?engine:signal),'@':'#f4fff0'};
+    const palette={o:display,a:fleetColor??signal,'@':'#f4fff0'};
     for(const [dy,row] of rows.entries()) {
       for(const [dx,pixel] of [...row].entries()) {
         if(pixel!=='.') mark(left+dx*scale,top+dy*scale,scale,scale,palette[pixel]);

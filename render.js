@@ -199,7 +199,7 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
   if(shipCache.has(key)) return shipCache.get(key);
   const station=structure&&hasStationArt(kind);
   const defenseYard=structure&&kind==='shipyard';
-  const sprite=canvas(station||defenseYard||kind==='worker'||kind==='science'||kind==='scout'||kind==='satellite'?64:40),ctx=sprite.getContext('2d');
+  const sprite=canvas(structure&&kind==='base'?96:station||defenseYard||kind==='worker'||kind==='science'||kind==='scout'||kind==='satellite'?64:40),ctx=sprite.getContext('2d');
   const [shadow,mid,light,edge]=CIVS[civ].hull;
   const glow=CIVS[civ].engine;
   const mark=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
@@ -207,7 +207,9 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
   const hull=UNIT[kind]?.index??0;
   const heavy=hull>=5;
   const art=structure?FACILITY_ART[kind]:HULL_ART[kind];
-  if(station) {
+  if(structure&&kind==='base') {
+    paintCommandBase(ctx,civ,fleetColor,compact);
+  } else if(station) {
     paintStation(ctx,civ,kind,fleetColor);
   } else if(defenseYard) {
     paintDefenseYard(ctx,civ,fleetColor);
@@ -947,7 +949,7 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
     } else {
       const sensor=!e.structure&&UNIT[e.kind].scan;
       const size=e.structure?structureSpriteSize(e):e.r*(sensor?3.58:e.kind==='worker'?3.18:e.kind==='science'?3.65:2.8);
-      const compact=(e.kind==='worker'||e.kind==='science'||e.kind==='scout'||e.kind==='satellite')&&size*view.zoom<24;
+      const compact=e.kind==='base'?size*view.zoom<85:(e.kind==='worker'||e.kind==='science'||e.kind==='scout'||e.kind==='satellite')&&size*view.zoom<24;
       const sprite=shipSprite(p.civ,e.kind,e.structure,e.structure||e.kind==='worker'?p.color:null,compact);
       ctx.save();
       ctx.translate(x,y);
