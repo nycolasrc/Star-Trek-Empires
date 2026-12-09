@@ -279,6 +279,7 @@ function openOperation(restore) {
   const p=human();
   if($('modal').open) $('modal').close();
   if($('researchPanel').open) $('researchPanel').close();
+  if($('mapOverview').open) $('mapOverview').close();
   $('front').hidden=true;$('operation').hidden=false;
   resetUI();
   view={x:p.x,y:p.y,zoom:.90,goal:.90,mode:'tactical'};

@@ -288,7 +288,9 @@ function drawPreviewMap() {
   const editor=makePreviewEditor(config,(target,id,position)=>{
     const updated=moveMapPreviewPoint(config,sample,target,id,position);
     if(!updated) {
-      $('mapProfile').querySelector('.map-edit-help').textContent='Escolha uma posição livre, longe das bordas e dos outros marcadores.';
+      const message='Escolha uma posição livre, longe das bordas e dos outros marcadores.';
+      $('mapProfile').querySelector('.map-edit-help').textContent=message;
+      mapOverviewStatus(message);
       return;
     }
     lobby.customStarts=updated.customStarts;
@@ -312,7 +314,9 @@ function renderMapPreview(figure,map,sample,editor=null) {
     number(sample.planetCount??sample.planets.length)+' planetas · '+sample.stars.length+' estrelas'+
     (sample.zones?' · '+sample.zones.length+(sample.zones.length===1?' zona':' zonas'):'');
   figure.querySelector('.zone-key').hidden=!sample.zones;
+  figure.querySelector('[data-map-expand]').disabled=false;
   paintMapPreview(element,state);
+  refreshMapOverview(figure);
 }
 function mapPreviewPointer(element,event) {
   const rect=element.getBoundingClientRect();
@@ -320,14 +324,18 @@ function mapPreviewPointer(element,event) {
   return {x:(event.clientX-rect.left-(rect.width-element.width*scale)/2)/scale,
     y:(event.clientY-rect.top-(rect.height-element.height*scale)/2)/scale};
 }
+function mapPreviewTargets(sample,editor) {
+  const targets=[];
+  if(editor?.bases) for(const base of sample.starts) targets.push({type:'base',id:base.slot.id,point:base});
+  if(editor?.zones) for(const zone of sample.zones??[]) targets.push({type:'zone',id:zone.id,point:zone});
+  return targets;
+}
 function bindMapPreview(element) {
   element.addEventListener('pointerdown',event=>{
     const state=mapPreviews.get(element);
     if(!state.editor||event.button!==0||state.drag) return;
     const {sample,editor}=state,point=mapPreviewPointer(element,event);
-    const targets=[];
-    if(editor.bases) for(const base of sample.starts) targets.push({type:'base',id:base.slot.id,point:base});
-    if(editor.zones) for(const zone of sample.zones??[]) targets.push({type:'zone',id:zone.id,point:zone});
+    const targets=mapPreviewTargets(sample,editor);
     for(const target of targets) {
       const [x,y]=mapPreviewProject(element.width,element.height,target.point.x/sample.size,target.point.y/sample.size);
       Object.assign(target,{x,y,distance:Math.hypot(x-point.x,y-point.y)});
@@ -452,23 +460,16 @@ function paintMapPreview(element,state) {
   for(const start of sample.starts) {
     const [x,y]=drag?.type==='base'&&drag.id===start.slot.id?[drag.x,drag.y]:project(start.x/sample.size,start.y/sample.size);
     const color=COLORS[start.slot.colorId-1]??start.slot.color;
-    ctx.fillStyle=color+'24';
-    ctx.fillRect(x-10,y-10,20,20);
-    ctx.beginPath();
-    ctx.moveTo(x,y-8);
-    ctx.lineTo(x+8,y);
-    ctx.lineTo(x,y+8);
-    ctx.lineTo(x-8,y);
-    ctx.closePath();
-    ctx.fillStyle='#121729';
-    ctx.fill();
-    ctx.lineWidth=2;
-    ctx.strokeStyle=color;
-    ctx.stroke();
-    ctx.fillStyle=color;
-    ctx.fillRect(x-2,y-2,4,4);
+    drawPreviewBase(ctx,x,y,color);
   }
-
+}
+function drawPreviewBase(ctx,x,y,color) {
+  ctx.fillStyle=color+'24';
+  ctx.fillRect(x-10,y-10,20,20);
+  ctx.beginPath();ctx.moveTo(x,y-8);ctx.lineTo(x+8,y);ctx.lineTo(x,y+8);ctx.lineTo(x-8,y);ctx.closePath();
+  ctx.fillStyle='#121729';ctx.fill();
+  ctx.lineWidth=2;ctx.strokeStyle=color;ctx.stroke();
+  ctx.fillStyle=color;ctx.fillRect(x-2,y-2,4,4);
 }
 
 function renderShipPose(entity) {

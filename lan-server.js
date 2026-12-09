@@ -127,10 +127,9 @@ function roomPreview(room) {
   const now=Date.now(),key=roomPreviewKey(room,now);
   if(room.preview?.key===key) return room.preview;
   const {config,sample}=roomPreviewWorld(room,now);
-  const step=Math.max(1,Math.ceil(sample.planets.length/1800));
   const geometry={
     size:sample.size,planetCount:sample.planets.length,
-    planets:sample.planets.filter((planet,index)=>planet.giant||index%step===0).map(({x,y,color})=>({x,y,color})),
+    planets:sample.planets.map(({x,y,r,color,giant})=>({x,y,r,color,giant})),
     stars:sample.stars.map(({x,y,type})=>({x,y,type})),
     starts:sample.starts.map(({x,y,slot})=>({x,y,slot:{id:slot.id,colorId:slot.colorId}})),
     zones:sample.zones?.map(({id,x,y,r})=>({id,x,y,r}))

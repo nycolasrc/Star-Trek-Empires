@@ -68,6 +68,7 @@ function refreshLanMapPreview(connection,room) {
     figure.querySelector('figcaption strong').textContent='Prévia do mapa';
     figure.querySelector('figcaption span').textContent='Carregando…';
     figure.querySelector('.zone-key').hidden=true;
+    figure.querySelector('[data-map-expand]').disabled=true;
     const canvas=figure.querySelector('canvas');
     canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
   }
@@ -186,7 +187,12 @@ function runLanRequest(op,body) {
     try {
       const room=await lanRequest(op,body,connection);
       if(lan===connection) {lanMessage('');renderLanRoom(connection,room);}
-    } catch(error) {if(lan===connection) lanMessage(error.message);}
+    } catch(error) {
+      if(lan===connection) {
+        lanMessage(error.message);
+        if(op==='movePreview') mapOverviewStatus(error.message);
+      }
+    }
   });
 }
 
