@@ -85,10 +85,10 @@ function cmd(action,text,detail='',options={}) {
 function statsBar(value,color='#77e5a9') {
   return '<span class="bar" aria-hidden="true"><i style="width:'+Math.round(clamp(value,0,1)*100)+'%;--fill:'+color+'"></i></span>';
 }
-function surveyRates(owner,active) {
+function surveyRates(owner,planet,active) {
   const perMinute=speed=>(speed<.01?'&lt;0,01':speed.toLocaleString('pt-BR',{maximumFractionDigits:2}))+'%/min';
-  const solo=6000/scanDuration(owner);
-  const total=6000/scanDuration(owner,active);
+  const solo=6000/scanDuration(owner,planet);
+  const total=6000/scanDuration(owner,planet,active);
   const multiplier=(total/solo).toLocaleString('pt-BR',{maximumFractionDigits:3});
   const bonus=active>1?' · Bônus da frota <b>+'+perMinute(total-solo)+'</b>':'';
   return '<div class="survey-rates">Velocidade <b>'+perMinute(total)+'</b> · '+multiplier+'×'+bonus+'</div>';
@@ -98,14 +98,14 @@ function surveyProgress(owner,planet,scanners,{showRates=false}={}) {
   const active=scanners.filter(activeScanner).length;
   const fraction=player.surveys[planet.id]||0;
   const progress=Math.floor(fraction*100);
-  const remaining=clockLabel(Math.ceil((1-fraction)*scanDuration(owner,active)));
+  const remaining=clockLabel(Math.ceil((1-fraction)*scanDuration(owner,planet,active)));
   const count=active===1?'1 nave em órbita':active+' naves em órbita';
   const label=active?'Escaneando · '+count+' · '+progress+'% · '+remaining:
     scanners.length&&!scanners.some(shipOperational)?'Escaneamento pausado por falta de suprimentos · '+progress+'%':
     scanners.length===1?'Nave a caminho · '+progress+'% · '+remaining:
     scanners.length>1?'Naves a caminho · '+progress+'% · '+remaining:'Escaneamento pausado · '+progress+'%';
   return '<div class="survey-progress"><span>'+label+'</span><progress value="'+progress+'" max="100" aria-label="Progresso de escaneamento"></progress>'+
-    (showRates&&active?surveyRates(owner,active):'')+'</div>';
+    (showRates&&active?surveyRates(owner,planet,active):'')+'</div>';
 }
 function selectedEntities() {
   return [...ui.selected].map(at).filter(e=>alive(e)&&e.owner===human().id);

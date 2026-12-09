@@ -1868,12 +1868,12 @@ function gather(unit,order,dt) {
   }
 }
 
-function scanDuration(owner,orbiters=1) {
+function scanDuration(owner,planet,orbiters=1) {
   const player=faction(owner),{tech}=player;
   const soloSeconds=tech.deep_space_survey?60:tech.stellar_mapping?120:tech.scan_automation?180:tech.scan_calibration?240:300;
   // Each extra ship adds 90% of the previous bonus, keeping the fleet bonus below 2×.
   const speed=2-.9**Math.max(0,orbiters-1);
-  return soloSeconds/speed*(isAdmiralAI(player)?.65:1);
+  return soloSeconds/speed*(isAdmiralAI(player)?.65:1)*(planet.giant?2:1);
 }
 const activeScanner = unit => unit.mode==='scan'&&unit.current?.type==='scan'&&alive(unit)&&shipOperational(unit);
 function scanProgress(unit,planet) {
@@ -1925,7 +1925,7 @@ function advanceSurveys(dt) {
   const completed=[];
   for(const survey of surveys.values()) {
     const {player,planet,orbiters}=survey;
-    const duration=scanDuration(player.id,orbiters.length),prior=player.surveys[planet.id]||0;
+    const duration=scanDuration(player.id,planet,orbiters.length),prior=player.surveys[planet.id]||0;
     const progress=prior+dt/duration;
     if(progress<1-1e-9) player.surveys[planet.id]=progress;
     else completed.push({...survey,remaining:(1-prior)*duration});
