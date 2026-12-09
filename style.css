@@ -1082,3 +1082,134 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .match-menu .match-menu-resume button:hover:not(:disabled){background:var(--console-gold);border-color:var(--console-gold)}
 .match-menu :is(button,a):focus-visible{outline-color:var(--console-gold)}
 @media(max-width:430px){.match-menu .cmd-grid button{padding-inline:6px;font-size:14px}.match-menu .match-menu-resume button{padding-inline:10px;font-size:16px}}
+
+/* Match interface, using the same console palette as the lobby. */
+#operation{
+  --hud-surface:#171629;
+  --hud-raised:#211d34;
+  --hud-edge:#62517e;
+}
+.hud-top{
+  position:relative;
+  background:#0d0d1d;
+  border-bottom-color:var(--hud-edge);
+}
+.hud-top::after{
+  position:absolute;
+  inset:0 0 auto;
+  height:2px;
+  background:linear-gradient(90deg,var(--console-peach) 0 30%,var(--console-lilac) 30% 67%,var(--console-gold) 67% 84%,var(--console-blue) 84%);
+  content:"";
+  pointer-events:none;
+}
+.hud-top :is(.hud-economy,.hud-match,.hud-fleet,.hud-right){
+  position:relative;
+  background:var(--hud-surface);
+  border-radius:19px 7px 7px 19px;
+  box-shadow:inset 0 1px #8c72ad,inset 0 -1px #483b64;
+}
+.hud-top .hud-economy::before,.hud-top .hud-right::before{
+  position:absolute;
+  inset:1px auto 1px 0;
+  width:4px;
+  border-radius:10px 0 0 10px;
+  background:var(--console-peach);
+  content:"";
+  pointer-events:none;
+}
+.hud-top .hud-right::before{width:2px;background:var(--console-lilac)}
+.hud-top :is(.stock-item,.hud-stage,.hud-fleet,.hud-right){border-color:#493d62}
+.hud-top .stock-item{background:transparent}
+.hud-top :is(.stock-item .gem,.hud-idle button,.hud-stage,#stageNumber,.fleet-total,.hud-right .icon){
+  background:var(--hud-raised);
+  border-color:#514367;
+}
+.hud-top .stock-item small,.hud-top .fleet-label,#viewActions button{
+  font-family:var(--console-display);
+  text-transform:uppercase;
+  letter-spacing:.04em;
+}
+.hud-top .stock-item small{color:#d0c5e2}
+#stageNumber{color:var(--console-gold)}
+#viewActions{background:var(--hud-surface);border-radius:3px 14px 14px 3px}
+#viewActions button.active{background:#39304e;color:#f2e6ff}
+
+#mission{
+  background:#151528ee;
+  border:1px solid #786398;
+  border-inline-start:4px solid var(--console-blue);
+  border-radius:16px 5px 16px 5px;
+}
+#mission>b,.domination-heading>b{
+  font:600 16px/1.1 var(--console-display);
+  letter-spacing:.04em;
+  text-transform:uppercase;
+}
+
+#bottomHud{background:#0e0e1d;border-top-color:#614f7e}
+#bottomHud>.hud-panel{
+  --panel-accent:var(--console-peach);
+  background:linear-gradient(145deg,#151528,#18152a);
+  border-radius:17px 8px 8px 8px;
+  box-shadow:inset 0 0 0 1px var(--hud-edge);
+}
+#bottomHud>.inspector{--panel-accent:var(--console-gold)}
+#bottomHud>.minimap-panel{--panel-accent:var(--console-lilac)}
+#bottomHud .hud-title{
+  gap:6px;
+  border-bottom:1px solid var(--hud-edge);
+  border-radius:inherit;
+  padding-inline:0 8px;
+  background:#1b172e;
+}
+#bottomHud .hud-title>span:first-child{
+  max-width:100%;
+  min-width:0;
+  padding:3px 13px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  border-inline-start:4px solid var(--panel-accent);
+  border-radius:12px 3px 13px 0;
+  background:linear-gradient(105deg,#493866,#302744);
+  color:#fcf0ff;
+  font:600 15px/1.1 var(--console-display);
+  letter-spacing:.045em;
+}
+#bottomHud .hud-title .quiet{color:var(--console-blue)}
+#bottomHud #scuttleButton{color:var(--console-peach)}
+#commandBrief{
+  background:#1a182d;
+  border-bottom-color:var(--hud-edge);
+}
+#commandName{color:var(--console-gold);font-family:var(--console-display);text-transform:uppercase}
+#bottomHud :is(#commands .cmd-grid button,.unit-chip){
+  background:linear-gradient(125deg,#231e37,#1a192d);
+  border-color:#62517e;
+  border-radius:7px;
+}
+#bottomHud #commands .cmd-grid button:is(:hover,:focus-visible):not(:disabled){
+  background:#352843;
+  border-color:var(--console-gold);
+}
+#bottomHud #commands .cmd-grid button:is(.highlight,[aria-pressed="true"]){
+  color:#ffe5ba;
+  border-color:#ad8155;
+}
+#bottomHud .cmd-label{
+  font:600 14px/1.1 var(--console-display);
+  letter-spacing:.025em;
+  text-transform:uppercase;
+}
+#selectionInfo h3{
+  color:#fff0dc;
+  font-family:var(--console-display);
+  text-transform:uppercase;
+}
+#bottomHud .mini-legend{border-color:var(--hud-edge);background:#171428}
+@media(max-width:750px){
+  #bottomHud .hud-title>span:first-child{padding:3px 5px;font-size:11px;letter-spacing:.015em}
+  #bottomHud .minimap-panel .hud-title>span:first-child{flex-shrink:0;padding:1px 3px;font-size:10px}
+  #bottomHud .cmd-label{font-size:12px}
+  #mission>b,.domination-heading>b{font-size:14px}
+}
