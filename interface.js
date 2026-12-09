@@ -673,16 +673,21 @@ const threatSounds={combat:false,meteor:null};
 function refreshThreatAlerts() {
   const combat=combatAlertPoint();
   const meteor=meteorAlertTarget();
+  const exhausted=criticalResources(human());
+  const shortage=exhausted.length>0;
+  const shortageMessage=shortage?'Alerta azul · '+exhaustedResources(exhausted)+' esgotados.':'';
   if(!combat) threatSounds.combat=false;
   else if(!threatSounds.combat&&playSound('attack')) threatSounds.combat=true;
   if(!meteor) threatSounds.meteor=null;
   else if(threatSounds.meteor!==meteor.id&&playSound('meteor')) threatSounds.meteor=meteor.id;
   $('combatAlert').hidden=!combat;
   $('meteorAlert').hidden=!meteor;
-  $('hudAlerts').hidden=!combat&&!meteor;
+  $('resourceAlert').hidden=!shortage;
+  $('resourceAlert').title=shortageMessage;
+  $('hudAlerts').hidden=!combat&&!meteor&&!shortage;
   $('hudAlerts').classList.toggle('hud-alert-motion',prefs.motion);
   const status=$('hudAlertStatus');
-  const message=[combat?'Alerta vermelho. Combate inimigo.':'',meteor?'Alerta amarelo. Meteoro em trânsito.':''].filter(Boolean).join(' ');
+  const message=[combat?'Alerta vermelho. Combate inimigo.':'',meteor?'Alerta amarelo. Meteoro em trânsito.':'',shortageMessage].filter(Boolean).join(' ');
   if(status.textContent!==message) status.textContent=message;
 }
 function refreshFleetTotals(owner) {
@@ -768,15 +773,15 @@ function refreshHud(force=false) {
     const income=p.production.rates[1];
     const net=Math.round(income-upkeep);
     const netLabel=(net<0?'−':net>0?'+':'')+number(Math.abs(net))+'/min';
-    const shortage=p.supplyCoverage<.999;
+    const shortage=p.supplyCoverage<.999||p.bank[1]===0;
     const low=net<0&&p.bank[1]<-net/2;
-    const status=shortage?' · Suprimentos esgotados. Operárias em serviço.':low?' · Reserva baixa.':'';
+    const status=shortage?' · Suprimentos esgotados.'+(p.supplyCoverage<.999?' Operárias em serviço.':''):low?' · Reserva baixa.':'';
     const supplyTitle='Suprimentos · Entrada estimada '+formatSupplyRate(income)+'/min · Manutenção '+upkeepLabel+status;
     const stockAmount=value=>'<b style="--stock-chars:'+value.length+'">'+value+'</b>';
     const stock=p.bank.map((value,index)=>index===1?'<div id="stockSupply" class="stock-item supply-stock'+(shortage?' supply-shortage':low?' supply-low':'')+
       '" title="'+supplyTitle+'">'+gem(index)+stockAmount(number(value))+
       '<small><span class="supply-label">Suprimentos</span><span class="supply-rate"'+(net>0?' data-surplus':'')+' style="--stock-chars:'+netLabel.length+'">'+netLabel+'</span></small></div>':
-      '<div class="stock-item" title="'+RES[index].name+' · Produção estimada '+formatSupplyRate(p.production.rates[index])+'/min">'+
+      '<div class="stock-item'+(index===2&&value<=0?' supply-shortage':'')+'" title="'+RES[index].name+' · Produção estimada '+formatSupplyRate(p.production.rates[index])+'/min">'+
       gem(index)+stockAmount(number(value))+'<small>'+RES[index].short+'</small></div>').join('')+
       '<div class="stock-item'+(used+reserved>=cap?' pop-warning':'')+'" id="popStat" title="'+capTitle+'"><span class="gem population-gem" style="--gem:#f3c98d" aria-hidden="true"></span>'+
       stockAmount(used+'/'+cap)+'<small>População</small></div>';

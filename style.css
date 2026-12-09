@@ -135,6 +135,10 @@
 .meteor-alert{--alert-ink:#ffdf8d;--alert-bg:#3c2a17}
 .notice.meteor,.action-hint.meteor-notice{color:#ffdf8d}
 .notice.meteor{border-color:#86662a;border-left-color:#ffd56b;background:#332819ed}
+.resource-alert{--alert-ink:#8dcdff;--alert-bg:#193754}
+.notice.shortage,.action-hint.shortage-notice{color:#8dcdff}
+.notice.shortage{border-color:#416b97;border-left-color:#75bfff;background:#132e4aee}
+.resource-alert .hud-alert-icon::before{content:"";width:12px;height:12px;border:1px solid currentColor;border-radius:3px}
 .hud-alert:hover:not(:disabled){
   color:var(--alert-ink);background:color-mix(in srgb,var(--alert-ink) 18%,var(--alert-bg))
 }
@@ -353,8 +357,8 @@ dialog{width:min(600px,calc(100% - 23px));max-height:80dvh;overflow:auto;color:v
 }
 .stock-item.pop-warning b{color:#ffd096}
 .supply-stock.supply-low b,.supply-stock.supply-low small{color:#ffd096}
-.supply-stock.supply-shortage{background:#3a232e}
-.supply-stock.supply-shortage b,.supply-stock.supply-shortage small{color:#ffafb4}
+.stock-item.supply-shortage{background:#193754}
+.stock-item.supply-shortage b,.stock-item.supply-shortage small{color:#8dcdff}
 @media(max-width:1450px){.supply-stock .supply-label{display:none}}
 @media(min-width:1451px){
   #stockSupply{--stock-min:clamp(164px,9.3vw,182px)}

@@ -300,7 +300,7 @@ function initRuntime() {
   runtime={
     entities:new Map(),players:new Map(game.players.map(p=>[p.id,p])),staticGrid:new Sectors(),dynamicGrid:new Sectors(380),
     structures:new Map(), unitLists:new Map(), shipPoses:new Map(), fog:new Map(), planets:new Map(game.planets.map(p=>[p.id,p])),
-    effects:[],refineryNetwork:null,fleetUpkeep:new Map(),nextSupplyAlert:0,nextAttackAlert:0,combatAlert:null,scanFlashes:new Map(),
+    effects:[],refineryNetwork:null,fleetUpkeep:new Map(),nextAttackAlert:0,combatAlert:null,scanFlashes:new Map(),
     patrolRadii:new WeakMap(),satelliteRadii:new WeakMap(),nextVision:0,visionVersion:0,nextIndex:0,nextLogistics:0,nextVictory:0,layoutVersion:0
   };
   initGameMode();
@@ -937,20 +937,21 @@ function countFleetUpkeep() {
     }
   }
 }
+const criticalResources=player=>[1,2].filter(index=>player.bank[index]<=0);
+const exhaustedResources=indices=>indices.map(index=>RES[index].short.toLowerCase()).join(' e ');
 function chargeFleetUpkeep(dt) {
   countFleetUpkeep();
   for(const player of game.players) {
     const required=fleetUpkeep(player.id)*dt/60;
     const stock=player.bank[1];
     const coverage=required>0&&stock<required?Math.max(0,stock/required):1;
-    const nextAlert=game.config.lan?(player.nextSupplyAlert||0):runtime.nextSupplyAlert;
-    if(player.human&&coverage<.999&&player.supplyCoverage>=.999&&game.time>=nextAlert) {
-      runtime.nextSupplyAlert=game.time+45;
-      if(game.config.lan) player.nextSupplyAlert=runtime.nextSupplyAlert;
-      notifyPlayer(player.id,'Suprimentos esgotados · naves inoperantes. Operárias em serviço.','warn');
-    }
     player.supplyCoverage=coverage;
     player.bank[1]=Math.max(0,stock-required);
+    if(!player.human||player.defeated) continue;
+    const empty=criticalResources(player);
+    const newlyEmpty=empty.filter(index=>!player.emptyResources?.includes(index));
+    if(newlyEmpty.length) notifyPlayer(player.id,'Alerta azul · '+exhaustedResources(newlyEmpty)+' esgotados.','shortage');
+    player.emptyResources=empty;
   }
 }
 function queuedPopulation(owner) {

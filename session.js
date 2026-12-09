@@ -457,7 +457,7 @@ function showRegistry() {
     (markers?'<b>Marcadores</b>'+markers:'')+(rich.length?'<b>Reservas mais ricas</b>'+discover(rich):'')+
     (recent.length?'<b>Sistemas próximos da câmera</b>'+discover(recent):'')+
     (scientific?'<b>Descobertas científicas</b>'+scientific:'')+(intel?'<b>Relatórios de espionagem</b>'+intel:'')+
-    '<b>Ocorrências</b>'+game.logs.slice(-5).reverse().map(log=>'<div class="action-hint'+(log.type==='meteor'?' meteor-notice':'')+'">'+clockLabel(log.time)+' · '+safe(log.message)+'</div>').join(''));
+    '<b>Ocorrências</b>'+game.logs.slice(-5).reverse().map(log=>'<div class="action-hint'+(['meteor','shortage'].includes(log.type)?' '+log.type+'-notice':'')+'">'+clockLabel(log.time)+' · '+safe(log.message)+'</div>').join(''));
 }
 $('markers').addEventListener('click',()=>ui.drawer==='registry'?hideDrawer():showRegistry());
 $('drawer').addEventListener('click',event=>{
@@ -528,7 +528,7 @@ function toast(text,type='info') {
   if($('operation').hidden) return;
   const notice=document.createElement('div');
   notice.className='notice';
-  if(type==='warn'||type==='meteor') notice.classList.add(type);
+  if(type==='warn'||type==='meteor'||type==='shortage') notice.classList.add(type);
   notice.textContent=text;
   addNotice(notice,5200);
 }

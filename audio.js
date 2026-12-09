@@ -4,7 +4,8 @@ const builtInSounds={
   attack:{url:'/*RED_ALERT*/'},
   meteor:{url:'/*YELLOW_ALERT*/'},
   ionStorm:{url:'/*ION_STORM*/'},
-  survey:{url:'/*SURVEY_COMPLETE*/'}
+  survey:{url:'/*SURVEY_COMPLETE*/'},
+  shortage:{url:'/*BLUE_ALERT*/'}
 };
 let lastCombatSound=-Infinity;
 let soundDatabase;
