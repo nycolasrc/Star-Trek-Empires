@@ -79,24 +79,6 @@ const HULL_ART = {
     '##....#o++o##...','#*#####o@*+o###.','#@+++*+o@**oo+o#',
     '#*#####o@*+o###.','##....#o++o##...','.....#o+###.....',
     '....#o##........','...###..........'
-  ]},
-  science:{color:'#ffd98d',colors:{r:'#a65b49',R:'#e49d78',a:'#9a783d',A:'#eac674',c:'#467a88',C:'#8fc5cb'},rows:[
-    '..####..................####..',
-    '.#o++o#................#ooo##.',
-    '##o+oo#................#o+oo##',
-    '#Eo++o##################o+++o#',
-    '#Eo+oo##rrrr#aaaa#cccc##o++oo#',
-    '##o+oo##Rrrr#Aaaa#Cccc##o@@oo#',
-    '#Eo+oo##rrrr#aaaa#cccc##o@@@o#',
-    '#Eo+oo##oooooooooooooo##o@@@o#',
-    '#Eo+oo##oooooooooooooo##o@@@o#',
-    '#Eo+oo##rrrr#aaaa#cccc##o@@@o#',
-    '##o+oo##Rrrr#Aaaa#Cccc##o@@oo#',
-    '#Eo+oo##rrrr#aaaa#cccc##o++oo#',
-    '#Eo++o##################o+++o#',
-    '##o+oo#................#o+oo##',
-    '.#o++o#................#ooo##.',
-    '..####..................####..'
   ]}
 };
 
@@ -143,11 +125,69 @@ for(const [key,{rows,palette}] of Object.entries(HUD_ICON_ART)) {
 }
 function paintRoleSprite(ctx,art,civ,accent=art.color) {
   const [shadow,mid,light,edge]=CIVS[civ].hull;
-  paintPixelRows(ctx,art.rows,{'#':shadow,'+':mid,o:light,'*':accent,'@':edge,'!':CIVS[civ].weapon,E:CIVS[civ].engine,...art.colors},2);
+  paintPixelRows(ctx,art.rows,{'#':shadow,'+':mid,o:light,'*':accent,'@':edge,'!':CIVS[civ].weapon},2);
   if(art===HULL_ART.scout) {
     ctx.fillStyle=CIVS[civ].engine;
     ctx.fillRect(5,19,3,2);
   }
+}
+
+function paintMerchant(ctx,civ,compact=false) {
+  const {hull:[shadow,mid,light,edge],engine}=CIVS[civ];
+  const outline='#131b27';
+  const fill=(color,x,y,w,h)=>{
+    ctx.fillStyle=color;
+    ctx.fillRect(x,y,w,h);
+  };
+  fill(outline,3,14,15,36);
+  fill(outline,14,20,34,24);
+  fill(outline,44,13,15,38);
+  fill(outline,58,20,4,24);
+  fill(mid,6,16,12,32);
+  fill(shadow,16,21,30,22);
+  fill(light,17,22,27,1);
+  fill(light,17,41,27,1);
+  fill(mid,45,15,13,34);
+  fill(light,47,16,10,1);
+  fill('#255467',55,24,6,16);
+  fill('#80c7d6',58,26,2,12);
+  const cargo=[['#a75946','#ec9a73'],['#967032','#ecc176'],['#457985','#8cc4cd']];
+  for(const y of [25,34]) {
+    for(const [index,[body,highlight]] of cargo.entries()) {
+      const x=19+index*8;
+      fill(body,x,y,7,6);
+      if(!compact) {
+        fill(highlight,x,y,7,1);
+        for(const rib of [1,3,5]) fill(highlight,x+rib,y+2,1,3);
+      }
+    }
+  }
+  if(compact) return;
+
+  fill(mid,18,31,27,2);
+  fill(edge,29,30,3,4);
+  for(const y of [19,26,32,38,45]) {
+    fill(outline,2,y-2,9,5);
+    fill(shadow,4,y-1,6,3);
+    fill(engine,3,y-1,2,3);
+    fill(light,8,y-1,1,3);
+  }
+  for(const y of [18,42]) {
+    fill(shadow,47,y,8,4);
+    fill(edge,49,y,1,3);
+    fill(light,52,y+1,2,1);
+    fill('#eeb972',56,y+1,1,2);
+  }
+  for(const x of [22,30,38]) {
+    fill('#d5a659',x,22,2,1);
+    fill('#d5a659',x,41,2,1);
+  }
+  fill(shadow,54,9,2,6);
+  fill(edge,53,9,1,2);
+  fill(shadow,54,49,2,6);
+  fill(edge,53,53,1,2);
+  fill(light,49,23,4,1);
+  fill(light,49,40,4,1);
 }
 
 function paintWorker(ctx,civ,fleetColor,compact=false) {
@@ -273,8 +313,7 @@ const FERENGI_SUPPORT_ART = {
     '.#!!+o++o*o+++o##..','#o++oo++o@@oo+o+o##',
     '.#!!+o++o*o+++o##..','..#####o+oo+###....',
     '.....#++oo##.......','....#++o##.........','...#o+o#...........','....###............'
-  ]},
-  science:HULL_ART.science
+  ]}
 };
 const FERENGI_WARSHIPS = {
   frigate:{wing:5,wingStart:7,wingTip:15,nose:19,rails:1},
