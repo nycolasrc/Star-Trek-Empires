@@ -22,7 +22,7 @@ const REPLICA_HISTORY=240;
 const html=path.join(__dirname,'meridiano-estelar.html');
 const core=new vm.Script(['data','simulation','stellar','meteors','walls','game-modes','ai','lan-actions']
   .map(name=>fs.readFileSync(path.join(__dirname,name+'.js'),'utf8')).join('\n')+
-  '\nglobalThis.engine={createGame,tick,applyLanAction,ally,visibleEntity,fogAt,known,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
+  '\nglobalThis.engine={createGame,generateGalaxy,generateCaptureZones,tick,applyLanAction,ally,visibleEntity,fogAt,known,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
 const template=vm.createContext();
 core.runInContext(template);
 const {defaults,colors,civilizations,teams,mapSizes,modeSettings,extraModes}=template.engine;
@@ -72,14 +72,14 @@ function roomMember(room,name) {
 }
 function describeRoom(room,member=null) {
   const now=Date.now();
-  return {code:room.code,revision:room.revision,started:Boolean(room.match),settings:member?.id===0?room.settings:{...room.settings,seed:''},ai:assignedAI(room),
+  return {code:room.code,revision:room.revision,started:Boolean(room.match),settings:member?.id===0?room.settings:{...room.settings,seed:''},ai:assignedAI(room),previewKey:roomPreviewKey(room,now),
     members:[...room.members.values()].map(({id,name,civ,team,colorId,seen})=>({id,name,civ,team,colorId,online:now-seen<ONLINE_MS}))};
 }
 function createRoom(name) {
   if(rooms.size>=MAX_ROOMS) fail('O servidor atingiu o limite de salas.',503);
   let code;
   do {code=crypto.randomBytes(4).toString('hex').toUpperCase();} while(rooms.has(code));
-  const room={code,members:new Map(),ai:[],settings:{...defaults},revision:0,match:null};
+  const room={code,members:new Map(),ai:[],settings:{...defaults},revision:0,match:null,automaticSeed:crypto.randomBytes(6).toString('hex').toUpperCase()};
   rooms.set(code,room);
   const host=roomMember(room,name);
   room.ai=assignedAI({...room,ai:[defaultAI()]});
@@ -106,13 +106,38 @@ function lobbyRoster(room) {
     control:'ai',difficulty:slot.difficulty??room.settings.difficulty}));
   return [...humans,...ais].sort((a,b)=>a.id-b.id);
 }
+function onlineRoomMembers(room,now=Date.now()) {
+  return new Map([...room.members].filter(([,member])=>now-member.seen<ONLINE_MS));
+}
+function roomPreviewKey(room,now) {
+  return room.revision+':'+[...onlineRoomMembers(room,now).values()].map(member=>member.id).join(',');
+}
+function roomMapConfig(room) {
+  return {...room.settings,seed:room.settings.seed||room.automaticSeed,lan:true};
+}
+function roomPreview(room) {
+  const now=Date.now(),key=roomPreviewKey(room,now);
+  if(room.preview?.key===key) return room.preview;
+  const config=roomMapConfig(room);
+  const roster=lobbyRoster({...room,members:onlineRoomMembers(room,now)});
+  const sample=template.engine.generateGalaxy(config,roster);
+  const step=Math.max(1,Math.ceil(sample.planets.length/1800));
+  const geometry={
+    size:sample.size,planetCount:sample.planets.length,
+    planets:sample.planets.filter((planet,index)=>planet.giant||index%step===0).map(({x,y,color})=>({x,y,color})),
+    stars:sample.stars.map(({x,y,type})=>({x,y,type})),
+    starts:sample.starts.map(({x,y,slot})=>({x,y,slot:{colorId:slot.colorId}})),
+    zones:config.victory==='zones'?template.engine.generateCaptureZones(config,sample).map(({id,x,y,r})=>({id,x,y,r})):undefined
+  };
+  room.preview={key,map:config.map,sample:geometry};
+  return room.preview;
+}
 function startRoom(room) {
   if(room.match) return;
-  const now=Date.now();
-  const disconnected=[...room.members].filter(([,member])=>now-member.seen>=ONLINE_MS);
-  if(room.members.size-disconnected.length<2) fail('É preciso ter pelo menos dois jogadores conectados.',409);
-  for(const [token] of disconnected) room.members.delete(token);
-  const config={...room.settings,seed:room.settings.seed||crypto.randomBytes(6).toString('hex').toUpperCase(),lan:true};
+  const members=onlineRoomMembers(room);
+  if(members.size<2) fail('É preciso ter pelo menos dois jogadores conectados.',409);
+  room.members=members;
+  const config=roomMapConfig(room);
   const roster=lobbyRoster(room);
   if(config.victory==='conquest'&&roster[0].team&&roster.every(slot=>slot.team===roster[0].team)) config.victory='sandbox';
   const notices=[];
@@ -323,6 +348,7 @@ function handleMessage(input) {
   member.seen=Date.now();
   switch(input.op) {
     case 'room':return describeRoom(room,member);
+    case 'preview':return roomPreview(room);
     case 'profile':
       if(room.match) fail('A partida já começou.',409);
       if(input.colorId!==undefined) {

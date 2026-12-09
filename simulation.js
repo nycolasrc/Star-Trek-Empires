@@ -232,7 +232,7 @@ function createGame(config, slots, mission=null) {
       if(config.victory==='domination') local[0].controller=p.id;
     }
   }
-  if(config.victory==='zones') game.zones=generateCaptureZones();
+  if(config.victory==='zones') game.zones=generateCaptureZones(config,generated);
   countFleetUpkeep();
   rebuildSectors();
   updateVision();

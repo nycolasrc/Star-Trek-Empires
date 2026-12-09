@@ -59,9 +59,11 @@ function initGameMode() {
   }
 }
 
-function generateCaptureZones() {
-  const count=modeSetting('zoneCount',game.config.zoneCount),size=game.size,r=clamp(size*.035,145,290);
-  const random=seeded(hash(game.seed+':zonas'));
+function generateCaptureZones(config,{size,seed,starts,planets,stars}) {
+  const count=modeSetting('zoneCount',config.zoneCount),r=clamp(size*.035,145,290);
+  const random=seeded(hash(seed+':zonas'));
+  const terrain=new Sectors();
+  for(const body of [...planets,...stars]) terrain.add(body);
   const rotation=random()*TAU;
   const zones=[];
   for(let id=0;id<count;id++) {
@@ -74,8 +76,8 @@ function generateCaptureZones() {
       const point={x:aim.x+Math.cos(direction)*offset,y:aim.y+Math.sin(direction)*offset};
       if(offset>=bestDistance||point.x<r+40||point.y<r+40||point.x>size-r-40||point.y>size-r-40||
         zones.some(zone=>dist(zone,point)<r*2+90)||
-        game.players.some(player=>dist(player,point)<r+Math.min(size*.08,900))||
-        nearNavigationBodies(point,r+MAX_PLANET_RADIUS).some(body=>dist(body,point)<body.r+r*.48+25)) continue;
+        starts.some(start=>dist(start,point)<r+Math.min(size*.08,900))||
+        terrain.near(point,r+MAX_PLANET_RADIUS).some(body=>dist(body,point)<body.r+r*.48+25)) continue;
       best=point;bestDistance=offset;
       if(offset===0) break;
     }
@@ -84,7 +86,7 @@ function generateCaptureZones() {
       for(let row=1;!best&&row<20;row++) for(let column=1;!best&&column<20;column++) {
         const point={x:column*size/20,y:row*size/20};
         if(point.x>=r&&point.y>=r&&point.x<=size-r&&point.y<=size-r&&
-          zones.every(zone=>dist(zone,point)>=r*2)&&game.players.every(player=>dist(player,point)>r)) best=point;
+          zones.every(zone=>dist(zone,point)>=r*2)&&starts.every(start=>dist(start,point)>r)) best=point;
       }
     }
     if(best) zones.push({id,...best,r,owner:null,claimant:null,progress:0,contested:false});

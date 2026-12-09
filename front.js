@@ -7,6 +7,8 @@ const animateByDefault=!matchMedia('(prefers-reduced-motion: reduce)').matches;
 let prefs={sound:true,motion:animateByDefault,planetMotion:true,theme:true};
 try {Object.assign(prefs,JSON.parse(storage.get('meridiano-prefs')||'{}'));} catch {}
 let lobby={...DEFAULTS};
+const newLobbySeed=()=>Math.random().toString(36).slice(2,12).toUpperCase();
+let lobbySeed=newLobbySeed();
 let slots=defaultSlots();
 let currentPage='home';
 
@@ -192,7 +194,8 @@ function launchGame(missionIndex=null) {
     roster=defaultSlots().map(slot=>({...slot,team:0}));
     if(mission.goal==='scan') roster[2].control='closed';
   }
-  if(!options.seed.trim()) options.seed=(Date.now().toString(36)+'-'+Math.floor(Math.random()*1e8).toString(36)).toUpperCase();
+  options.seed=options.seed.trim()||lobbySeed;
+  if(!mission) lobbySeed=newLobbySeed();
   const active=roster.filter(row=>row.control!=='closed');
   const host=active.find(row=>row.control==='human');
   if(options.victory==='conquest'&&active.every(row=>row===host||host.team>0&&row.team===host.team)) options.victory='sandbox';
@@ -266,7 +269,7 @@ $('lobby').addEventListener('change',event=>{
   }
   if(key==='pop') $('popNote').hidden=lobby.pop<500;
   if(key==='difficulty') {for(const p of slots) if(p.id!==0) p.difficulty=lobby.difficulty;renderSlots();}
-  if(['map','size','density','seed','deposits','grouped','stars','centerStarts'].includes(key)) drawPreviewMap();
+  if(['map','size','density','seed','deposits','grouped','stars','centerStarts','victory','zoneCount'].includes(key)) drawPreviewMap();
 });
 library.addEventListener('change',event=>{
   const field=event.target.dataset.pref;

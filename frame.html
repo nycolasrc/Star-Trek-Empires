@@ -43,15 +43,25 @@
     </form>
     <div id="lanRoom" hidden>
       <div class="lobby-panel lan-invite">
-        <div class="lan-actions"><strong id="lanRoomCode"></strong><button type="button" id="lanCopy" class="secondary" disabled>Copiar convite</button><button type="button" id="lanLeave" class="quiet">Sair da sala</button></div>
-        <label class="field" id="lanNetworkField" hidden>Adaptador de rede<select id="lanNetwork"></select></label>
-        <label class="field">Link para jogadores na mesma rede<input id="lanInvite" readonly></label>
-        <p class="lan-invite-help" id="lanInviteHelp" role="status" hidden></p>
-        <div class="lan-actions"><button type="button" id="lanStart" class="primary">Iniciar partida LAN</button><span id="lanRoomStatus"></span></div>
+        <div class="lan-room-toolbar">
+          <div class="lan-room-identity"><strong id="lanRoomCode"></strong><span id="lanRoomStatus" role="status"></span></div>
+          <div class="lan-actions"><button type="button" id="lanCopy" class="secondary" disabled>Copiar convite</button><button type="button" id="lanStart" class="primary">Iniciar partida</button><button type="button" id="lanLeave" class="quiet">Sair da sala</button></div>
+        </div>
+        <details class="lan-invite-details">
+          <summary>Link e adaptador de rede</summary>
+          <label class="field" id="lanNetworkField" hidden>Adaptador de rede<select id="lanNetwork"></select></label>
+          <label class="field">Link para jogadores na mesma rede<input id="lanInvite" readonly></label>
+          <p class="lan-invite-help" id="lanInviteHelp" role="status" hidden></p>
+        </details>
       </div>
       <div class="lan-layout">
         <article class="lobby-panel" id="lanCommand">
-          <div class="lobby-panel-head"><h3>Seu comando</h3></div>
+          <div class="lobby-panel-head"><h3>Frotas da sala</h3></div>
+          <div class="lan-roster-head">
+            <h4 id="lanRosterTitle">Participantes</h4>
+            <span id="lanMemberCount"></span>
+          </div>
+          <ul id="lanMembers" aria-labelledby="lanRosterTitle"></ul>
           <div class="lan-profile">
             <fieldset class="lan-picker" id="lanCiv">
               <legend>Sua civilização</legend>
@@ -63,17 +73,23 @@
               <label class="field">Equipe<select id="lanTeam"></select></label>
             </div>
           </div>
-          <div class="lan-roster-head">
-            <h4 id="lanRosterTitle">Participantes</h4>
-            <span id="lanMemberCount"></span>
-          </div>
-          <ul id="lanMembers" aria-labelledby="lanRosterTitle"></ul>
         </article>
         <article class="lobby-panel" id="lanConfig">
           <div class="lobby-panel-head"><h3>Configuração da partida</h3></div>
-          <label class="field lan-ai">Comandos IA<select id="lanAI"></select></label>
-          <div id="lanAISlots"></div>
-          <div id="lanSettings"></div>
+          <figure id="lanMapProfile" class="map-profile" aria-label="Prévia do mapa da sala">
+            <figcaption><strong>Prévia do mapa</strong><span role="status"></span></figcaption>
+            <canvas width="720" height="244" aria-hidden="true"></canvas>
+            <div class="map-legend"><span>Planetas</span><span>Inícios das frotas</span><span class="stellar-key">Estrelas</span><span class="zone-key" hidden>Zonas de captura</span></div>
+          </figure>
+          <div id="lanSettings">
+            <details class="lan-section" open><summary>Mapa e condição de vitória</summary><div id="lanMatchFields"></div></details>
+            <details class="lan-section"><summary>Regras da partida</summary><div id="lanRulesFields"></div></details>
+          </div>
+          <details class="lan-section" id="lanAISection">
+            <summary>Comandos IA <span id="lanAICount"></span></summary>
+            <label class="field lan-ai">Quantidade de IAs<select id="lanAI"></select></label>
+            <div id="lanAISlots"></div>
+          </details>
         </article>
       </div>
     </div>
@@ -110,7 +126,7 @@
               <span id="profileDetail"></span>
             </figcaption>
             <canvas id="setupMap" width="720" height="244" aria-hidden="true"></canvas>
-            <div class="map-legend"><span>Planetas</span><span>Inícios das frotas</span><span class="stellar-key">Estrelas</span></div>
+            <div class="map-legend"><span>Planetas</span><span>Inícios das frotas</span><span class="stellar-key">Estrelas</span><span class="zone-key" hidden>Zonas de captura</span></div>
           </figure>
           <div id="options"></div>
         </article>

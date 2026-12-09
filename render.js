@@ -275,11 +275,14 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
   shipCache.set(key,sprite);return sprite;
 }
 function drawPreviewMap() {
-  const element=$('setupMap'),ctx=element.getContext('2d');
+  const config={...lobby,seed:lobby.seed.trim()||lobbySeed};
+  const sample=generateGalaxy(config,slots);
+  if(config.victory==='zones') sample.zones=generateCaptureZones(config,sample);
+  renderMapPreview($('mapProfile'),config.map,sample);
+}
+function renderMapPreview(figure,map,sample) {
+  const element=figure.querySelector('canvas'),ctx=element.getContext('2d');
   const {width,height}=element;
-  const sampleSlots=slots.filter(s=>s.control!=='closed');
-  const previewConfig={...lobby,seed:lobby.seed||lobby.map+'-'+lobby.size};
-  const sample=generateGalaxy(previewConfig,sampleSlots);
   const project=(x,y)=>[width*(.5+(x-y)*.46),height*(.5+(x+y-1)*.45)];
   const line=(x1,y1,x2,y2)=>{
     ctx.moveTo(...project(x1,y1));
@@ -332,6 +335,16 @@ function drawPreviewMap() {
     const [x,y]=project(star.x/sample.size,star.y/sample.size);
     drawStellarMarker(ctx,x,y,6,STELLAR_PROFILES[star.type].color);
   }
+  for(const zone of sample.zones??[]) {
+    const [x,y]=project(zone.x/sample.size,zone.y/sample.size);
+    const rx=Math.max(10,zone.r/sample.size*width*.46*Math.SQRT2);
+    const ry=Math.max(8,zone.r/sample.size*height*.45*Math.SQRT2);
+    ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,TAU);
+    ctx.fillStyle='#151921e8';ctx.fill();
+    ctx.strokeStyle='#9ef3de';ctx.lineWidth=1.7;ctx.stroke();
+    ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillStyle='#d8fff4';ctx.fillText(String(zone.id+1),x,y);
+  }
   for(const start of sample.starts) {
     const [x,y]=project(start.x/sample.size,start.y/sample.size);
     const color=COLORS[start.slot.colorId-1]??start.slot.color;
@@ -351,8 +364,11 @@ function drawPreviewMap() {
     ctx.fillStyle=color;
     ctx.fillRect(x-2,y-2,4,4);
   }
-  $('profileTitle').textContent=MAPS.find(item=>item[0]===lobby.map)[1];
-  $('profileDetail').textContent=number(sample.size)+' × '+number(sample.size)+' · '+sample.planets.length+' planetas · '+sample.stars.length+' estrelas';
+  figure.querySelector('figcaption strong').textContent=MAPS.find(item=>item[0]===map)[1];
+  figure.querySelector('figcaption span').textContent=number(sample.size)+' × '+number(sample.size)+' · '+
+    number(sample.planetCount??sample.planets.length)+' planetas · '+sample.stars.length+' estrelas'+
+    (sample.zones?' · '+sample.zones.length+(sample.zones.length===1?' zona':' zonas'):'');
+  figure.querySelector('.zone-key').hidden=!sample.zones;
 }
 
 function renderShipPose(entity) {

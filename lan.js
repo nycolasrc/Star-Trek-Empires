@@ -66,6 +66,25 @@ function paintLanCivBadges(panel) {
   for(const icon of panel.querySelectorAll('[data-lan-civ-badge]')) paintCivilizationBadge(icon,Number(icon.dataset.lanCivBadge));
 }
 const lanTeamSwatch=()=>'<span class="lan-team-swatch" aria-hidden="true"></span>';
+function refreshLanMapPreview(connection,room) {
+  if(room.started||connection.previewKey===room.previewKey||connection.previewLoading) return;
+  const figure=$('lanMapProfile');
+  if(!connection.previewKey) {
+    figure.querySelector('figcaption strong').textContent='Prévia do mapa';
+    figure.querySelector('figcaption span').textContent='Carregando…';
+    figure.querySelector('.zone-key').hidden=true;
+    const canvas=figure.querySelector('canvas');
+    canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
+  }
+  connection.previewLoading=true;
+  lanRequest('preview',{},connection).then(({key,map,sample})=>{
+    if(lan!==connection||connection.room?.started||key!==connection.room?.previewKey) return;
+    renderMapPreview(figure,map,sample);
+    connection.previewKey=key;
+  }).catch(()=>{
+    if(lan===connection&&!connection.previewKey) figure.querySelector('figcaption span').textContent='Prévia indisponível';
+  }).finally(()=>{connection.previewLoading=false;});
+}
 function renderLanRoom(connection,room) {
   const previous=connection.room;
   if(previous&&previous.revision>room.revision) return;
@@ -77,6 +96,8 @@ function renderLanRoom(connection,room) {
   const online=room.members.filter(member=>member.online).length;
   const free=COLORS.length-room.members.length;
   const ai=room.ai;
+  $('lanAICount').textContent=ai.length;
+  refreshLanMapPreview(connection,room);
   const roster=[...room.members,...ai];
   const members=$('lanMembers');
   const cards=roster.map((slot,index)=>{
@@ -112,7 +133,8 @@ function renderLanRoom(connection,room) {
   if(!previous||previous.started!==room.started||JSON.stringify(previous.settings)!==JSON.stringify(room.settings)) {
     const settings=$('lanSettings');
     const openField=settings.contains(document.activeElement)?document.activeElement.id:'';
-    settings.innerHTML='<div class="fields">'+fields(room.settings,'lan-opt-')+'</div>'+lobbyRules(room.settings,'lan-opt-');
+    $('lanMatchFields').innerHTML='<div class="fields">'+fields(room.settings,'lan-opt-')+'</div>';
+    $('lanRulesFields').innerHTML=lobbyRules(room.settings,'lan-opt-');
     for(const input of settings.querySelectorAll('input,select')) input.disabled=connection.id!==0||room.started;
     if(openField) $(openField)?.focus({preventScroll:true});
   }
@@ -403,6 +425,7 @@ $('lanCopy').addEventListener('click',async()=>{
   if(!input.value) return;
   try {await navigator.clipboard.writeText(input.value);lanMessage('Convite copiado.');}
   catch {
+    input.closest('details').open=true;
     input.focus();input.select();
     if(document.execCommand('copy')) lanMessage('Convite copiado.');
     else lanMessage('Copie o endereço selecionado e envie aos outros jogadores.');
