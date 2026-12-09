@@ -145,6 +145,7 @@ function revealResult() {
     '<div class="result-actions cmd-grid">'+actions+'</div></section>');
   $('modal').setAttribute('aria-labelledby','resultHeading');
   showResultTab('economy');
+  playResultMusic();
 }
 let hasIndexedSave=false;
 function savedGameAvailable() {
@@ -413,6 +414,7 @@ $('modal').addEventListener('click',async event=>{
   }
 });
 $('modal').addEventListener('close',()=> {
+  stopResultMusic();
   if(game&&!$('operation').hidden) $('world').focus({preventScroll:true});
 });
 

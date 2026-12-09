@@ -7,9 +7,12 @@ javascript = '\n\n'.join((root / (part + '.js')).read_text() for part in parts)
 html = (root / 'frame.html').read_text()
 assets = root / 'assets'
 
-def embed(path, mime):
+def data_url(path, mime):
     encoded = b64encode(path.read_bytes()).decode('ascii')
-    return f'url("data:{mime};base64,{encoded}")'
+    return f'data:{mime};base64,{encoded}'
+
+def embed(path, mime):
+    return f'url("{data_url(path, mime)}")'
 
 def font_face(family, asset, license_name, weight=400):
     font = embed(assets / asset, 'font/woff2')
@@ -20,6 +23,7 @@ fonts = font_face('Barlow Condensed', 'barlow-condensed-semibold.woff2', 'barlow
 background = embed(assets / 'home-background.jpg', 'image/jpeg')
 styles = (root / 'style.css').read_text().replace('/*MENU_FONT*/', fonts).replace('/*MENU_BACKGROUND*/', background)
 html = html.replace('/*STYLES*/', styles)
+javascript = javascript.replace('/*RESULT_MUSIC*/', data_url(assets / 'result-music.mp3', 'audio/mpeg'))
 html = html.replace('/*SCRIPTS*/', javascript)
 (root / 'combined.js').write_text(javascript)
 temporary = root / 'meridiano-estelar.html.tmp'

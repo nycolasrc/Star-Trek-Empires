@@ -1,6 +1,9 @@
 let audioContext=null;
 let lastCombatSound=-Infinity;
 let soundDatabase;
+const resultMusicUrl='/*RESULT_MUSIC*/';
+let resultMusicBuffer=null;
+let resultMusic=null;
 const customSounds=new Map();
 const editingSounds=new Set();
 const CUSTOM_SOUND_LABELS={attack:'Alerta vermelho',meteor:'Alerta amarelo',survey:'Escaneamento concluído',contact:'Primeiro contato'};
@@ -30,8 +33,45 @@ async function unlockAudio() {
     if(!context) return false;
     for(const effect of customSounds.values()) prepareSound(effect,context);
     if(context.state!=='running') await context.resume();
-    return context.state==='running';
+    if(context.state!=='running') return false;
+    startResultMusic(context);
+    return true;
   } catch {return false;}
+}
+function startResultMusic(context) {
+  const track=resultMusic;
+  if(!track||track.source||track.loading) return;
+  track.loading=true;
+  resultMusicBuffer??=fetch(resultMusicUrl).then(response=>response.arrayBuffer())
+    .then(bytes=>context.decodeAudioData(bytes)).catch(()=>{
+      resultMusicBuffer=null;
+      return null;
+    });
+  resultMusicBuffer.then(buffer=>{
+    track.loading=false;
+    if(!buffer||resultMusic!==track||!prefs.sound||context.state!=='running') return;
+    const source=context.createBufferSource();
+    const gain=context.createGain();
+    source.buffer=buffer;
+    gain.gain.value=.65;
+    source.connect(gain).connect(context.destination);
+    source.addEventListener('ended',()=>{
+      track.finished=true;
+      source.disconnect();gain.disconnect();
+    },{once:true});
+    source.start();
+    track.source=source;
+  }).catch(()=>{});
+}
+function playResultMusic() {
+  if(resultMusic) return;
+  resultMusic={source:null,loading:false,finished:false};
+  unlockAudio();
+}
+function stopResultMusic() {
+  const track=resultMusic;
+  resultMusic=null;
+  if(track?.source&&!track.finished) track.source.stop();
 }
 document.addEventListener('pointerdown',()=>{if(!$('operation').hidden) unlockAudio();},{passive:true});
 
