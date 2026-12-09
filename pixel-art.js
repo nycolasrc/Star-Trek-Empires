@@ -150,7 +150,7 @@ function paintRoleSprite(ctx,art,civ,accent=art.color) {
   }
 }
 
-function paintWorker(ctx,civ,fleetColor) {
+function paintWorker(ctx,civ,fleetColor,compact=false) {
   const {hull:[shadow,mid,light,edge],engine}=CIVS[civ];
   const accent=fleetColor??CIVS[civ].theme;
   const outline='#111a25',metal='#263446';
@@ -158,6 +158,17 @@ function paintWorker(ctx,civ,fleetColor) {
     ctx.fillStyle=color;
     ctx.fillRect(x,y,w,h);
   };
+  if(compact) {
+    fill(outline,8,22,44,20);
+    fill(mid,10,25,38,14);
+    fill('#69b6cc',40,28,8,8);
+    for(const y of [14,41]) {
+      fill(outline,6,y,54,10);
+      fill(light,9,y+2,44,6);
+      fill(accent,53,y+1,5,8);
+    }
+    return;
+  }
   for(const y of [13,30,47]) {
     fill(outline,4,y-3,19,10);
     fill(shadow,5,y-2,17,8);

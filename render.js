@@ -194,8 +194,8 @@ function drawStars(ctx,width,height,t,cameraX,cameraY,scale=1) {
   }
   ctx.restore();
 }
-function shipSprite(civ,kind,structure=false,fleetColor=null) {
-  const key=civ+':'+kind+':'+(fleetColor??'');
+function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
+  const key=civ+':'+kind+':'+(fleetColor??'')+(compact?':compact':'');
   if(shipCache.has(key)) return shipCache.get(key);
   const station=structure&&hasStationArt(kind);
   const defenseYard=structure&&kind==='shipyard';
@@ -212,7 +212,7 @@ function shipSprite(civ,kind,structure=false,fleetColor=null) {
   } else if(defenseYard) {
     paintDefenseYard(ctx,civ,fleetColor);
   } else if(!structure&&kind==='worker') {
-    paintWorker(ctx,civ,fleetColor);
+    paintWorker(ctx,civ,fleetColor,compact);
   } else if(civ===FERENGI&&!structure&&!UNIT[kind]?.collector&&!UNIT[kind]?.tug) {
     paintFerengiShip(ctx,kind,fleetColor);
   } else if(art) {
@@ -939,9 +939,10 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
         ctx.beginPath();ctx.moveTo(x+radius*1.3,y);ctx.lineTo(x-radius*.5,y+radius);ctx.lineTo(x-radius*.5,y-radius);ctx.fill();
       }
     } else {
-      const sprite=shipSprite(p.civ,e.kind,e.structure,e.structure||e.kind==='worker'?p.color:null);
       const sensor=!e.structure&&UNIT[e.kind].scan;
       const size=e.structure?structureSpriteSize(e):e.r*(sensor?3.58:e.kind==='worker'?3.18:e.kind==='science'?3.65:2.8);
+      const compact=e.kind==='worker'&&size*view.zoom<24;
+      const sprite=shipSprite(p.civ,e.kind,e.structure,e.structure||e.kind==='worker'?p.color:null,compact);
       ctx.save();
       ctx.translate(x,y);
       if(!e.structure) ctx.rotate(angle);
