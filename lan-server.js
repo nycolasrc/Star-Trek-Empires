@@ -199,11 +199,12 @@ function publishMember(frame,member) {
   for(const [key,entities] of [['units',units],['buildings',buildings]]) {
     publishRecords(replica,key,entities.map(entity=>replicaEntity(entity,owner,visibleIds)));
   }
-  const sharedKnowledge=game.config.vision?game.planets.map(planet=>engine.known(owner,planet)):null;
+  publishRecords(replica,'rememberedBuildings',viewer.rememberedBuildings??[]);
+  const sharedKnowledge=game.config.vision||viewer.tech.galactic_vision?game.planets.map(planet=>engine.known(owner,planet)):null;
   publishRecords(replica,'players',game.players.map(player=>{
     const {id,name,civ,color,team,human,defeated}=player;
     if(id!==owner) return {id,name,civ,color,team,human,defeated,tech:{},knowledge:[]};
-    const {explored,deliveries,discoveries,aiGoals,...own}=player;
+    const {explored,deliveries,discoveries,aiGoals,rememberedBuildings,...own}=player;
     return {...own,sharedKnowledge};
   }));
   const planets=[];
@@ -225,7 +226,7 @@ function publishMember(frame,member) {
   publishRecords(replica,'planets',planets);
   publishRecords(replica,'guidedMissiles',game.guidedMissiles.filter(missile=>engine.visibleEntity(owner,missile))
     .map(({id,owner,x,y,angle})=>({id,owner,x,y,angle})));
-  const fogKey=runtime.nextVision+':'+runtime.layoutVersion+':'+JSON.stringify(game.relations);
+  const fogKey=runtime.nextVision+':'+runtime.layoutVersion+':'+game.players.map(p=>Number(Boolean(p.tech.galactic_vision))).join('')+':'+JSON.stringify(game.relations);
   if(fogKey!==replica.fogKey) {
     replica.fogKey=fogKey;
     const explored=viewer.explored.slice(),visible=runtime.fog.get(owner).slice();

@@ -230,6 +230,9 @@ function validSnapshot(candidate) {
       [p.production.pending,p.production.rates].some(values=>!Array.isArray(values)||values.length!==4||!values.every(Number.isFinite))))||
     !(Array.isArray(p.explored)||p.explored instanceof Uint8Array)||p.explored.length!==candidate.fogCells*candidate.fogCells)) return false;
   const entityShape=e=>e&&ids.has(e.owner)&&Number.isFinite(e.x)&&Number.isFinite(e.y)&&Number.isFinite(e.hp)&&Array.isArray(e.queue);
+  if(candidate.players.some(p=>p.rememberedBuildings!==undefined&&(!Array.isArray(p.rememberedBuildings)||
+    p.rememberedBuildings.some(b=>!b||!ids.has(b.owner)||!Object.hasOwn(BUILD,b.kind)||!Number.isInteger(b.id)||
+      ![b.x,b.y,b.r,b.build].every(Number.isFinite)||b.r<=0||b.build<0||b.build>1)))) return false;
   if(candidate.units.some(e=>!entityShape(e)||!UNIT[e.kind]||
     (e.stellarSlow!==undefined&&(!Number.isFinite(e.stellarSlow?.until)||
       !Number.isFinite(e.stellarSlow.factor)||e.stellarSlow.factor<=0||e.stellarSlow.factor>1)))||

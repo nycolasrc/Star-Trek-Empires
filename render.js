@@ -419,6 +419,7 @@ function drawWorld() {
     }
   }
   drawOrderPaths(ctx,ships);
+  drawRememberedBuildings(ctx,p,thin,[left,top,right,bottom]);
   drawEntities(ctx,ships,thin,t,attackTargets);
   drawMeteors(ctx,thin,[left,top,right,bottom]);
   if(!thin) {
@@ -521,7 +522,7 @@ function drawCoordinates(ctx,left,top,right,bottom) {
   ctx.strokeStyle='#59859c65';ctx.strokeRect(0,0,game.size,game.size);
 }
 function drawFog(ctx,owner,left,top,right,bottom) {
-  if(game.config.visibility==='full') return;
+  if(game.config.visibility==='full'||hasGalacticVision(owner)) return;
   const n=game.fogCells;
   const x0=clamp(Math.floor(left/FOG_SIZE),0,n), x1=clamp(Math.ceil(right/FOG_SIZE),0,n);
   const y0=clamp(Math.floor(top/FOG_SIZE),0,n), y1=clamp(Math.ceil(bottom/FOG_SIZE),0,n);
@@ -899,6 +900,28 @@ function drawEngagementMarker(ctx,entity,x,y,relation,target,inspected,thin) {
     const label=target.active?'ALVO':'NA FILA';
     ctx.textAlign='center';ctx.textBaseline='bottom';ctx.font='700 '+10*step+'px monospace';
     ctx.lineWidth=3*step;ctx.strokeStyle='#0b121e';ctx.strokeText(label,x,y-radius-10*step);ctx.fillText(label,x,y-radius-10*step);
+  }
+  ctx.restore();
+}
+function rememberedBuildings(viewer) {
+  const records=game.networkViewer===undefined?viewer.rememberedBuildings:game.rememberedBuildings;
+  return (records??[]).filter(building=>{
+    const current=at(building.id);
+    return fogAt(viewer.id,building.x,building.y)===1&&!(alive(current)&&visibleEntity(viewer.id,current));
+  });
+}
+function drawRememberedBuildings(ctx,viewer,thin,[left,top,right,bottom]) {
+  ctx.save();
+  ctx.globalAlpha=.6;
+  ctx.imageSmoothingEnabled=false;
+  for(const building of rememberedBuildings(viewer)) {
+    const {x,y,kind}=building;
+    const size=thin?15/view.zoom:structureSpriteSize(building);
+    const offset=size/2;
+    if(x+offset<left||x-offset>right||y+offset<top||y-offset>bottom) continue;
+    const player=faction(building.owner);
+    const sprite=thin?structureMarkerSprite(kind,player.color):shipSprite(player.civ,kind,true,player.color,kind==='base'&&size*view.zoom<85);
+    ctx.drawImage(sprite,x-offset,y-offset,size,size);
   }
   ctx.restore();
 }
@@ -1292,7 +1315,7 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
   ctx.fillStyle='#0d1929';ctx.fillRect(m.x,m.y,m.d,m.d);
   const n=game.fogCells;
   const step=m.d/n;
-  if(game.config.visibility!=='full') for(let y=0;y<n;y++) {
+  if(game.config.visibility!=='full'&&!hasGalacticVision(p.id)) for(let y=0;y<n;y++) {
     let i=0;
     while(i<n) {
       const level=fogCell(p.id,y*n+i);
@@ -1324,6 +1347,15 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
     ctx.fillStyle=scanned?'#659ca4':level===2?'#708da4':'#596c80';
     ctx.fillRect(x-dot/2,y-dot/2,dot,dot);
   }
+  ctx.save();
+  ctx.globalAlpha=.6;
+  for(const building of rememberedBuildings(p)) {
+    const size=building.kind==='base'?5:3;
+    ctx.strokeStyle=MINI_CONTACT_COLORS[relationTo(p.id,building.owner)];
+    ctx.lineWidth=1;
+    ctx.strokeRect(m.x+building.x*scale-size/2,m.y+building.y*scale-size/2,size,size);
+  }
+  ctx.restore();
   const contacts=new Map();
   for(const entity of [...game.buildings,...game.units]) {
     if(!alive(entity)||!visibleEntity(p.id,entity)) continue;

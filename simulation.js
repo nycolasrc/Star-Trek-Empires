@@ -351,9 +351,9 @@ function addUnit(owner,kind,x,y) {
 }
 const known = (owner,p) => {
   const player=faction(owner);
-  let level=Math.max(player.knowledge[p.id]??0,player.sharedKnowledge?.[p.id]??0);
+  let level=Math.max(player.knowledge[p.id]??0,player.sharedKnowledge?.[p.id]??0,player.tech.galactic_vision?2:0);
   if(game.config.vision) for(const other of game.players) {
-    if(other.id!==owner&&ally(owner,other.id)) level=Math.max(level,other.knowledge[p.id]??0);
+    if(other.id!==owner&&ally(owner,other.id)) level=Math.max(level,other.knowledge[p.id]??0,other.tech.galactic_vision?2:0);
   }
   return level;
 };
@@ -370,10 +370,19 @@ function visionRadius(entity) {
   return defFor(entity).vision*(p.civ===0?1.15:1)*(p.tech.sensor?1.25:1)
     *(p.civ===3&&UNIT[entity.kind]?.scan?1.12:1)*(entity.warp==='cruise'?.55:1);
 }
+function hasGalacticVision(owner) {
+  return Boolean(faction(owner)?.tech.galactic_vision||game.config.vision&&game.players.some(p=>
+    p.tech.galactic_vision&&ally(owner,p.id)));
+}
 function updateVision() {
   const cells=game.fogCells;
   for(const p of game.players) {
     const visible=runtime.fog.get(p.id);
+    if(p.tech.galactic_vision) {
+      visible.fill(1);
+      p.explored.fill(1);
+      continue;
+    }
     visible.fill(0);
     for(const entity of [...unitsOf(p.id),...buildingsOf(p.id)]) {
       if(!alive(entity)||(entity.structure?entity.build<1:!shipOperational(entity))) continue;
@@ -404,9 +413,27 @@ function updateVision() {
       }
     }
   }
+  updateRememberedBuildings();
+}
+function updateRememberedBuildings() {
+  if(game.config.visibility==='full') return;
+  for(const player of game.players) {
+    if(!player.human||player.defeated) continue;
+    if(hasGalacticVision(player.id)) {player.rememberedBuildings=[];continue;}
+    const records=new Map((player.rememberedBuildings??[]).filter(building=>
+      fogAt(player.id,building.x,building.y)!==2).map(building=>[building.id,building]));
+    for(const building of game.buildings) {
+      if(!alive(building)||!visibleEntity(player.id,building)) continue;
+      records.delete(building.id);
+      if(building.owner===player.id) continue;
+      const {id,owner,kind,x,y,r,build}=building;
+      records.set(id,{id,owner,kind,x,y,r,build});
+    }
+    player.rememberedBuildings=[...records.values()];
+  }
 }
 function fogAt(owner,x,y) {
-  if(game.config.visibility==='full') return 2;
+  if(game.config.visibility==='full'||faction(owner)?.tech.galactic_vision) return 2;
   const i=clamp(Math.floor(y/FOG_SIZE),0,game.fogCells-1)*game.fogCells+clamp(Math.floor(x/FOG_SIZE),0,game.fogCells-1);
   return fogCell(owner,i);
 }
@@ -2164,7 +2191,9 @@ function completeProduction(building,task) {
     notifyPlayer(p.id,'Estágio tecnológico '+p.stage+' alcançado.','scan');
   } else {
     p.tech[task.key]=true;
-    if(task.key==='satellite_armor') {
+    if(task.key==='galactic_vision') {
+      updateVision();
+    } else if(task.key==='satellite_armor') {
       for(const satellite of game.units) {
         if(satellite.owner===p.id&&UNIT[satellite.kind].collector&&alive(satellite)) applySatelliteArmor(satellite);
       }

@@ -228,13 +228,14 @@ const TECH = {
   scan_calibration:{name:'Calibração de sondas',time:21,cost:[85,55,40,0],stage:1,description:'Reduz o escaneamento de uma sonda de 5 para 4 min.'},
   scan_automation:{name:'Análise automatizada',time:26,cost:[110,90,75,12],stage:2,requires:'scan_calibration',description:'Reduz o escaneamento de uma sonda de 4 para 3 min.'},
   stellar_mapping:{name:'Cartografia estelar',time:32,cost:[110,105,128,30],stage:3,requires:'scan_automation',description:'Reduz o escaneamento de uma sonda de 3 para 2 min e amplia a órbita de leitura.'},
-  deep_space_survey:{name:'Sondagem de espaço profundo',time:38,cost:[180,155,170,45],stage:4,requires:'stellar_mapping',description:'Reduz o escaneamento de uma sonda de 2 para 1 min.'}
+  deep_space_survey:{name:'Sondagem de espaço profundo',time:38,cost:[180,155,170,45],stage:4,requires:'stellar_mapping',description:'Reduz o escaneamento de uma sonda de 2 para 1 min.'},
+  galactic_vision:{name:'Visão Galáctica',time:60,cost:[350,250,550,160],stage:4,description:'Revela todo o mapa e mantém a visão atualizada em tempo real. Planetas ainda exigem escaneamento para liberar a extração.'}
 };
 const REFINING_TECHS = ['refining_calibration','refining_automation','refining_high_throughput'];
 const POST_STORAGE_TECHS = ['warehouse_expansion','warehouse_modules','warehouse_complex'];
 const ECONOMIC_RESEARCH = new Set(['mining','cargo','industry','trade','deep_mining','bulk_cargo','biology','biosynthesis']);
 const RESEARCH_FACILITIES = {
-  base:['age','mining','cargo','industry','planetary_patrol','orbital_logistics'],
+  base:['age','mining','cargo','industry','planetary_patrol','orbital_logistics','galactic_vision'],
   post:POST_STORAGE_TECHS,
   refinery:[...REFINING_TECHS,'mining','cargo','industry','deep_mining','bulk_cargo'],
   bio:['biology','satellite_collectors','biosynthesis','satellite_armor','satellite_assembly'],

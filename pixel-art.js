@@ -480,6 +480,7 @@ function planetSignalSprite(kind) {
 }
 
 const RESEARCH_ICON_ART = {
+  eye:['............','....oooo....','..oo....oo..','.o...**...o.','o...****...o','o...****...o','.o...**...o.','..oo....oo..','....oooo....','............'],
   advance:['.....**.....','....****....','...**oo**...','..**o..o**..','.oo......oo.','.....**.....','....****....','...**oo**...','..**o..o**..','.oo......oo.'],
   mining:['..ooooo.....','.oo***ooo...','oo...oo**o..','.....oo..oo.','....oo....o.','...oo.......','..oo........','.oo.........','.o..........'],
   cargo:['....oooo....','..oo****oo..','.oo***o**oo.','.o**o***o*o.','.oooo**oooo.','.o..oooo..o.','.o...oo...o.','.o...oo...o.','..oo.oo.oo..','....oooo....'],
@@ -505,6 +506,7 @@ const RESEARCH_ICON_ART = {
 
 // Each effect has one silhouette. Related upgrades use successive palette entries.
 const RESEARCH_ICON_FAMILIES = {
+  eye:['galactic_vision'],
   mining:['mining','deep_mining'],
   cargo:['cargo','bulk_cargo'],
   engine:['engine','fleet_maneuvers'],
