@@ -247,6 +247,78 @@ function aiCooperation(player,fleet,scouts) {
   }
   return false;
 }
+function protectMothership(player,buildings,fleet) {
+  const mother=at(player.mothership);
+  if(!alive(mother)) return fleet;
+  const threats=runtime.dynamicGrid.near(mother,850).filter(enemy=>alive(enemy)&&
+    hostile(player.id,enemy.owner)&&defFor(enemy).attack&&dist(mother,enemy)<850&&visibleEntity(player.id,enemy));
+  const nearest=threats.sort((a,b)=>dist(mother,a)-dist(mother,b))[0];
+  if(nearest) {
+    const shelters=buildings.filter(building=>building.build>=1&&
+      (building.kind==='turret'||building.kind==='base')&&dist(building,mother)<1500);
+    const candidateScore=point=>Math.min(...threats.map(enemy=>dist(point,enemy)))+
+      Math.max(0,380-Math.min(380,...shelters.map(building=>dist(point,building))))*.55;
+    const offsets=range(8,index=>{
+      const angle=index*TAU/8;
+      return navigablePoint(mother.x+Math.cos(angle)*510,mother.y+Math.sin(angle)*510);
+    });
+    const target=offsets.reduce((best,point)=>candidateScore(point)>candidateScore(best)?point:best,mother);
+    if(target!==mother&&(mother.current?.type!=='move'||dist(mother.current,target)>230&&
+      candidateScore(target)>candidateScore(mother.current)+95)) command(mother,{type:'move',...target});
+  }
+  const reserve=nearest?Math.max(1,Math.ceil(fleet.length*.55)):fleet.length>=2?1+Number(player.difficulty>=2&&fleet.length>=6):0;
+  const escort=[...fleet].sort((a,b)=>Number(Boolean(b.aiMotherGuard))-Number(Boolean(a.aiMotherGuard))||dist(a,mother)-dist(b,mother)).slice(0,reserve);
+  for(const ship of fleet) ship.aiMotherGuard=escort.includes(ship);
+  for(const ship of escort) {
+    if(nearest&&dist(ship,mother)<680) {
+      if(ship.current?.target!==nearest.id) command(ship,{type:'attack',target:nearest.id});
+    } else {
+      const point=mother.current?.type==='move'?mother.current:mother;
+      if(dist(ship,point)>225) {
+        if(ship.current?.type!=='attackMove'||dist(ship.current,point)>100) {
+          command(ship,{type:'attackMove',...navigablePoint(point.x,point.y)});
+        }
+      } else if(ship.current&&ship.current.type!=='hold') command(ship,{type:'hold'});
+    }
+  }
+  return fleet.filter(ship=>!ship.aiMotherGuard);
+}
+
+function aiCaptureZones(player,ships,visible,scouting=false) {
+  if(!ships.length) return;
+  const owner=teamOwner(player);
+  const objectives=game.zones.map(zone=>{
+    const threat=visible.filter(enemy=>!enemy.structure&&dist(enemy,zone)<zone.r+290)
+      .sort((a,b)=>dist(a,zone)-dist(b,zone))[0];
+    const controlled=zone.owner===owner;
+    return {zone,threat,controlled,slots:controlled?1:threat?3:player.difficulty>=2?2:3,assigned:0};
+  }).filter(({zone,threat,controlled})=>scouting?!controlled&&!threat&&
+    (zone.claimant===null||zone.claimant===owner):!controlled||threat||zone.contested||zone.claimant!==null);
+  if(!objectives.length) return;
+  for(const ship of ships) {
+    const score=objective=>{
+      const {zone,controlled,threat,assigned,slots}=objective;
+      return dist(ship,zone)-Number(controlled)*850-Number(zone.claimant===owner)*470-
+        Number(threat&&zone.owner!==null)*250+Math.max(0,assigned-slots+1)*1750;
+    };
+    const available=objectives.filter(item=>item.assigned<item.slots);
+    const objective=(available.length?available:objectives).reduce((best,item)=>score(item)<score(best)?item:best);
+    const {zone,threat}=objective;
+    objective.assigned++;
+    if(threat&&!scouting&&hostile(player.id,threat.owner)&&dist(ship,zone)<zone.r+410) {
+      if(ship.current?.target!==threat.id) command(ship,{type:'attack',target:threat.id});
+      continue;
+    }
+    const order=scouting?'move':'attackMove';
+    if(dist(ship,zone)<=zone.r*.78) {
+      if(ship.current&&ship.current.aiZone!==zone.id) command(ship,{type:'hold',aiZone:zone.id});
+      if(scouting) ship.autoScout=false;
+      continue;
+    }
+    if(ship.current?.aiZone===zone.id) continue;
+    command(ship,{type:order,...navigablePoint(zone.x,zone.y),aiZone:zone.id});
+  }
+}
 function updateAI(player) {
   const admiral=isAdmiralAI(player);
   player.aiNext=game.time+[5.6,3.5,2.55,1.05][player.difficulty]+randomState(game)*.68;
@@ -254,14 +326,9 @@ function updateAI(player) {
   const buildings=buildingsOf(player.id).filter(alive);
   const workers=units.filter(u=>u.kind==='worker');
   const scouts=units.filter(u=>UNIT[u.kind].scan);
-  const fleet=units.filter(u=>UNIT[u.kind].attack);
-  if(game.config.victory==='sudden') {
-    const mother=at(player.mothership),contact=player.combatSignal;
-    if(alive(mother)&&contact&&game.time-contact.time<12&&dist(mother,contact)<420&&mother.current?.type!=='move') {
-      const angle=Math.atan2(mother.y-contact.y,mother.x-contact.x);
-      command(mother,{type:'move',...navigablePoint(mother.x+Math.cos(angle)*420,mother.y+Math.sin(angle)*420)});
-    }
-  }
+  const combat=units.filter(u=>UNIT[u.kind].attack);
+  const offensive=game.config.victory==='sudden'?protectMothership(player,buildings,combat):combat;
+  let fleet=combat;
   aiResumeConstruction(buildings,workers);
   const base=buildings.find(b=>b.kind==='base'&&b.build>=1);
   if(!base) {
@@ -304,6 +371,10 @@ function updateAI(player) {
   const painters=painting?Math.min(1+player.difficulty,Math.max(1,scouts.length-1)):0;
   for(const [index,scout] of scouts.entries()) if(!scout.current) {
     scout.autoScout=index>=scouts.length-painters&&!needsAlloyRefinery?'autoPaint':'autoScan';
+  }
+  if(game.config.victory==='zones'&&!fleet.length&&!nearThreat) {
+    const scout=scouts.find(unit=>unit.current?.type!=='scan');
+    if(scout) aiCaptureZones(player,[scout],visible,true);
   }
   const capacity=populationCapacity(player.id);
   if(!savingForStage&&!needsAlloyRefinery&&capacity<game.config.pop&&capacity-populationCommitted(player.id)<=2) {
@@ -509,6 +580,7 @@ function updateAI(player) {
         (science||!key.startsWith('satellite_')||satelliteOrders>0)&&enqueue(building,'tech',key));
     }
   }
+  fleet=offensive;
   if(aiCooperation(player,fleet,scouts)) return;
   if(!fleet.length) return;
   if(horde&&(!nearThreat||meteors.some(({eta})=>eta<12))) {
@@ -525,19 +597,9 @@ function updateAI(player) {
   const tugTargets=new Set(tugPlan.tugs.filter(ship=>ship.current?.type==='tow').map(ship=>ship.current.target));
   const rivalMother=game.config.victory==='sudden'&&visible.find(target=>target.kind==='mothership');
   const critical=rivalMother||nearThreat||visible.find(target=>!tugTargets.has(target.id));
-  if(game.config.victory==='zones'&&!critical&&!emergency) {
-    const owner=teamOwner(player);
-    const zones=game.zones.filter(zone=>zone.owner!==owner);
-    const target=zones.reduce((nearest,zone)=>!nearest||dist(zone,base)<dist(nearest,base)?zone:nearest,null);
-    if(target) {
-      const point=navigablePoint(target.x,target.y);
-      for(const ship of fleet) {
-        if(ship.current?.type==='attack'||dist(ship,target)<=target.r*.8||
-          ship.current?.type==='attackMove'&&dist(ship.current,point)<8) continue;
-        command(ship,{type:'attackMove',...point});
-      }
-      return;
-    }
+  if(game.config.victory==='zones'&&!nearThreat&&!emergency) {
+    aiCaptureZones(player,fleet,visible);
+    return;
   }
   const threshold=Math.max(2,[8,6,5,3][player.difficulty]-(player.civ===1?3:player.civ===2?-1:0));
   const cooperating=game.players.some(p=>p.id!==player.id&&ally(p.id,player.id)&&p.aiGoals.attack&&

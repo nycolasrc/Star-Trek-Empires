@@ -523,10 +523,11 @@ function toast(text,type='info') {
   addNotice(notice,5200);
 }
 function showPlanetSignalNotice(signal) {
-  const planet=planetAt(signal.planet);
+  const target=mapSignalTarget(signal);
   const sender=faction(signal.owner);
   const action=PLANET_SIGNALS[signal.kind];
-  if(!planet||!sender||!action) return;
+  if(!target||!sender||!action) return;
+  const label=signal.zone===undefined?target.name:'Zona '+(target.id+1);
   const notice=document.createElement('button');
   notice.type='button';
   notice.className='notice planet-signal-notice';
@@ -536,16 +537,16 @@ function showPlanetSignalNotice(signal) {
   icon.setAttribute('aria-hidden','true');
   icon.getContext('2d').drawImage(planetSignalSprite(signal.kind),2,2);
   const copy=document.createElement('span'),name=document.createElement('strong'),order=document.createElement('small');
-  name.textContent=planet.name;
+  name.textContent=label;
   order.textContent=action.label+' · '+sender.name;
   copy.append(name,order);
   notice.append(icon,copy);
-  notice.title='Centralizar em '+planet.name;
+  notice.title='Centralizar em '+label;
   notice.addEventListener('click',()=>{
     closeQuick();setMode(null);
     if(view.goal<zoomLevels.strategy) setViewMode('strategy');
-    focusPoint(planet);
-    if(known(human().id,planet)>0) keepSelectionFor(planet);
+    focusPoint(target);
+    if(signal.zone===undefined&&known(human().id,target)>0) keepSelectionFor(target);
     $('world').focus({preventScroll:true});
     notice.remove();
   });

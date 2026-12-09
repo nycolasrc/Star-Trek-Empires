@@ -100,7 +100,7 @@ const UNITS = [
     hp:190,shield:50,speed:120,vision:280,r:18,time:18,cost:[120,85,38,0],upkeep:4,stage:2,collector:true},
   {key:'anchor',name:'Âncora',role:'Nave rebocadora',description:'Usa um raio trator para mover construções e entregá-las ao Porto Espacial. Dobra máxima 1 durante o reboque. Sem carga, chega a 2 com a pesquisa Propulsão de Reboque.',
     hp:245,shield:120,speed:96,warpSpeed:166,vision:505,r:16,time:26,cost:[480,300,185,45],upkeep:8,stage:1,tug:true},
-  {key:'mothership',name:'Nave-mãe',role:'Comando da civilização',description:'Nave única de Morte Súbita. Se ela for destruída, sua civilização é eliminada.',hp:480,shield:200,speed:125,vision:580,r:24,upkeep:0,stage:1}
+  {key:'mothership',name:'Nave-mãe',role:'Comando da civilização',description:'Nave única de Morte Súbita. Se ela for destruída, sua civilização é eliminada.',hp:1000,shield:1000,speed:125,vision:580,r:24,upkeep:0,stage:1}
 ];
 const SHIP_FORMATIONS = {
   line:{name:'Linha',description:'Alinha as naves lado a lado em fileiras.'},

@@ -1017,6 +1017,10 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .domination-standing{grid-template-columns:minmax(0,1fr) auto;gap:3px;padding:1px 4px;min-height:19px;border:1px solid transparent;border-inline-start:3px solid var(--standing-color);border-radius:3px;background:color-mix(in srgb,var(--standing-color) 17%,#101b2b)}
 .domination-standing[aria-current="true"]{border-block-color:#93b5cb;border-inline-end-color:#93b5cb}
 .domination-team{color:#b7ccde;font-size:.9em}
+.zone-signal-actions{display:flex;gap:4px}
+.zone-signal-actions button{display:grid;justify-items:center;gap:2px;padding:4px 5px;font-size:11px}
+.zone-signal-actions button[aria-pressed="true"]{border-color:#8bd0e5;background:#20475d}
+.zone-signal-actions canvas{image-rendering:pixelated}
 #mission:has(.timed-standings){width:min(220px,100%);max-width:none}
 .timed-standings .mission-standing{grid-template-columns:8px minmax(0,1fr) auto auto}
 .timed-standings b{grid-column:4}

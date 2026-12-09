@@ -540,7 +540,7 @@ function planetCommands(planet,entities) {
   const scouts=entities.filter(e=>UNIT[e.kind]?.scan);
   const actions=[];
   if(isLanGame()) {
-    const active=ownPlanetSignal(p.id,planet.id);
+    const active=ownMapSignal(p.id,'planet',planet.id);
     const canSignal=known(p.id,planet)>=2&&planetSignalAllies(p.id).length;
     for(const [kind,signal] of Object.entries(PLANET_SIGNALS)) {
       const pressed=active?.kind===kind;
@@ -699,19 +699,21 @@ function refreshFleetTotals(owner) {
   }
 }
 const standingColor = player => /^#(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(player.color)?player.color:'#8295ab';
-function dominationScoreboard(viewer,required) {
+function compactScoreboard(viewer,goal,unit,required) {
   const ownTeam=teamOwner(viewer);
-  const rows=modeStandings('domination').map(team=>{
+  const rows=modeStandings(goal).map(team=>{
     const player=faction(team.owner);
     const own=team.members.includes(viewer.id)||viewer.defeated&&game.config.locked&&team.owner===ownTeam;
-    const label=team.label+(own?' (sua)':'')+' · '+number(team.score)+' de '+number(required)+' planetas';
-    const short=team.team?'#'+team.team:player.name;
+    const teamNumber=goal==='domination'?team.team:player.team;
+    const label=(team.label||(teamNumber?'Equipe '+teamNumber:player.name))+(own?' (sua)':'')+
+      ' · '+number(team.score)+(required?' de '+number(required):'')+' '+(!required&&team.score===1?'nave-mãe':unit);
+    const short=teamNumber?'#'+teamNumber:player.name;
     return '<li class="mission-standing domination-standing" style="--standing-color:'+standingColor(player)+'"'+
       (own?' aria-current="true"':'')+'><span class="visually-hidden">'+safe(label)+'</span>'+
       '<span class="domination-team" aria-hidden="true">'+safe(short)+'</span>'+
       '<b aria-hidden="true">'+number(team.score)+'</b></li>';
   }).join('');
-  return '<ul class="mission-standings domination-standings" aria-label="Planetas dominados por equipe">'+rows+'</ul>';
+  return '<ul class="mission-standings domination-standings" aria-label="'+unit+' por equipe">'+rows+'</ul>';
 }
 function missionStandings(goal,viewer) {
   const timed=goal==='timed';
@@ -725,8 +727,7 @@ function missionStandings(goal,viewer) {
     const player=faction(team.owner);
     const teamLabel=player.team?'Equipe '+player.team:player.name;
     const label=teamLabel+(team.owner===ownTeam?' (sua)':'');
-    const score=timed?number(team.score)+' pts':goal==='zones'?team.score+'/'+game.zones.length:goal==='sudden'?number(team.score):
-      (Math.floor(team.score*10000/cells)/100).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
+    const score=timed?number(team.score)+' pts':(Math.floor(team.score*10000/cells)/100).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
     if(!timed) {
       return '<li class="mission-standing colored-standing" style="--standing-color:'+standingColor(player)+'">'+
         '<span class="standing-swatch" aria-hidden="true"></span>'+
@@ -739,7 +740,7 @@ function missionStandings(goal,viewer) {
       '<span title="'+safe(label)+'">'+safe(label)+'</span>'+status+'<b>'+score+'</b></li>';
   }).join('');
   return '<ul class="mission-standings '+(timed?'timed-standings':'colored-standings')+'" aria-label="'+
-    (timed?'Pontuação por equipe':goal==='zones'?'Zonas controladas por equipe':goal==='sudden'?'Naves-mãe restantes por equipe':'Área pintada por equipe')+'">'+rows+'</ul>';
+    (timed?'Pontuação por equipe':'Área pintada por equipe')+'">'+rows+'</ul>';
 }
 function refreshHud(force=false) {
   if(!game||$('operation').hidden) return;
@@ -893,14 +894,16 @@ function refreshHud(force=false) {
     const required=dominationRequired();
     updateMarkup($('mission'),'<div class="domination-heading"><b>'+safe(game.mission?.name||'Dominação')+'</b><span>Meta <b>'+
       number(required)+'</b><span class="visually-hidden"> '+(required===1?'planeta':'planetas')+'</span></span></div>'+
-      dominationScoreboard(p,required)+(treatyStatus?'<small>'+treatyStatus+'</small>':'')+
+      compactScoreboard(p,'domination','planetas',required)+(treatyStatus?'<small>'+treatyStatus+'</small>':'')+
       '<span class="mission-scan-key">Em escaneamento</span>');
     return;
   }
   if(goal==='zones'||goal==='sudden') {
-    const info=goal==='zones'?'Controle as '+game.zones.length+' zonas · '+modeSetting('zoneSeconds',game.config.zoneSeconds)+' s por captura':
-      p.defeated?'Nave-mãe perdida':'Proteja sua Nave-mãe';
-    updateMarkup($('mission'),'<b>'+title+'</b><br>'+info+treatyLabel+missionStandings(goal,p));
+    const zones=goal==='zones',required=zones?game.zones.length:0;
+    const heading=zones?'<b>Zonas</b><span>Meta <b>'+required+'</b></span>':
+      '<b>Morte Súbita</b>'+(p.defeated?'<span>Nave-mãe perdida</span>':'');
+    updateMarkup($('mission'),'<div class="domination-heading">'+heading+'</div>'+
+      compactScoreboard(p,goal,zones?'zonas':'naves-mãe',required)+(treatyStatus?'<small>'+treatyStatus+'</small>':''));
     return;
   }
   if(goal==='paint') {
@@ -985,12 +988,32 @@ function chooseResource(planet,x,y,append,baseOnly=false) {
   menu.innerHTML='<b>'+safe(planet.name)+(append&&!baseOnly?' · Extração na fila':'')+'</b>'+options.map(index=>'<button class="list-button" data-resource="'+index+'">'+gem(index)+' '+
     RES[index].name+'<small>'+number(planet.reserves[index])+' em reserva</small></button>').join('')+
     '<button class="list-button" data-resource="auto">Extração automática</button>';
+  positionQuick(menu,x,y);
+}
+function positionQuick(menu,x,y) {
   menu.hidden=false;
   menu.style.left=clamp(x,3,Math.max(3,worldWidth-menu.offsetWidth-4))+'px';
   menu.style.top=clamp(y,3,Math.max(3,worldHeight-menu.offsetHeight-4))+'px';
 }
+function openZoneSignals(zone,{x,y}) {
+  ui.quick={zone:zone.id};
+  const menu=$('quick'),active=ownMapSignal(human().id,'zone',zone.id);
+  menu.innerHTML='<b>Zona '+(zone.id+1)+'</b><div class="zone-signal-actions">'+Object.entries(PLANET_SIGNALS)
+    .map(([kind,{label}])=>'<button type="button" data-zone-signal="'+kind+'" aria-pressed="'+(active?.kind===kind)+'">'+
+      '<canvas width="20" height="20" aria-hidden="true"></canvas>'+label+'</button>').join('')+'</div>';
+  for(const button of menu.querySelectorAll('[data-zone-signal]')) {
+    button.firstElementChild.getContext('2d').drawImage(planetSignalSprite(button.dataset.zoneSignal),0,0,20,20);
+  }
+  positionQuick(menu,x,y);
+}
 function closeQuick() {ui.quick=null;$('quick').hidden=true;}
 $('quick').addEventListener('click',event=>{
+  const signal=event.target.closest('[data-zone-signal]');
+  if(signal&&ui.quick?.zone!==undefined) {
+    submitLanAction({type:'zoneSignal',zone:ui.quick.zone,kind:signal.dataset.zoneSignal});
+    closeQuick();
+    return;
+  }
   const button=event.target.closest('[data-resource]');
   if(!button||!ui.quick) return;
   const {planet,append,baseOnly}=ui.quick;

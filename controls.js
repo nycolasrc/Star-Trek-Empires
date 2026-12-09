@@ -471,6 +471,11 @@ $('world').addEventListener('pointerup',event=>{
   if(meteor) {setMode(null);inspectMeteor(meteor);return;}
   const star=clickedStar(point);
   if(star) {setMode(null);inspectStar(star);return;}
+  if(isLanGame()&&!human().defeated&&!game.result&&!appendOrder) {
+    const zone=game.zones?.filter(zone=>dist(zone,point)<=Math.max(zone.r,12/view.zoom))
+      .sort((a,b)=>dist(a,point)-dist(b,point))[0];
+    if(zone&&(!planet||dist(zone,point)<=12/view.zoom)) {openZoneSignals(zone,position);return;}
+  }
   if(planet) {
     setMode(null);
     if(!(event.shiftKey||drag.shift)||!openPlanetExtraction(planet,position,true)) keepSelectionFor(planet);

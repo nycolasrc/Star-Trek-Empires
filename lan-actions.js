@@ -87,26 +87,28 @@ function lanShipOrder(unit,raw) {
 function planetSignalAllies(owner) {
   return game.players.filter(player=>player.id!==owner&&player.human&&!player.defeated&&ally(owner,player.id));
 }
-const ownPlanetSignal=(owner,planet)=>game.planetSignals?.find(signal=>
-  signal.owner===owner&&signal.planet===planet&&signal.expires>game.time);
+const captureZoneAt=id=>game.config.victory==='zones'&&Number.isInteger(id)?game.zones?.[id]:undefined;
+const mapSignalTarget=signal=>signal.zone===undefined?planetAt(signal.planet):captureZoneAt(signal.zone);
+const ownMapSignal=(owner,target,id)=>game.planetSignals?.find(signal=>
+  signal.owner===owner&&signal[target]===id&&signal.expires>game.time);
 function removePlanetSignal(owner,id) {
   const index=game.planetSignals.findIndex(signal=>signal.id===id&&signal.owner===owner);
   if(index<0) return false;
   game.planetSignals.splice(index,1);
   return true;
 }
-function sendPlanetSignal(owner,id,kind) {
-  const planet=planetAt(id);
-  if(!planet||typeof kind!=='string'||!Object.hasOwn(PLANET_SIGNALS,kind)) return false;
-  const current=ownPlanetSignal(owner,id);
+function sendMapSignal(owner,target,id,kind) {
+  if(!Number.isInteger(id)||typeof kind!=='string'||!Object.hasOwn(PLANET_SIGNALS,kind)) return false;
+  const point=mapSignalTarget({[target]:id});
+  if(!point||target==='planet'&&known(owner,point)<2) return false;
+  const current=ownMapSignal(owner,target,id);
   if(current?.kind===kind) return removePlanetSignal(owner,current.id);
-  if(known(owner,planet)<2) return false;
   const allies=planetSignalAllies(owner);
-  if(!allies.length) return false;
-  game.planetSignals=game.planetSignals.filter(signal=>signal.expires>game.time&&(signal.owner!==owner||signal.planet!==id));
+  if(target==='planet'&&!allies.length) return false;
+  game.planetSignals=game.planetSignals.filter(signal=>signal.expires>game.time&&(signal.owner!==owner||signal[target]!==id));
   const owned=game.planetSignals.filter(signal=>signal.owner===owner);
   if(owned.length>=8) game.planetSignals.splice(game.planetSignals.indexOf(owned[0]),1);
-  game.planetSignals.push({id:game.nextId++,owner,planet:id,kind,expires:game.time+PLANET_SIGNAL_DURATION,
+  game.planetSignals.push({id:game.nextId++,owner,[target]:id,kind,expires:game.time+PLANET_SIGNAL_DURATION,
     audience:[owner,...allies.map(player=>player.id)]});
   return true;
 }
@@ -119,7 +121,8 @@ function applyLanAction(owner,action) {
   const building=owned&&entity.structure?entity:null;
   switch(action.type) {
     case 'cheatResources':return grantCheatResources(p);
-    case 'planetSignal':return sendPlanetSignal(owner,action.planet,action.kind);
+    case 'planetSignal':return sendMapSignal(owner,'planet',action.planet,action.kind);
+    case 'zoneSignal':return sendMapSignal(owner,'zone',action.zone,action.kind);
     case 'removePlanetSignal':return removePlanetSignal(owner,action.signal);
     case 'scuttle': {
       if(action.entities===undefined) return scuttleEntities(owner,[entity]);

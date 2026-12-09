@@ -449,8 +449,8 @@ function drawWorld() {
     drawBattle(ctx);
   }
   drawMarkers(ctx,thin);
-  drawPlanetSignals(ctx,[left,top,right,bottom]);
   drawCaptureZones(ctx,[left,top,right,bottom]);
+  drawPlanetSignals(ctx,[left,top,right,bottom]);
   drawConstructionGhost(ctx,t);
   ctx.restore();
   if(ui.drag&&ui.drag.distance>5&&ui.drag.button===0&&!ui.drag.pan) {
@@ -1222,17 +1222,18 @@ function drawPlanetSignalBadge(ctx,kind,x,y,size) {
   ctx.drawImage(planetSignalSprite(kind),x-half,y-half,size,size);
 }
 function planetSignalPins() {
-  const perPlanet=new Map();
+  const perTarget=new Map();
   const px=1/view.zoom,size=22*px,spacing=26*px;
   for(const signal of game.planetSignals||[]) {
-    const planet=planetAt(signal.planet);
-    if(!planet) continue;
-    if(!perPlanet.has(planet)) perPlanet.set(planet,[]);
-    perPlanet.get(planet).push(signal);
+    const target=mapSignalTarget(signal);
+    if(!target) continue;
+    if(!perTarget.has(target)) perTarget.set(target,[]);
+    perTarget.get(target).push(signal);
   }
-  return [...perPlanet].map(([planet,signals])=>{
-    const {x}=planet;
-    const pinY=planet.y-Math.max(planet.r,5*px),y=pinY-17*px;
+  return [...perTarget].map(([target,signals])=>{
+    const {x}=target;
+    const zoomRadius=signals[0].zone===undefined?5:12;
+    const pinY=target.y-Math.max(target.r,zoomRadius*px),y=pinY-17*px;
     const badges=signals.map((signal,index)=>({signal,x:x+(index-(signals.length-1)/2)*spacing}));
     return {x,y,pinY,size,badges};
   });
@@ -1547,10 +1548,9 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
   ctx.strokeStyle='#08121f';ctx.lineWidth=3;ctx.strokeRect(x,y,w,h);
   ctx.strokeStyle='#e2fafc';ctx.lineWidth=1.2;ctx.strokeRect(x,y,w,h);
   ctx.strokeStyle='#3a5665';ctx.strokeRect(m.x-.5,m.y-.5,m.d+1,m.d+1);
-  const signals=new Map((game.planetSignals||[]).map(signal=>[signal.planet,signal.kind]));
+  const signals=new Map((game.planetSignals||[]).map(signal=>[mapSignalTarget(signal),signal.kind]));
   ctx.imageSmoothingEnabled=false;
-  for(const [id,kind] of signals) {
-    const planet=planetAt(id);
-    if(planet) drawPlanetSignalBadge(ctx,kind,m.x+planet.x*scale,m.y+planet.y*scale,9);
+  for(const [target,kind] of signals) {
+    if(target) drawPlanetSignalBadge(ctx,kind,m.x+target.x*scale,m.y+target.y*scale,9);
   }
 }

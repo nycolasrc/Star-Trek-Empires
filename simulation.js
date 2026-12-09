@@ -284,6 +284,12 @@ function initRuntime() {
     if(!(p.explored instanceof Uint8Array)) p.explored=Uint8Array.from(p.explored);
   }
   for(const unit of game.units) {
+    if(unit.kind==='mothership'&&alive(unit)) {
+      unit.hp=clamp(unit.hp+UNIT.mothership.hp-unit.maxHp,1,UNIT.mothership.hp);
+      unit.shield=clamp(unit.shield+UNIT.mothership.shield-unit.maxShield,0,UNIT.mothership.shield);
+      unit.maxHp=UNIT.mothership.hp;
+      unit.maxShield=UNIT.mothership.shield;
+    }
     if(unit.autoScout===true) unit.autoScout='autoScan';
     if(unit.kind!=='worker'||!['structures','ships'].includes(unit.autoRepair)) unit.autoRepair=false;
     if(unit.kind==='worker') {
@@ -376,8 +382,8 @@ function addBuilding(owner,kind,x,y,complete=false) {
 function unitState(owner,kind,x,y,id) {
   const def=UNIT[kind];
   const p=faction(owner);
-  const maxHp=Math.round(def.hp*(p.civ===1&&!def.collector?1.11:1));
-  const maxShield=Math.round(def.shield*(p.civ===0&&!def.collector?1.1:1));
+  const maxHp=Math.round(def.hp*(p.civ===1&&!def.collector&&kind!=='mothership'?1.11:1));
+  const maxShield=Math.round(def.shield*(p.civ===0&&!def.collector&&kind!=='mothership'?1.1:1));
   const unit={id,kind,owner,x,y,r:def.r,angle:0,maxHp,maxShield,hp:maxHp,shield:maxShield,
     current:null,queue:[],nav:null,cargo:0,cargoType:null,drop:null,mode:'idle',warp:'idle',warpTime:0,warpReady:0,
     autoWarp:Boolean(def.warpSpeed), autoScout:false,autoRepair:false,wake:0,attackAt:0,lastHit:-100,cloak:false,uncloakAt:0,energy:100,adapt:{},
