@@ -47,9 +47,9 @@ function generateGalaxy(config, slots) {
   const names=['Astra','Aurora','Cígnia','Ceres','Dione','Érebo','Fornax','Helion','Ítaca','Kairon','Kepler','Lira','Mérion','Nexora','Nimbo','Orion','Palas','Quíron','Rigel','Sargas','Talassa','Therion','Umbra','Véspera','Vulpis','Xênia','Zênite'];
   const endings=['Prime','II','III','IV','V','Sul','Norte','Epsilon','Ômega'];
   const used=new Set();
-  function add(x,y,type,rich,owner=null,guaranteed=[],giant=false) {
+  function add(x,y,type,rich,owner=null,guaranteed=[],giant=false,small=false) {
     const def=PLANETS[type];
-    const radius=giant?Math.round(175+(MAX_PLANET_RADIUS-175)*random()):Math.round((44+33*random())*def.radius);
+    const radius=giant?Math.round(175+(MAX_PLANET_RADIUS-175)*random()):Math.round((44+33*random())*def.radius*(small?.6:1));
     const point={x,y};
     if (x<radius+28||y<radius+28||x>size-radius-28||y>size-radius-28) return false;
     const spacing=owner===null?146:112;
@@ -77,6 +77,7 @@ function generateGalaxy(config, slots) {
       orbiters:[],assigned:[],pulse:0,hazard:(mode==='hostile'||alternate==='hostile')&&random()<.22, anomaly:type===8&&random()<.7};
     if(config.victory==='domination') p.controller=null;
     if(giant) p.giant=true;
+    if(small) p.small=true;
     planets.push(p);
     placement.add(p);
     return true;
@@ -101,6 +102,9 @@ function generateGalaxy(config, slots) {
       if(add(x,y,type,3.6,null,[0,1,2,3],true)) break;
     }
   }
+  const smallRandom=seeded(hash(config.seed+':pequenos'));
+  const smallLimit=Math.floor(count*.25);
+  let smallCount=0;
   for(let tries=0;planets.length<count&&tries<count*95;tries++) {
     const style=tries%3===0?alternate:mode;
     const group=choose(random,groups);
@@ -125,7 +129,8 @@ function generateGalaxy(config, slots) {
     if(style==='rich') rich*=1.45;
     if(type===8) rich*=1.6;
     if(random()<.022) rich*=1.55;
-    add(x,y,type,rich);
+    const small=smallCount<smallLimit&&smallRandom()<.24;
+    if(add(x,y,type,rich*(small?.45:1),null,[],false,small)&&small) smallCount++;
   }
   return {size,seed,mode,starts,planets,stars:config.stars===false?[]:generateStars(size,seed,starts,planets)};
 }
@@ -1873,7 +1878,7 @@ function scanDuration(owner,planet,orbiters=1) {
   const soloSeconds=tech.deep_space_survey?60:tech.stellar_mapping?120:tech.scan_automation?180:tech.scan_calibration?240:300;
   // Each extra ship adds 90% of the previous bonus, keeping the fleet bonus below 2×.
   const speed=2-.9**Math.max(0,orbiters-1);
-  return soloSeconds/speed*(isAdmiralAI(player)?.65:1)*(planet.giant?2:1);
+  return soloSeconds/speed*(isAdmiralAI(player)?.65:1)*(planet.giant?2:planet.small?.4:1);
 }
 const activeScanner = unit => unit.mode==='scan'&&unit.current?.type==='scan'&&alive(unit)&&shipOperational(unit);
 function scanProgress(unit,planet) {
