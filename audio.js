@@ -1,8 +1,9 @@
 let audioContext=null;
 let audioOutput=null;
-const redAlertUrl='/*RED_ALERT*/';
-let redAlertBuffer=null;
-let redAlertDecoding=null;
+const builtInSounds={
+  attack:{url:'/*RED_ALERT*/'},
+  meteor:{url:'/*YELLOW_ALERT*/'}
+};
 let lastCombatSound=-Infinity;
 let soundDatabase;
 const resultMusicUrl='/*RESULT_MUSIC*/';
@@ -36,10 +37,10 @@ function setSoundEnabled(enabled) {
   if(audioOutput) audioOutput.gain.value=enabled?1:0;
   if(enabled) return unlockAudio();
 }
-function prepareRedAlert(context) {
-  redAlertDecoding??=fetch(redAlertUrl).then(response=>response.arrayBuffer())
-    .then(bytes=>context.decodeAudioData(bytes)).then(buffer=>redAlertBuffer=buffer).catch(()=>null);
-  return redAlertDecoding;
+function prepareBuiltInSound(effect,context) {
+  effect.decoding??=fetch(effect.url).then(response=>response.arrayBuffer())
+    .then(bytes=>context.decodeAudioData(bytes)).then(buffer=>effect.buffer=buffer).catch(()=>null);
+  return effect.decoding;
 }
 function prepareSound(effect,context) {
   if(!effect.decoding) effect.decoding=effect.file.arrayBuffer().then(bytes=>context.decodeAudioData(bytes))
@@ -51,7 +52,7 @@ async function unlockAudio() {
   try {
     const context=getSoundContext();
     if(!context) return false;
-    prepareRedAlert(context);
+    for(const effect of Object.values(builtInSounds)) prepareBuiltInSound(effect,context);
     for(const effect of customSounds.values()) prepareSound(effect,context);
     if(context.state!=='running') await context.resume();
     if(context.state!=='running') return false;
@@ -123,7 +124,7 @@ const savedSounds=useSoundStore('readonly',store=>store.getAll()).then(records=>
 function playSound(type) {
   if(!prefs.sound||!audioContext||audioContext.state!=='running') return false;
   const time=audioContext.currentTime;
-  const buffer=customSounds.get(type)?.buffer??(type==='attack'?redAlertBuffer:null);
+  const buffer=customSounds.get(type)?.buffer??builtInSounds[type]?.buffer;
   if(buffer) {
     const source=audioContext.createBufferSource(),gain=audioContext.createGain();
     source.buffer=buffer;
@@ -233,7 +234,7 @@ library.addEventListener('click',async event=>{
     await savedSounds;
     const effect=customSounds.get(soundPreview);
     if(effect) await prepareSound(effect,audioContext);
-    else if(soundPreview==='attack') await prepareRedAlert(audioContext);
+    else if(builtInSounds[soundPreview]) await prepareBuiltInSound(builtInSounds[soundPreview],audioContext);
     playSound(soundPreview);
   }
 });
