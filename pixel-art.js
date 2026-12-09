@@ -68,11 +68,6 @@ const HULL_ART = {
     '.#o+@@oooo##***.....','..##@@o+oo#.........','....###o+oo#........',
     '......##o+oo###.....','........##o+oooo**#.','..........##o++++*##',
     '............##oo*##.','..............####..'
-  ]},
-  satellite:{color:'#8fefff',rows:[
-    '.......#@#.......','......#o*o#......','......#***#......',
-    '#####..#+#..#####','#o*o#####o#####o#','#@++o+o@@@o+o++@#',
-    '#o*o#####o#####o#','#####..#+#..#####','......#ooo#......','.......###.......'
   ]}
 };
 
@@ -120,6 +115,55 @@ for(const [key,{rows,palette}] of Object.entries(HUD_ICON_ART)) {
 function paintRoleSprite(ctx,art,civ,accent=art.color) {
   const [shadow,mid,light,edge]=CIVS[civ].hull;
   paintPixelRows(ctx,art.rows,{'#':shadow,'+':mid,o:light,'*':accent,'@':edge,'!':CIVS[civ].weapon},2);
+}
+
+function paintSatellite(ctx,civ,compact=false) {
+  const {hull:[shadow,mid,light,edge],engine}=CIVS[civ];
+  const outline='#111b2a';
+  const fill=(color,x,y,w,h)=>{
+    ctx.fillStyle=color;
+    ctx.fillRect(x,y,w,h);
+  };
+  fill(shadow,15,30,34,4);
+  for(const x of [2,9,16,41,48,55]) {
+    fill(outline,x,25,7,14);
+    fill('#3a5a7b',x+1,26,5,12);
+    if(!compact) {
+      fill('#7798ba',x+1,26,5,1);
+      fill('#5c7c9b',x+3,27,1,11);
+      for(const y of [29,32,35]) fill('#293f5c',x+1,y,5,1);
+    }
+  }
+  fill(outline,25,15,14,34);
+  fill(mid,26,16,12,32);
+  fill(light,27,18,3,28);
+  fill(outline,23,23,18,18);
+  fill(mid,24,24,16,16);
+  fill(light,26,26,12,12);
+  fill(CIVS[civ].theme,24,24,2,16);
+  fill(CIVS[civ].theme,38,24,2,16);
+  fill(engine,30,29,4,6);
+  if(compact) return;
+
+  fill(edge,27,27,2,9);
+  fill(shadow,35,27,2,9);
+  for(const y of [19,44]) {
+    fill(edge,27,y,10,1);
+    fill(shadow,26,y+2,12,1);
+  }
+  fill(light,31,9,1,7);
+  fill(engine,31,8,1,2);
+  fill(light,32,48,1,5);
+  for(const [x,y] of [[21,17],[42,15],[21,47],[42,48]]) {
+    fill(shadow,Math.min(x,31),y,Math.abs(x-31)+1,2);
+    for(let row=-3;row<=3;row++) {
+      const half=Math.floor(Math.sqrt(16-row*row));
+      fill(outline,x-half,y+row,2*half+1,1);
+      fill(row<0?edge:light,x-half+1,y+row,2*half-1,1);
+    }
+    fill(shadow,x-1,y-1,3,3);
+    fill(engine,x,y,1,1);
+  }
 }
 
 function paintScout(ctx,civ,compact=false) {
