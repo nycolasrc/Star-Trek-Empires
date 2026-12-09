@@ -793,10 +793,11 @@ function refreshHud(force=false) {
     else if(ui.mode?.catalog) {
       const cards=BUILD_CATALOGS[ui.mode.catalog].map(key=>{
         const def=BUILD[key];
-        const note=key==='post'?postOreCapacity(p)+' u brutas · '+EXTRACTION_PIPE_LIMIT+' tubos':key==='hangar'&&game.config.noHangars?'Teto populacional já liberado':def.role;
+        const restricted=isHordeStationRestricted(key);
+        const note=restricted?'Uma por jogador na Horda':key==='post'?postOreCapacity(p)+' u brutas · '+EXTRACTION_PIPE_LIMIT+' tubos':key==='hangar'&&game.config.noHangars?'Teto populacional já liberado':def.role;
         return cmd('build:'+key,safe(def.shortName||def.name),
           p.stage<def.stage?'Requer estágio '+def.stage:costSummary(def.cost),{
-            disabled:p.stage<def.stage||!hasCost(p,def.cost),hot:key==='post'||key==='hangar',note,fullName:def.shortName?def.name:null});
+            disabled:restricted||p.stage<def.stage||!hasCost(p,def.cost),hot:key==='post'||key==='hangar',note,fullName:def.shortName?def.name:null});
       });
       commands='<div class="cmd-grid build-grid">'+cards.join('')+cmd('cancelMode','Voltar','Comandos da seleção')+'</div>';
     } else if(entities[0]?.structure) commands=facilityCommands(entities.filter(e=>e.structure&&e.kind===entities[0].kind));
@@ -878,9 +879,15 @@ function refreshHud(force=false) {
   }
   if(goal==='horde') {
     const incoming=game.meteors.filter(alive).length;
-    let progress='Hordas '+game.hordeWave+'/'+HORDE_WAVES;
+    const commanders=game.players.filter(player=>player.human);
+    const surviving=commanders.filter(player=>!player.defeated).length;
+    let progress='Hordas '+game.hordeWave+'/'+hordeGoal();
+    if(game.config.lan) {
+      progress+='<br>Estações de Comando ativas '+surviving+'/'+commanders.length;
+      if(p.defeated&&surviving) progress+='<br>Sua Estação de Comando foi perdida.';
+    }
     if(incoming) progress+='<br>Meteoros no mapa '+number(incoming);
-    if(game.hordeWave<HORDE_WAVES) progress+='<br>Próxima horda em '+clockLabel(Math.max(0,Math.ceil(game.nextHorde-game.time)));
+    if(game.hordeWave<hordeGoal()) progress+='<br>Próxima horda em '+clockLabel(Math.max(0,Math.ceil(game.nextHorde-game.time)));
     updateMarkup($('mission'),'<b>'+title+'</b><br>'+progress+treatyLabel);
     return;
   }

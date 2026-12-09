@@ -120,8 +120,10 @@ function revealResult() {
   if(game.config.victory==='timed'&&game.time>=modeSetting('timeLimit',game.config.timeLimit)*60) {
     const leaders=modeStandings('timed').filter(team=>team.active);
     if(leaders.length) reason='<p>Maior pontuação ao fim do tempo: '+number(leaders[0].score)+' pontos.</p>';
-  } else if(game.config.victory==='horde'&&game.result==='win') {
-    reason='<p>Sua Estação de Comando sobreviveu às '+HORDE_WAVES+' hordas.</p>';
+  } else if(game.config.victory==='horde') {
+    reason=game.result==='win'?'<p>'+(isLanGame()?'O grupo sobreviveu':'Você sobreviveu')+
+      (hordeGoal()===1?' à única horda.':' às '+hordeGoal()+' hordas.')+'</p>':
+      '<p>'+(isLanGame()?'Todas as Estações de Comando dos jogadores foram perdidas.':'Sua Estação de Comando foi destruída.')+'</p>';
   } else if(game.config.victory==='paint') {
     const leader=modeStandings('paint').find(team=>team.active);
     if(leader&&leader.score>=paintRequired()) {
@@ -240,8 +242,9 @@ function validSnapshot(candidate) {
     !m?.meteor||!METEORS[m.type]||!Array.isArray(m.contacts)||
     ![m.id,m.x,m.y,m.hp,m.maxHp,m.r,m.speed,m.damage,m.angle,m.remaining].every(Number.isFinite)))) return false;
   if(candidate.config.victory==='horde'&&(!Number.isInteger(candidate.hordeWave)||candidate.hordeWave<0||
-    candidate.hordeWave>HORDE_WAVES||!Number.isFinite(candidate.nextHorde)||candidate.meteors?.some(m=>
-      m.horde&&(!Number.isFinite(m.approachSpeed)||m.approachSpeed<=0||!Number.isFinite(m.approachDistance)||m.approachDistance<=0)))) return false;
+    candidate.hordeWave>modeSetting('hordeGoal',candidate.config.hordeGoal??LEGACY_HORDE_GOAL)||
+    !Number.isFinite(candidate.nextHorde)||candidate.meteors?.some(m=>m.horde&&
+      (m.speed<=0||m.approachSpeed!==undefined&&(!Number.isFinite(m.approachSpeed)||m.approachSpeed<=0))))) return false;
   const cells=paintGridSize(candidate.size)**2;
   if(candidate.config.victory==='paint'&&(!Array.isArray(candidate.territory)||candidate.territory.length>cells||
     new Set(candidate.territory.map(cell=>cell?.id)).size!==candidate.territory.length||

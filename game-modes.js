@@ -2,10 +2,12 @@ const EXTRA_MODES = [['timed','Limite de Tempo'],['horde','Horda'],['paint','Pin
 const MODE_SETTINGS = {
   timeLimit:{mode:'timed',label:'Limite de tempo (min)',min:1,max:180},
   hordeInterval:{mode:'horde',label:'Intervalo entre hordas (min)',min:1,max:15},
+  hordeGoal:{mode:'horde',label:'Quantidade de hordas',min:1,max:100},
   paintGoal:{mode:'paint',label:'Mapa a pintar (%)',min:1,max:100}
 };
-const HORDE_WAVES=10;
-const HORDE_METEOR_LIMIT=8*3;
+const LEGACY_HORDE_GOAL=10;
+const HORDE_ATTACKERS_PER_BASE=4;
+const HORDE_METEOR_LIMIT=8*HORDE_ATTACKERS_PER_BASE*4;
 
 function modeSetting(key,value) {
   const {min,max}=MODE_SETTINGS[key];
@@ -18,7 +20,16 @@ function paintGridSize(size) {
 
 function initGameMode() {
   if(game.config.victory==='horde') {
+    game.config.hordeGoal??=LEGACY_HORDE_GOAL;
     game.hordeWave??=0;
+    for(const player of game.players) {
+      player.hordeStation??=game.buildings.find(base=>base.owner===player.id&&base.kind==='base'&&alive(base))?.id;
+    }
+    for(const meteor of game.meteors) if(meteor.horde&&Number.isFinite(meteor.approachSpeed)) {
+      meteor.speed=meteor.approachSpeed;
+      delete meteor.approachSpeed;
+      delete meteor.approachDistance;
+    }
     game.nextHorde??=modeSetting('hordeInterval',game.config.hordeInterval)*60;
   }
   if(game.config.victory==='paint') {
@@ -62,12 +73,23 @@ function modeStandings(goal) {
   return [...teams.values()].sort((a,b)=>b.score-a.score||a.owner-b.owner);
 }
 
+function hordeGoal() {
+  return modeSetting('hordeGoal',game.config.hordeGoal);
+}
+
+function hordeCommandStation(player) {
+  const station=at(player.hordeStation);
+  return alive(station)&&station.owner===player.id?station:null;
+}
+
 function modeWinners(goal,remaining) {
-  if(!remaining.length) return [];
   if(goal==='horde') {
-    if(game.hordeWave<HORDE_WAVES||game.meteors.some(alive)) return null;
-    return remaining.filter(player=>buildingsOf(player.id).some(b=>b.kind==='base'&&b.build>=1&&alive(b))).map(player=>player.id);
+    const commanders=game.players.filter(player=>player.human&&!player.surrendered);
+    if(!commanders.some(player=>!player.defeated)) return [];
+    if(game.hordeWave<hordeGoal()||game.meteors.some(alive)) return null;
+    return commanders.map(player=>player.id);
   }
+  if(!remaining.length) return [];
   if(goal==='timed'&&game.time<modeSetting('timeLimit',game.config.timeLimit)*60) return null;
   const standings=modeStandings(goal).filter(team=>team.active);
   const leader=standings[0];
@@ -76,15 +98,16 @@ function modeWinners(goal,remaining) {
 }
 
 function scheduleHorde() {
-  if(game.time<game.nextHorde||game.hordeWave>=HORDE_WAVES) return;
+  const goal=hordeGoal();
+  if(game.time<game.nextHorde||game.hordeWave>=goal) return;
+  const bases=game.players.filter(player=>!player.defeated).map(hordeCommandStation).filter(Boolean);
+  const progress=game.hordeWave/Math.max(1,goal-1);
+  const count=1+Math.min(HORDE_ATTACKERS_PER_BASE-1,Math.floor(progress*HORDE_ATTACKERS_PER_BASE));
+  if(game.meteors.length+count*bases.length>HORDE_METEOR_LIMIT) return;
   const wave=++game.hordeWave;
-  game.nextHorde+=modeSetting('hordeInterval',game.config.hordeInterval)*60;
+  game.nextHorde=game.time+modeSetting('hordeInterval',game.config.hordeInterval)*60;
   const corners=[{x:0,y:0},{x:game.size,y:0},{x:game.size,y:game.size},{x:0,y:game.size}];
-  const count=1+Math.floor((wave-1)/4);
-  for(const player of game.players) {
-    if(player.defeated) continue;
-    const base=buildingsOf(player.id).find(b=>b.kind==='base'&&alive(b));
-    if(!base) continue;
+  for(const base of bases) {
     const approaches=corners.map(start=>{
       const blocked=game.planets.reduce((total,planet)=>total+Number(
         collisionTime(start,base,planet,planet,planet.r+72)!==null),0);
@@ -92,19 +115,19 @@ function scheduleHorde() {
     }).sort((a,b)=>a.blocked-b.blocked||a.order-b.order);
     for(let i=0;i<count;i++) {
       const {start}=approaches[i];
+      const distance=dist(start,base);
       const direction=Math.atan2(base.y-start.y,base.x-start.x);
-      const type=Math.min(METEORS.length-1,Math.floor((wave+i-1)/3));
-      const meteor=addMeteor(type,start,direction,dist(start,base)+200);
+      const type=Math.min(METEORS.length-1,Math.floor((progress+i*.07)*METEORS.length));
+      const meteor=addMeteor(type,start,direction,distance+200);
       meteor.horde=true;
-      meteor.hp=meteor.maxHp=Math.round(meteor.hp*(1+.09*(wave-1)));
-      meteor.damage=Math.round(meteor.damage*(1+.07*(wave-1)));
-      meteor.approachSpeed=Math.min(meteor.speed,155);
-      meteor.approachDistance=Math.min(1100,meteor.approachSpeed*11,meteor.remaining*.48);
-      meteor.speed=(meteor.remaining-meteor.approachDistance)/(32+i*4);
+      meteor.hp=meteor.maxHp=Math.round(meteor.hp*(1+.55*progress));
+      meteor.damage=Math.round(meteor.damage*(1+.28*progress));
+      const arrival=clamp(distance/90,35,150)+i*6;
+      meteor.speed=distance/arrival;
     }
   }
   for(const player of game.players) if(player.human&&!player.defeated) {
-    notifyPlayer(player.id,'Horda '+wave+'/'+HORDE_WAVES+' · Meteoros detectados nos cantos do mapa.','warn','meteor');
+    notifyPlayer(player.id,'Horda '+wave+'/'+goal+' · Meteoros detectados nos cantos do mapa.','warn','meteor');
   }
 }
 

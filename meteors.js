@@ -92,12 +92,7 @@ function advanceMeteors(dt,previousPositions) {
   for(const meteor of game.meteors) {
     if(!alive(meteor)) continue;
     const from={x:meteor.x,y:meteor.y};
-    let travel=meteor.speed*dt;
-    if(meteor.horde) {
-      const cruise=Math.max(0,meteor.remaining-meteor.approachDistance);
-      if(travel>cruise) travel=cruise+(dt-cruise/meteor.speed)*meteor.approachSpeed;
-    }
-    travel=Math.min(meteor.remaining,travel);
+    const travel=Math.min(meteor.remaining,meteor.speed*dt);
     const to={x:from.x+Math.cos(meteor.angle)*travel,y:from.y+Math.sin(meteor.angle)*travel};
     const previousContacts=new Set(meteor.contacts), contacts=[];
     const impacts=[];
@@ -135,11 +130,18 @@ function advanceMeteors(dt,previousPositions) {
         continue;
       }
       const link=hit.segment?.link;
+      if(link&&(!alive(link.node)||!alive(link.other))) continue;
       const target=hit.target||(hit.segment.gate??(dist(location,link.node)<=dist(location,link.other)?link.node:link.other));
       if(!alive(target)) continue;
       const field=Boolean(hit.segment)||target.kind==='wall'||target.kind==='wallgate';
       const shieldBefore=target.shield,hullBefore=target.hp;
-      applyDamage(null,target,meteor.damage*(field?2.9:1),'impacto');
+      const breaching=field&&meteor.horde&&meteor.type===METEORS.length-1;
+      let damage=meteor.damage*(field?2.9:1);
+      if(breaching) {
+        const wallResistance=shieldBefore+hullBefore/(faction(target.owner).tech.armor?.82:1);
+        damage=Math.max(damage,wallResistance+1);
+      }
+      applyDamage(null,target,damage,'impacto');
       const scale=target.structure&&!field?Math.min(1,meteor.r/Math.max(1,dist(location,target))):0;
       const x=location.x+(target.x-location.x)*scale;
       const y=location.y+(target.y-location.y)*scale;
@@ -156,6 +158,11 @@ function advanceMeteors(dt,previousPositions) {
         notifyPlayer(target.owner,'Impacto de meteoro em '+name+(losses.length?' · '+losses.join(' · '):'')+'.','warn');
       }
       if(field) {
+        if(breaching&&!alive(target)) {
+          meteor.hp=Math.max(0,meteor.hp-Math.ceil(meteor.maxHp*.25));
+          meteor.lastHit=game.time;
+          if(alive(meteor)) continue;
+        }
         Object.assign(meteor,location);
         destroyMeteor(meteor);
         break;

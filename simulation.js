@@ -179,6 +179,7 @@ function createGame(config, slots, mission=null) {
   initRuntime();
   for (const p of players) {
     const base=addBuilding(p.id,'base',p.x,p.y,true);
+    if(config.victory==='horde') p.hordeStation=base.id;
     for (let i=0;i<3;i++) addUnit(p.id,'worker',p.x-44+i*29,p.y+base.r+27);
     addUnit(p.id,'scout',p.x+base.r+28,p.y-36);
     if(isAdmiralAI(p)) addUnit(p.id,'scout',p.x-base.r-28,p.y-36);
@@ -919,7 +920,11 @@ function cancelQueueTasks(building,tasks) {
   for(const task of tasks) cancelQueue(building,building.queue.indexOf(task));
   return tasks.length>0;
 }
+function isHordeStationRestricted(kind) {
+  return kind==='base'&&game.config.victory==='horde';
+}
 function placementAllowed(owner,kind,position) {
+  if(isHordeStationRestricted(kind)) return false;
   const r=BUILD[kind].r;
   if(position.x<r+12||position.y<r+12||position.x>game.size-r-12||position.y>game.size-r-12) return false;
   if(fogAt(owner,position.x,position.y)===0) return false;
@@ -1983,6 +1988,7 @@ function destroy(target) {
   const p=faction(target.owner);
   if(!target.structure) p.battle.shipsLost++;
   if(target.structure) runtime.layoutVersion++;
+  if(game.config.victory==='horde'&&p.hordeStation===target.id) runtime.nextVictory=0;
   runtime.effects.push({type:'explosion',x:target.x,y:target.y,time:game.time,style:CIVS[p.civ].weapon,size:target.r});
   if(p.human&&(target.structure||target.cargo>1)) {
     const lostCapacity=!game.config.noHangars&&target.structure&&target.build>=1&&BUILD[target.kind].capacity;
@@ -2297,7 +2303,9 @@ function updateUnit(unit,dt,formation=null) {
 }
 function surrenderPlayer(id) {
   const player=faction(id);
-  if(!player||player.defeated||game.lanWinners) return;
+  if(!player||game.lanWinners) return;
+  if(game.config.victory==='horde') player.surrendered=true;
+  if(player.defeated) return;
   player.defeated=true;
   for(const entity of [...game.units,...game.buildings]) if(entity.owner===id&&alive(entity)) destroy(entity);
   if(game.config.victory==='domination') for(const planet of game.planets) {
@@ -2318,12 +2326,12 @@ function updateVictory() {
       other.bank[0]>=BUILD.base.cost[0]&&other.bank[1]>=BUILD.base.cost[1]&&other.bank[2]>=BUILD.base.cost[2];
     const military=unitsOf(other.id).some(u=>alive(u)&&UNIT[u.kind].attack)||
       buildingsOf(other.id).some(b=>alive(b)&&b.build>=1&&BUILD[b.kind].attack);
-    if(ownsBase||canRebuild||military) continue;
+    if(goal==='horde'?hordeCommandStation(other):ownsBase||canRebuild||military) continue;
     other.defeated=true;
     if(goal==='domination') for(const planet of game.planets) {
       if(planet.controller===other.id) planet.controller=null;
     }
-    for(const player of game.config.lan?game.players:[p]) notifyPlayer(player.id,other.name+' perdeu a capacidade de combate.','warn');
+    for(const player of game.config.lan?game.players:[p]) notifyPlayer(player.id,other.name+(goal==='horde'?' perdeu sua Estação de Comando.':' perdeu a capacidade de combate.'),'warn');
   }
   const remaining=game.players.filter(player=>!player.defeated);
   if(EXTRA_MODES.some(([id])=>id===goal)) {
