@@ -672,6 +672,14 @@ document.addEventListener('keydown',event=>{
     ui.keys.add(code);event.preventDefault();return;
   }
   if(event.repeat) return;
+  if(event.key==='Delete'&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!document.activeElement.isContentEditable) {
+    const selection=selectedEntities();
+    const [ship]=selection;
+    if(selection.length!==1||ship.structure) return;
+    event.preventDefault();
+    if(gameAction('scuttle',{entity:ship.id},()=>scuttleShip(human().id,ship))) refreshHud(true);
+    return;
+  }
   if(/^(Digit|Numpad)[1-9]$/.test(code)) {
     event.preventDefault();
     const index=code.slice(-1);

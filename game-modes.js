@@ -10,6 +10,7 @@ const LEGACY_HORDE_GOAL=10;
 const MAX_HORDE_METEORS=50;
 const HORDE_METEOR_LIMIT=MAX_HORDE_METEORS*11;
 const MIN_HORDE_INTERVAL=10;
+const HORDE_SPEED_BY_SIZE=[1.32,1,.78];
 
 function modeSetting(key,value) {
   const {min,max}=MODE_SETTINGS[key];
@@ -162,8 +163,8 @@ function scheduleHorde() {
   game.nextHorde+=interval;
 
   const sides=range(4,side=>({side,order:randomState(game)})).sort((a,b)=>a.order-b.order);
-  const large=Math.floor(count*.12*progress);
-  const medium=Math.floor((count-large)*.35*progress);
+  const large=wave>=5?Math.max(1,Math.round(count*(.02+.14*progress))):0;
+  const medium=Math.min(count-large-1,Math.round((count-large)*(.29+.10*progress)));
   const types=range(count,index=>({type:index<large?2:index<large+medium?1:0,order:randomState(game)}))
     .sort((a,b)=>a.order-b.order);
   const cursor=game.hordeBaseCursor;
@@ -183,7 +184,9 @@ function scheduleHorde() {
     meteor.hp=meteor.maxHp=Math.round(meteor.hp*(1+.24*progress));
     meteor.damage=Math.round(meteor.damage*(1+.18*progress));
     const arrival=flightTime+Math.floor(index/bases.length)*arrivalGap+randomState(game)*4;
-    meteor.speed=distance/arrival;
+    const [slow,fast]=METEORS[meteor.type].speed;
+    const speedVariation=.94+.12*(meteor.speed-slow)/(fast-slow);
+    meteor.speed=distance/arrival*HORDE_SPEED_BY_SIZE[meteor.type]*speedVariation;
   }
   for(const player of game.players) if(player.human&&!player.defeated) {
     notifyPlayer(player.id,'Horda '+wave+'/'+goal+' · '+count+' meteoros surgiram nas bordas do mapa.','warn','meteor');

@@ -1998,6 +1998,11 @@ function destroy(target) {
   }
   reindex();
 }
+function scuttleShip(owner,ship) {
+  if(game.result||game.lanWinners||faction(owner)?.defeated||!alive(ship)||ship.owner!==owner||ship.structure||!UNIT[ship.kind]) return false;
+  destroy(ship);
+  return true;
+}
 const protectedByConversionArea = target => Boolean(target.structure&&enemyConversionPort(target));
 const attackable = (attacker,target,respectTreaty=true) => alive(target)&&
   (target.meteor||canDetectEntity(attacker.owner,target)&&

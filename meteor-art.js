@@ -2,7 +2,7 @@ const meteorPulse = meteor => prefs.motion?.5+.5*Math.sin(game.time*6.3+(meteor.
 
 function drawMeteorPing(ctx,x,y,step,meteor) {
   const pulse=meteorPulse(meteor);
-  const mark=(3+meteor.type*.43)*step;
+  const mark=(3+meteor.type)*step;
   ctx.strokeStyle='rgba(255,139,103,'+(.48+(1-pulse)*.40)+')';
   ctx.lineWidth=step;
   circle(ctx,x,y,mark+(2+4*pulse)*step);ctx.stroke();
