@@ -85,17 +85,23 @@ const HULL_ART = {
     '#*#####o@*+o###.','##....#o++o##...','.....#o+###.....',
     '....#o##........','...###..........'
   ]},
-  science:{color:'#ffd98d',rows:[
-    '###.............###.',
-    '#o##...........##o##',
-    '#@o#############o+o#',
-    '#@+o#**#**#**##o@@+#',
-    '#@++#*o#*o#*o##o@@o#',
-    '#@oo#+o#+o#+o##o@@o#',
-    '#@++#++#++#++##o@@+#',
-    '#@o#############o+o#',
-    '#+##...........##o##',
-    '###.............###.'
+  science:{color:'#ffd98d',colors:{r:'#a65b49',R:'#e49d78',a:'#9a783d',A:'#eac674',c:'#467a88',C:'#8fc5cb'},rows:[
+    '..####..................####..',
+    '.#o++o#................#ooo##.',
+    '##o+oo#................#o+oo##',
+    '#Eo++o##################o+++o#',
+    '#Eo+oo##rrrr#aaaa#cccc##o++oo#',
+    '##o+oo##Rrrr#Aaaa#Cccc##o@@oo#',
+    '#Eo+oo##rrrr#aaaa#cccc##o@@@o#',
+    '#Eo+oo##oooooooooooooo##o@@@o#',
+    '#Eo+oo##oooooooooooooo##o@@@o#',
+    '#Eo+oo##rrrr#aaaa#cccc##o@@@o#',
+    '##o+oo##Rrrr#Aaaa#Cccc##o@@oo#',
+    '#Eo+oo##rrrr#aaaa#cccc##o++oo#',
+    '#Eo++o##################o+++o#',
+    '##o+oo#................#o+oo##',
+    '.#o++o#................#ooo##.',
+    '..####..................####..'
   ]}
 };
 
@@ -142,8 +148,8 @@ for(const [key,{rows,palette}] of Object.entries(HUD_ICON_ART)) {
 }
 function paintRoleSprite(ctx,art,civ,accent=art.color) {
   const [shadow,mid,light,edge]=CIVS[civ].hull;
-  paintPixelRows(ctx,art.rows,{'#':shadow,'+':mid,o:light,'*':accent,'@':edge,'!':CIVS[civ].weapon},2);
-  if(art===HULL_ART.worker||art===HULL_ART.scout||art===HULL_ART.science) {
+  paintPixelRows(ctx,art.rows,{'#':shadow,'+':mid,o:light,'*':accent,'@':edge,'!':CIVS[civ].weapon,E:CIVS[civ].engine,...art.colors},2);
+  if(art===HULL_ART.worker||art===HULL_ART.scout) {
     ctx.fillStyle=CIVS[civ].engine;
     ctx.fillRect(5,19,3,2);
   }

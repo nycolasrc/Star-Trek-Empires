@@ -199,7 +199,7 @@ function shipSprite(civ,kind,structure=false,fleetColor=null) {
   if(shipCache.has(key)) return shipCache.get(key);
   const station=structure&&hasStationArt(kind);
   const defenseYard=structure&&kind==='shipyard';
-  const sprite=canvas(station||defenseYard?64:40),ctx=sprite.getContext('2d');
+  const sprite=canvas(station||defenseYard?64:kind==='science'?60:40),ctx=sprite.getContext('2d');
   const [shadow,mid,light,edge]=CIVS[civ].hull;
   const glow=CIVS[civ].engine;
   const mark=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
@@ -939,15 +939,16 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
     } else {
       const sprite=shipSprite(p.civ,e.kind,e.structure,e.structure||e.kind==='worker'?p.color:null);
       const sensor=!e.structure&&UNIT[e.kind].scan;
-      const size=e.structure?structureSpriteSize(e):e.r*(sensor?3.58:e.kind==='worker'?3.18:2.8);
+      const size=e.structure?structureSpriteSize(e):e.r*(sensor?3.58:e.kind==='worker'?3.18:e.kind==='science'?3.65:2.8);
       ctx.save();
       ctx.translate(x,y);
       if(!e.structure) ctx.rotate(angle);
       if(!e.structure&&operating&&e.current&&e.mode!=='wait'&&e.mode!=='build'&&e.mode!=='scan') {
         const tail=6+3*Math.sin(t*25+e.id)+(e.warp==='cruise'?41:0);
-        const flame=ctx.createLinearGradient(-size*.28,0,-size*.28-tail,0);
+        const exhaust=-size*(e.kind==='science'?.48:.28);
+        const flame=ctx.createLinearGradient(exhaust,0,exhaust-tail,0);
         flame.addColorStop(0,CIVS[p.civ].engine);flame.addColorStop(1,CIVS[p.civ].engine+'00');
-        ctx.fillStyle=flame;ctx.fillRect(-size*.29-tail,-1.5,tail,3);
+        ctx.fillStyle=flame;ctx.fillRect(exhaust-size*.01-tail,-1.5,tail,3);
         if(e.warp!=='idle') {
           ctx.strokeStyle=e.warp==='cruise'?'#a5dfff78':'#bdc0f7a1';
           ctx.beginPath();ctx.ellipse(1,0,e.r*(1.5+Math.sin(t*15)*.3),e.r*.82,0,0,TAU);ctx.stroke();
