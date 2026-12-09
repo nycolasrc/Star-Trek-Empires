@@ -344,7 +344,7 @@ function planetPanel(planet,level) {
   const showSurvey=canScan&&(scanners.length||player.surveys[planet.id]>0);
   const territory=game.config.victory==='domination'&&level>=2?planetTerritoryPanel(planet):'';
   return '<div class="planet-info planet-information"><canvas id="portrait" width="64" height="64" aria-hidden="true"></canvas><div><h3>'+safe(title)+'</h3><p>'+category+(depletion?' · <span class="survey-state depleted">'+depletion+'</span>':'')+
-    '</p><p>'+(scanned?type.atmosphere+(planet.hazard?' · interferência local':''):level===2?'Predominância · '+dominant.slice(0,2).map(item=>RES[item.index].short).join(' e '):
+    '</p><p>'+(scanned?type.atmosphere+(planet.hazard?' · interferência local':''):level===2?'Predominância · '+(planet.resourceHints??dominant.slice(0,2).map(item=>item.index)).map(index=>RES[index].short).join(' e '):
     'Coordenadas '+number(planet.x)+' / '+number(planet.y))+'</p>'+traits+territory+'</div>'+minerals+
     (showSurvey?surveyProgress(player.id,planet,scanners,{showRates:true}):'')+'</div>';
 }
@@ -418,7 +418,7 @@ function entitiesPanel(entities) {
   const shipMode=e.current?.paintSector!==undefined?'Pintando o mapa':
     e.autoScout==='autoPaint'&&!e.current?'Buscando setor para pintar':
     e.autoRepair&&!e.current?'Aguardando reparo':UNIT_MODES[e.mode]||e.mode;
-  const mode=e.structure?(e.conversion?'Em conversão · '+Math.max(0,Math.ceil(e.conversion.ends-game.time))+' s':e.build<1?'Em construção · '+Math.round(e.build*100)+'%':'Operacional'):
+  const mode=e.structure?(e.conversion?'Em conversão · '+Math.max(0,Math.ceil(e.conversion.ends-game.time))+' s':e.build<1?'Em construção · '+Math.round(e.build*100)+'%':e.kind==='bio'&&e.bioStation!==undefined&&!bioStation(e)?'Desconectado':'Operacional'):
     shipOperational(e)?shipMode+(e.warp==='cruise'?' · dobra':'')+(e.cloak?' · Camuflada':''):'Inoperante · Sem suprimentos';
   const count=e.kind==='worker'?'<span>Carga '+number(e.cargo)+' / '+cargoCapacity(e)+
     (RES[e.cargoType]?' · '+RES[e.cargoType].short:'')+'</span>':'';
@@ -854,9 +854,10 @@ function refreshHud(force=false) {
   const goal=game.mission?.goal||game.config.victory;
   if(goal==='domination') {
     const {own,allied,total:controlled,hasAllies}=dominationStanding(p.id);
-    const percent=Math.floor(controlled*100/game.planets.length);
+    const totalPlanets=game.planetCount??game.planets.length;
+    const percent=Math.floor(controlled*100/totalPlanets);
     const required=dominationRequired();
-    updateMarkup($('mission'),'<b>'+title+'</b><br>'+(hasAllies?'Equipe · ':'')+number(controlled)+' / '+number(game.planets.length)+' planetas · '+percent+'%'+
+    updateMarkup($('mission'),'<b>'+title+'</b><br>'+(hasAllies?'Equipe · ':'')+number(controlled)+' / '+number(totalPlanets)+' planetas · '+percent+'%'+
       (hasAllies?'<br>Você '+number(own)+' · Aliados '+number(allied):'')+
       '<br>Meta '+dominationPercent(game.config.domination)+'% · '+number(required)+(required===1?' planeta':' planetas')+
       '<progress value="'+controlled+'" max="'+required+'" aria-label="Progresso da dominação"></progress>'+

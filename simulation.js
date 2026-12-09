@@ -145,6 +145,11 @@ function meetsSupremacyGoal(player,goal) {
   return player.stage>=game.config.maxStage&&science.completed===science.required&&player.scanCount>=science.scans;
 }
 const isAdmiralAI = player => !player.human&&player.difficulty===3;
+function newBattleStats(player,config=game.config) {
+  const startStage=config.maxResearch?config.maxStage:config.stage;
+  return {startStage,startResearch:config.maxResearch?researchCatalog(player.civ,startStage).length:0,
+    stages:[{stage:startStage,time:0}],delivered:EMPTY_RES(),shipsBuilt:0,structuresBuilt:0,shipsLost:0,shipsDestroyed:0,structuresDestroyed:0};
+}
 function createGame(config, slots, mission=null) {
   if(config.victory==='domination') config={...config,dominationRule:'survey'};
   const generated=generateGalaxy(config,slots);
@@ -228,6 +233,7 @@ function initRuntime() {
   }
   for(const p of game.players) {
     p.surveys??={};
+    p.battle??=newBattleStats(p);
     p.supplyCoverage??=1;
     p.production??={pending:EMPTY_RES(),rates:EMPTY_RES(),sampleAt:game.time};
     runtime.fog.set(p.id,new Uint8Array(game.fogCells*game.fogCells));
@@ -344,9 +350,9 @@ function addUnit(owner,kind,x,y) {
 }
 const known = (owner,p) => {
   const player=faction(owner);
-  let level=player.knowledge[p.id];
+  let level=Math.max(player.knowledge[p.id]??0,player.sharedKnowledge?.[p.id]??0);
   if(game.config.vision) for(const other of game.players) {
-    if(other.id!==owner&&ally(owner,other.id)) level=Math.max(level,other.knowledge[p.id]);
+    if(other.id!==owner&&ally(owner,other.id)) level=Math.max(level,other.knowledge[p.id]??0);
   }
   return level;
 };
@@ -926,9 +932,28 @@ function bioSockets(base) {
     return {x:base.x+Math.cos(angle)*BIO_SOCKET_RADIUS,y:base.y+Math.sin(angle)*BIO_SOCKET_RADIUS,base:base.id};
   });
 }
+function availableBioSocket(socket,center) {
+  const distance=center?dist(socket,center):0;
+  return !game.buildings.some(other=>other!==center&&other.kind==='bio'&&other.bioStation===socket.base&&alive(other)&&
+    dist(socket,other)<BIO_SOCKET_SNAP&&(!center||dist(socket,other)<distance||
+      dist(socket,other)===distance&&other.id<center.id));
+}
+function bioConnection(center,base) {
+  if(!alive(base)||base.kind!=='base'||base.owner!==center.owner||base.build<1) return null;
+  return bioSockets(base).filter(socket=>dist(socket,center)<BIO_SOCKET_SNAP&&availableBioSocket(socket,center))
+    .sort((a,b)=>dist(a,center)-dist(b,center))[0]??null;
+}
 function bioStation(center) {
   const base=at(center.bioStation);
-  return alive(base)&&base.kind==='base'&&base.owner===center.owner&&base.build>=1&&bioSockets(base).some(socket=>dist(socket,center)<8)?base:null;
+  return bioConnection(center,base)?base:null;
+}
+function reconnectBio(center) {
+  const connected=bioStation(center);
+  if(connected||game.time<(center.nextBioCheck||0)) return connected;
+  center.nextBioCheck=game.time+1;
+  const base=buildingsOf(center.owner).find(candidate=>bioConnection(center,candidate));
+  if(base) center.bioStation=base.id;
+  return base;
 }
 function nearestBioSocket(owner,point) {
   let nearest=null,distance=BIO_SOCKET_SNAP;
@@ -936,7 +961,7 @@ function nearestBioSocket(owner,point) {
     if(base.owner!==owner||base.kind!=='base'||!alive(base)||base.build<1) continue;
     for(const socket of bioSockets(base)) {
       const gap=dist(socket,point);
-      if(gap>=distance||!placementAllowed(owner,'bio',socket)) continue;
+      if(gap>=distance||!availableBioSocket(socket)||!placementAllowed(owner,'bio',socket)) continue;
       nearest=socket;
       distance=gap;
     }
@@ -1007,6 +1032,7 @@ function conversionProgress(job) {
   return clamp(1-(job.ends-game.time)/duration,0,1);
 }
 function enemyConversionPort(target) {
+  if(target.kind==='base') return null;
   const radius=conversionRadius(BUILD.spaceport,target);
   const nearby=runtime.nextIndex>0?runtime.dynamicGrid.near(target,radius):game.buildings;
   let nearest=null,distance=Infinity;
@@ -1032,7 +1058,7 @@ function updateConversion(building) {
     return;
   }
   const port=at(job.port);
-  if(!validSpaceport(port,job.owner)||dist(port,building)>conversionRadius(port,building)) {
+  if(building.kind==='base'||!opposed(job.owner,building.owner)||peaceRemaining()!==0||!validSpaceport(port,job.owner)||dist(port,building)>conversionRadius(port,building)) {
     building.conversion=null;
     return;
   }
@@ -1158,7 +1184,7 @@ function placeBuilding(owner,kind,position,builders,append=false) {
   const neighbors=kind==='wall'?(split?[split.node,split.other]:wallNeighbors(owner,position)):null;
   const building=addBuilding(owner,kind,position.x,position.y);
   if(neighbors) building.wallLinks=neighbors.map(node=>node.id);
-  if(split) split.node.wallLinks=split.node.wallLinks.filter(id=>id!==split.other.id);
+  if(split) building.wallSplit={from:split.node.id,to:split.other.id};
   if(gateSlot) {
     gateSlot.node.wallGates??={};
     gateSlot.node.wallGates[gateSlot.other.id]=building.id;
@@ -1461,6 +1487,7 @@ function refineOre(refinery,dt) {
     capacity-=amount;
     creditProduction(player,resource,usable);
     player.totalDelivered+=usable;
+    player.battle.delivered[resource]+=usable;
     refinery.refined=(refinery.refined||0)+usable;
     refinery.lastRefinedAt=game.time;
     if(lot.remaining<=0) {
@@ -1646,6 +1673,7 @@ function updatePlanetInfluence(planet) {
   planet.influence=scores[0]&&scores[0][1]>=.95&&(!scores[1]||scores[0][1]>scores[1][1]*1.14)?scores[0][0]:null;
 }
 function dominationCounts() {
+  if(game.dominationTotals) return new Map(game.dominationTotals);
   const counts=new Map();
   for(const {controller} of game.planets) {
     if(controller!=null&&!faction(controller)?.defeated) counts.set(controller,(counts.get(controller)||0)+1);
@@ -1658,7 +1686,7 @@ function dominationStanding(owner,counts=dominationCounts()) {
   const allied=sum(allies.map(player=>counts.get(player.id)||0));
   return {own,allied,total:own+allied,hasAllies:allies.length>0};
 }
-const dominationRequired=()=>Math.ceil(game.planets.length*dominationPercent(game.config.domination)/100);
+const dominationRequired=()=>Math.ceil((game.planetCount??game.planets.length)*dominationPercent(game.config.domination)/100);
 function deliverCargo(unit,dt) {
   if(unit.cargo<=0||unit.cargoType===null) return true;
   const dock=at(unit.drop);
@@ -1702,6 +1730,7 @@ function deliverCargo(unit,dt) {
   if(resource===1) {
     creditProduction(p,1,unit.cargo);
     p.totalDelivered+=unit.cargo;
+    p.battle.delivered[resource]+=unit.cargo;
     recordDelivery(p,delivery,destination);
   } else {
     destination.ore??={};
@@ -1944,11 +1973,15 @@ function applyDamage(attacker,target,damage,kind) {
   }
   target.hp-=damageToHull;
   target.lastHit=game.time;
-  if(target.hp<=0) destroy(target);
+  if(target.hp<=0) {
+    if(attacker) faction(attacker.owner).battle[target.structure?'structuresDestroyed':'shipsDestroyed']++;
+    destroy(target);
+  }
 }
 function destroy(target) {
   target.hp=0;
   const p=faction(target.owner);
+  if(!target.structure) p.battle.shipsLost++;
   if(target.structure) runtime.layoutVersion++;
   runtime.effects.push({type:'explosion',x:target.x,y:target.y,time:game.time,style:CIVS[p.civ].weapon,size:target.r});
   if(p.human&&(target.structure||target.cargo>1)) {
@@ -2078,6 +2111,14 @@ function advanceConstruction(building,amount) {
   building.build=Math.min(1,building.build+amount);
   building.hp=Math.min(building.maxHp,building.hp+amount*building.maxHp*.88);
   if(building.build<1) return false;
+  const split=building.wallSplit;
+  if(split) {
+    const from=at(split.from);
+    if(from?.wallGates?.[split.to]!==undefined) building.wallLinks=[];
+    else if(from?.wallLinks) from.wallLinks=from.wallLinks.filter(id=>id!==split.to);
+    delete building.wallSplit;
+  }
+  faction(building.owner).battle.structuresBuilt++;
   building.shield=building.maxShield*.45;
   runtime.layoutVersion++;
   const def=BUILD[building.kind];
@@ -2092,6 +2133,7 @@ function completeProduction(building,task) {
     const size=building.r+36;
     const spawn=navigablePoint(building.x+Math.cos(angle)*size,building.y+Math.sin(angle)*size);
     const unit=addUnit(p.id,task.key,spawn.x,spawn.y);
+    p.battle.shipsBuilt++;
     if(building.rally) {
       const order=building.rally;
       const buildPlanet=order.type==='gather'?planetAt(order.planet):null;
@@ -2100,6 +2142,7 @@ function completeProduction(building,task) {
     }
   } else if(task.key==='age') {
     p.stage=Math.min(game.config.maxStage,p.stage+1);
+    p.battle.stages.push({stage:p.stage,time:game.time});
     notifyPlayer(p.id,'Estágio tecnológico '+p.stage+' alcançado.','scan');
   } else {
     p.tech[task.key]=true;
@@ -2112,11 +2155,11 @@ function completeProduction(building,task) {
   }
 }
 function updateBuilding(building,dt) {
-  if(!alive(building)) return;
+  if(!alive(building)||faction(building.owner).defeated) return;
   updateConversion(building);
   if(building.build<1) return;
   const p=faction(building.owner);
-  if(building.kind==='bio'&&(building.bioStation===undefined||bioStation(building))) creditProduction(p,1,bioSupplyRate(p)*dt/60);
+  if(building.kind==='bio'&&(building.bioStation===undefined||reconnectBio(building))) creditProduction(p,1,bioSupplyRate(p)*dt/60);
   if(BUILD[building.kind].refines!==undefined) refineOre(building,dt);
   recover(building,dt);
   const task=building.queue[0];
@@ -2157,7 +2200,7 @@ function seekRepair(worker,player) {
   if(closest) command(worker,{type:'repair',target:closest.id,automatic:true});
 }
 function updateUnit(unit,dt,formation=null) {
-  if(!alive(unit)) return;
+  if(!alive(unit)||faction(unit.owner).defeated) return;
   if(!shipOperational(unit)) {
     cancelWarp(unit);
     if(unit.cloak) turnCloak(unit,false);
@@ -2252,6 +2295,18 @@ function updateUnit(unit,dt,formation=null) {
     if(target) fireAt(unit,target);
   }
 }
+function surrenderPlayer(id) {
+  const player=faction(id);
+  if(!player||player.defeated||game.lanWinners) return;
+  player.defeated=true;
+  for(const entity of [...game.units,...game.buildings]) if(entity.owner===id&&alive(entity)) destroy(entity);
+  if(game.config.victory==='domination') for(const planet of game.planets) {
+    if(planet.controller===id) planet.controller=null;
+  }
+  for(const observer of game.players) if(observer.id!==id) notifyPlayer(observer.id,player.name+' se rendeu.','warn');
+  rebuildSectors();
+  updateVictory();
+}
 function updateVictory() {
   if(game.result||game.lanWinners) return;
   const p=human();
@@ -2261,7 +2316,8 @@ function updateVictory() {
     const ownsBase=buildingsOf(other.id).some(b=>b.kind==='base'&&alive(b));
     const canRebuild=unitsOf(other.id).some(u=>u.kind==='worker'&&alive(u))&&
       other.bank[0]>=BUILD.base.cost[0]&&other.bank[1]>=BUILD.base.cost[1]&&other.bank[2]>=BUILD.base.cost[2];
-    const military=unitsOf(other.id).some(u=>alive(u)&&UNIT[u.kind].attack);
+    const military=unitsOf(other.id).some(u=>alive(u)&&UNIT[u.kind].attack)||
+      buildingsOf(other.id).some(b=>alive(b)&&b.build>=1&&BUILD[b.kind].attack);
     if(ownsBase||canRebuild||military) continue;
     other.defeated=true;
     if(goal==='domination') for(const planet of game.planets) {

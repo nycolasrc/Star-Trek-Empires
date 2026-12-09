@@ -1,4 +1,5 @@
 function dialog(html) {
+  $('modal').removeAttribute('aria-labelledby');
   $('modalContent').innerHTML='<div class="dialog-body">'+html+'</div>';
   if(!$('modal').open) $('modal').showModal();
   ui.keys.clear();
@@ -57,6 +58,56 @@ function gameMenu() {
     cmd('dialog:export','Exportar salvamento','Arquivo JSON')+cmd('dialog:import','Importar salvamento','Arquivo JSON')+
     cmd('dialog:menu','Menu principal')+cmd('dialog:guide','Controles')+'</div>');
 }
+const resultTabs = {
+  economy:'Economia', military:'Militar', research:'Pesquisa', stages:'Estágios', exploration:'Exploração'
+};
+function resultMetrics(metrics) {
+  return '<dl class="result-metrics">'+metrics.map(([label,value])=>
+    '<div><dt>'+safe(label)+'</dt><dd>'+safe(value)+'</dd></div>').join('')+'</dl>';
+}
+function resultTabContent(tab,player) {
+  const stats=player.battle??newBattleStats(player);
+  const research=Object.values(player.tech).filter(Boolean).length;
+  if(tab==='economy') return resultMetrics([['Total entregue',number(player.totalDelivered)],
+    ...RES.map((resource,index)=>[resource.name+' em estoque',number(player.bank[index])])])+
+    '<h3 class="result-section-title">Entregas registradas por recurso</h3>'+
+    resultMetrics(RES.map((resource,index)=>[resource.name,number(stats.delivered[index])]));
+  if(tab==='military') return resultMetrics([
+    ['Dano causado',number(player.combatScore||0)],['Naves produzidas',number(stats.shipsBuilt)],
+    ['Naves rivais destruídas',number(stats.shipsDestroyed)],['Naves perdidas',number(stats.shipsLost)],
+    ['Instalações construídas',number(stats.structuresBuilt)],['Instalações rivais destruídas',number(stats.structuresDestroyed)]
+  ]);
+  if(tab==='research') {
+    const completed=Object.keys(player.tech).filter(key=>player.tech[key]&&TECH[key]);
+    return resultMetrics([['Pesquisas concluídas na partida',number(Math.max(0,research-stats.startResearch))],
+      ['Pesquisas iniciais',number(stats.startResearch)],['Total disponível na partida',number(scienceStanding(player).required)]])+
+      (completed.length?'<details class="result-research"><summary>Tecnologias concluídas</summary><ul>'+
+        completed.map(key=>'<li>'+safe(TECH[key].name)+'</li>').join('')+'</ul></details>':'');
+  }
+  if(tab==='stages') return '<ol class="result-timeline">'+ROMAN_STAGES.slice(0,game.config.maxStage).map((label,index)=>{
+    const stage=index+1,entry=stats.stages.find(item=>item.stage===stage);
+    const status=entry?(entry.time===0?'Início da partida':clockLabel(entry.time)):
+      stage<=player.stage?'Sem horário registrado':'Não alcançado';
+    return '<li><span>Estágio '+label+'</span><b>'+status+'</b></li>';
+  }).join('')+'</ol>';
+  return resultMetrics([['Planetas descobertos',number(player.knowledge.filter(level=>level>0).length)],
+    ['Planetas escaneados na partida',number(player.scanCount)],
+    ...(game.config.victory==='paint'?[['Área pintada pela equipe',
+      (100*(modeStandings('paint').find(team=>team.owner===teamOwner(player))?.score??0)/paintGridSize(game.size)**2)
+        .toLocaleString('pt-BR',{maximumFractionDigits:2})+'%']]:[])]);
+}
+function showResultTab(tab) {
+  if(!Object.hasOwn(resultTabs,tab)) return;
+  const panel=$('resultStats');
+  if(!panel) return;
+  for(const button of $('modalContent').querySelectorAll('[data-result-tab]')) {
+    const selected=button.dataset.resultTab===tab;
+    button.setAttribute('aria-selected',String(selected));
+    button.tabIndex=selected?0:-1;
+  }
+  panel.setAttribute('aria-labelledby','result-tab-'+tab);
+  panel.innerHTML=resultTabContent(tab,human());
+}
 function revealResult() {
   ui.paused=true;
   if($('researchPanel').open) $('researchPanel').close();
@@ -64,7 +115,7 @@ function revealResult() {
   let reason='';
   if(game.config.victory==='domination'&&conqueror) {
     const {hasAllies,total}=dominationStanding(conqueror.id);
-    reason='<p>'+(hasAllies?'A equipe de ':'')+safe(conqueror.name)+' dominou '+number(total)+' de '+number(game.planets.length)+' planetas.</p>';
+    reason='<p>'+(hasAllies?'A equipe de ':'')+safe(conqueror.name)+' dominou '+number(total)+' de '+number(game.planetCount??game.planets.length)+' planetas.</p>';
   }
   if(game.config.victory==='timed'&&game.time>=modeSetting('timeLimit',game.config.timeLimit)*60) {
     const leaders=modeStandings('timed').filter(team=>team.active);
@@ -78,15 +129,83 @@ function revealResult() {
       reason='<p>A equipe vencedora pintou '+coverage+'% do mapa.</p>';
     }
   }
-  dialog('<h2>'+(game.result==='win'?'Vitória':'Derrota')+'</h2><p>'+clockLabel(game.time)+' de operação · '+
-    number(human().totalDelivered)+' recursos entregues · '+human().scanCount+' planetas escaneados.</p>'+reason+
-    '<div class="cmd-grid">'+(isLanGame()?cmd('dialog:leaveLan','Sair da partida'):cmd('dialog:menu','Menu principal')+
-      cmd('dialog:export','Exportar salvamento')+cmd('dialog:free','Continuar em modo livre'))+'</div>');
+  const tabs=Object.entries(resultTabs).map(([key,label])=>'<button type="button" role="tab" id="result-tab-'+key+
+    '" data-result-tab="'+key+'" aria-controls="resultStats">'+label+'</button>').join('');
+  const actions=isLanGame()?cmd('dialog:leaveLan','Sair da partida'):cmd('dialog:menu','Menu principal')+
+    cmd('dialog:export','Exportar salvamento')+cmd('dialog:free','Continuar em modo livre');
+  dialog('<section class="battle-result '+(game.result==='win'?'result-win':'result-defeat')+'"><header class="result-heading">'+
+    '<div class="result-operation">Relatório da operação · '+clockLabel(game.time)+'</div>'+
+    '<h2 id="resultHeading">'+(game.result==='win'?'Vitória':'Derrota')+'</h2>'+reason+'</header>'+
+    '<nav class="result-tabs" role="tablist" aria-label="Estatísticas da partida">'+tabs+'</nav>'+
+    '<div id="resultStats" class="result-stats" role="tabpanel" tabindex="0"></div>'+
+    '<div class="result-actions cmd-grid">'+actions+'</div></section>');
+  $('modal').setAttribute('aria-labelledby','resultHeading');
+  showResultTab('economy');
 }
-function snapshot() {
+let hasIndexedSave=false;
+function savedGameAvailable() {
+  return hasIndexedSave||Boolean(storage.get(SAVE_KEY));
+}
+function openSaveDatabase() {
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open('star-trek-empires-saves',1);
+    request.onupgradeneeded=()=>request.result.createObjectStore('games');
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+    request.onblocked=()=>reject(new Error('Salvamentos ocupados em outra aba.'));
+  });
+}
+async function accessBrowserSave(mode,operation) {
+  const db=await openSaveDatabase();
+  try {
+    return await new Promise((resolve,reject)=>{
+      const transaction=db.transaction('games',mode);
+      const request=operation(transaction.objectStore('games'));
+      transaction.oncomplete=()=>resolve(request.result);
+      transaction.onabort=()=>reject(transaction.error||request.error);
+    });
+  } finally {db.close();}
+}
+async function readBrowserSave() {
+  try {
+    const saved=await accessBrowserSave('readonly',games=>games.get(SAVE_KEY));
+    if(typeof saved==='string') return saved;
+  } catch {}
+  return storage.get(SAVE_KEY);
+}
+async function writeBrowserSave(saved) {
+  try {
+    await accessBrowserSave('readwrite',games=>games.put(saved,SAVE_KEY));
+    hasIndexedSave=true;
+    return true;
+  } catch {
+    return storage.set(SAVE_KEY,saved);
+  }
+}
+function packSaveFog(cells) {
+  const bytes=new Uint8Array(Math.ceil(cells.length/8));
+  for(let i=0;i<cells.length;i++) if(cells[i]) bytes[i>>3]|=1<<(i%8);
+  let binary='';
+  for(let i=0;i<bytes.length;i+=8192) binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  return btoa(binary);
+}
+function snapshot({compact=false}={}) {
   game.cam={...view};
   game.savedRoutes=ui.routes;
-  return JSON.stringify(game,(_,value)=>value instanceof Uint8Array?Array.from(value):value);
+  return JSON.stringify(game,(_,value)=>value instanceof Uint8Array?
+    (compact?{fogBits:packSaveFog(value)}:Array.from(value)):value);
+}
+function decodeSaveFog(candidate) {
+  if(!Array.isArray(candidate?.players)||candidate.players.length>8||
+    !WORLD.some(item=>item[1]===candidate.size)||candidate.fogCells!==Math.ceil(candidate.size/FOG_SIZE)) return;
+  const size=candidate.fogCells**2;
+  const length=Math.ceil(size/8);
+  for(const player of candidate.players) {
+    const encoded=player?.explored?.fogBits;
+    if(typeof encoded!=='string') continue;
+    if(encoded.length!==4*Math.ceil(length/3)||atob(encoded).length!==length) throw Error('Névoa inválida');
+    player.explored=unpackLanFog(encoded,size);
+  }
 }
 function validSnapshot(candidate) {
   if(!candidate||candidate.version!==SAVE_VERSION||!WORLD.some(item=>item[1]===candidate.size)||
@@ -98,9 +217,14 @@ function validSnapshot(candidate) {
   if(ids.size!==candidate.players.length||candidate.players.some(p=>!CIVS[p.civ]||!p.tech||
     !Array.isArray(p.bank)||p.bank.length!==4||!p.bank.every(Number.isFinite)||!Array.isArray(p.knowledge)||p.knowledge.length!==candidate.planets.length||
     (p.supplyCoverage!==undefined&&(!Number.isFinite(p.supplyCoverage)||p.supplyCoverage<0||p.supplyCoverage>1))||
+    (p.battle!==undefined&&(!p.battle||!Array.isArray(p.battle.stages)||
+      p.battle.stages.some(entry=>!entry||!Number.isInteger(entry.stage)||!Number.isFinite(entry.time))||
+      !Array.isArray(p.battle.delivered)||p.battle.delivered.length!==4||!p.battle.delivered.every(Number.isFinite)||
+      !['startStage','startResearch','shipsBuilt','structuresBuilt','shipsLost','shipsDestroyed','structuresDestroyed']
+        .every(key=>Number.isFinite(p.battle[key]))))||
     (p.production!==undefined&&(!Number.isFinite(p.production?.sampleAt)||
       [p.production.pending,p.production.rates].some(values=>!Array.isArray(values)||values.length!==4||!values.every(Number.isFinite))))||
-    !Array.isArray(p.explored)||p.explored.length!==candidate.fogCells*candidate.fogCells)) return false;
+    !(Array.isArray(p.explored)||p.explored instanceof Uint8Array)||p.explored.length!==candidate.fogCells*candidate.fogCells)) return false;
   const entityShape=e=>e&&ids.has(e.owner)&&Number.isFinite(e.x)&&Number.isFinite(e.y)&&Number.isFinite(e.hp)&&Array.isArray(e.queue);
   if(candidate.units.some(e=>!entityShape(e)||!UNIT[e.kind]||
     (e.stellarSlow!==undefined&&(!Number.isFinite(e.stellarSlow?.until)||
@@ -155,6 +279,7 @@ function validSnapshot(candidate) {
 function loadSnapshot(text) {
   try {
     const candidate=JSON.parse(text);
+    decodeSaveFog(candidate);
     if(!validSnapshot(candidate)) throw new Error('Formato inválido');
     const previous=game;
     try {
@@ -185,16 +310,18 @@ function loadSnapshot(text) {
   }
 }
 $('gameMenu').addEventListener('click',gameMenu);
-$('modal').addEventListener('click',event=>{
+$('modal').addEventListener('click',async event=>{
   const button=event.target.closest('button');
   if(!button) return;
+  if(button.dataset.resultTab) {showResultTab(button.dataset.resultTab);return;}
   const action=button.dataset.dialog||button.dataset.cmd?.split(':')[1];
   if(!action) return;
   switch(action) {
     case 'close': $('modal').close();break;
     case 'save': {
-      const saved=storage.set(SAVE_KEY,snapshot());
-      $('modal').close();
+      button.disabled=true;
+      const saved=await writeBrowserSave(snapshot({compact:true}));
+      if(button.isConnected) $('modal').close();
       toast(saved?'Partida salva neste navegador.':'Armazenamento indisponível. Use Exportar salvamento.',saved?'info':'warn');
       break;
     }
@@ -269,6 +396,17 @@ $('modal').addEventListener('click',event=>{
 });
 $('modal').addEventListener('close',()=> {
   if(game&&!$('operation').hidden) $('world').focus({preventScroll:true});
+});
+
+$('modal').addEventListener('keydown',event=>{
+  const tab=event.target.closest('[data-result-tab]');
+  if(!tab||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+  event.preventDefault();
+  const tabs=[...tab.parentElement.querySelectorAll('[data-result-tab]')];
+  const current=tabs.indexOf(tab),last=tabs.length-1;
+  const index=event.key==='Home'?0:event.key==='End'?last:(current+(event.key==='ArrowLeft'?last:1))%tabs.length;
+  showResultTab(tabs[index].dataset.resultTab);
+  tabs[index].focus();
 });
 
 function hideDrawer() {ui.drawer=null;$('drawer').hidden=true;}
@@ -419,5 +557,10 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 showPage('home');
+accessBrowserSave('readonly',games=>games.getKey(SAVE_KEY)).then(key=>{
+  hasIndexedSave=key!==undefined;
+  $('continueGame').disabled=!game&&!savedGameAvailable();
+  if(currentPage==='load'&&!$('front').hidden) showLibrary('load');
+}).catch(()=>{});
 restoreLanInvite();
 requestAnimationFrame(frame);

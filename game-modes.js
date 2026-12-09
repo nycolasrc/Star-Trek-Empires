@@ -39,11 +39,14 @@ function teamOwner(player) {
 }
 
 function timedScore(player) {
+  const {startStage,startResearch}=player.battle??newBattleStats(player);
   return Math.floor((player.combatScore||0)+(player.totalDelivered||0)/10)+
-    50*Object.values(player.tech).filter(Boolean).length+100*(player.stage-1)+25*(player.scanCount||0);
+    50*Math.max(0,Object.values(player.tech).filter(Boolean).length-startResearch)+
+    100*Math.max(0,player.stage-startStage)+25*(player.scanCount||0);
 }
 
 function modeStandings(goal) {
+  if(goal==='timed'&&game.timedStandings) return [...game.timedStandings];
   const teams=new Map();
   for(const player of game.players) {
     const owner=teamOwner(player);

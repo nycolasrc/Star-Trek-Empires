@@ -109,13 +109,16 @@ function renderLanRoom(connection,room) {
       field('team','Equipe',teamOptions,slot.team)+
       field('difficulty','Dificuldade',[[-1,'Padrão da sala'],...DIFFICULTIES.map((label,id)=>[id,label])],slot.difficulty??-1)+'</fieldset>';
   }).join(''));
-  if(!previous||JSON.stringify(previous.settings)!==JSON.stringify(room.settings)) {
+  if(!previous||previous.started!==room.started||JSON.stringify(previous.settings)!==JSON.stringify(room.settings)) {
     const settings=$('lanSettings');
     const openField=settings.contains(document.activeElement)?document.activeElement.id:'';
     settings.innerHTML='<div class="fields">'+fields(room.settings,'lan-opt-')+'</div>'+lobbyRules(room.settings,'lan-opt-');
     for(const input of settings.querySelectorAll('input,select')) input.disabled=connection.id!==0||room.started;
     if(openField) $(openField)?.focus({preventScroll:true});
   }
+  const stage=$('lan-opt-stage'),maxStage=$('lan-opt-maxStage');
+  if(stage) stage.value=String(room.settings.stage);
+  if(maxStage) maxStage.value=String(room.settings.maxStage);
   $('lanAI').disabled=connection.id!==0||room.started;
   $('lanStart').hidden=connection.id!==0;
   $('lanStart').disabled=online<2||room.started;
@@ -211,6 +214,9 @@ function applyLanFrame(connection,frame) {
           const tasks=new Map(previous.queue.map(task=>[task.id,task]));
           value.queue=value.queue.map(task=>tasks.has(task.id)?Object.assign(tasks.get(task.id),task):task);
         }
+        if(key!=='fog') for(const field of Object.keys(previous)) {
+          if(!Object.hasOwn(value,field)&&!(key==='players'&&field==='explored')) delete previous[field];
+        }
         Object.assign(previous,value);
       }
       else entries.set(id,value);
@@ -233,6 +239,15 @@ function applyLanFrame(connection,frame) {
   for(const [id,fog] of frame.records.fog) if(fog) {
     faction(id).explored=unpackLanFog(fog.explored,game.fogCells**2);
     runtime.fog.set(id,unpackLanFog(fog.visible,game.fogCells**2));
+  }
+  if(!geo&&frame.records.planets.some(([id,value])=>!value||!runtime.planets.has(id))) {
+    runtime.planets=new Map(game.planets.map(planet=>[planet.id,planet]));
+    runtime.staticGrid=new Sectors();
+    for(const planet of game.planets) runtime.staticGrid.add(planet);
+  }
+  if(runtime.layoutVersion!==layout||frame.records.buildings.length) {
+    runtime.wallNetwork=null;
+    runtime.refineryNetwork=null;
   }
   runtime.layoutVersion=layout;
   runtime.effects=effects;
@@ -353,13 +368,21 @@ $('lanNetwork').addEventListener('change',()=>{
   lan.inviteAddress=$('lanNetwork').value;
   renderLanInvite(lan);
 });
-$('lanConfig').addEventListener('change',()=>{
+$('lanConfig').addEventListener('change',event=>{
   if(lan?.id!==0) return;
   const settings={...lan.room.settings};
   for(const field of $('lanSettings').querySelectorAll('[data-key]')) {
     const key=field.dataset.key;
     settings[key]=key==='domination'?dominationPercent(field.valueAsNumber):Object.hasOwn(MODE_SETTINGS,key)?modeSetting(key,field.valueAsNumber):field.type==='checkbox'?field.checked:key==='grouped'?Boolean(Number(field.value)):
       typeof settings[key]==='number'?Number(field.value):field.value;
+  }
+  if(event.target.dataset.key==='maxStage'&&settings.stage>settings.maxStage) {
+    settings.stage=settings.maxStage;
+    $('lan-opt-stage').value=String(settings.stage);
+  }
+  if(event.target.dataset.key==='stage'&&settings.maxStage<settings.stage) {
+    settings.maxStage=settings.stage;
+    $('lan-opt-maxStage').value=String(settings.maxStage);
   }
   const rows=$('lanAISlots').querySelectorAll('fieldset');
   const ai=range(Number($('lanAI').value),index=>{

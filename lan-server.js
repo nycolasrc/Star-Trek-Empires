@@ -16,13 +16,13 @@ if(!Number.isInteger(PORT)||PORT<1||PORT>65535) {
 }
 const MAX_ROOMS=8;
 const ONLINE_MS=12000;
-const IDLE_MS=120000;
+const IDLE_MS=120000; // Disconnected players have two minutes to resume the match.
 const MAX_BODY=512*1024;
 const REPLICA_HISTORY=240;
 const html=path.join(__dirname,'meridiano-estelar.html');
 const core=new vm.Script(['data','simulation','stellar','meteors','walls','game-modes','ai','lan-actions']
   .map(name=>fs.readFileSync(path.join(__dirname,name+'.js'),'utf8')).join('\n')+
-  '\nglobalThis.engine={createGame,tick,applyLanAction,ally,canDetectEntity,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
+  '\nglobalThis.engine={createGame,tick,applyLanAction,ally,visibleEntity,fogAt,known,dominationCounts,modeStandings,surrenderPlayer,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
 const template=vm.createContext();
 core.runInContext(template);
 const {defaults,colors,civilizations,teams,mapSizes,modeSettings,extraModes}=template.engine;
@@ -67,11 +67,11 @@ function roomMember(room,name) {
   const member={id,colorId,name:validName(name)||'Comandante '+(id+1),civ:id%civilizations,team,seen:Date.now(),lastBatch:0};
   room.members.set(token,member);
   room.revision++;
-  return {room:describeRoom(room),token,id};
+  return {room:describeRoom(room,member),token,id};
 }
-function describeRoom(room) {
+function describeRoom(room,member=null) {
   const now=Date.now();
-  return {code:room.code,revision:room.revision,started:Boolean(room.match),settings:room.settings,ai:assignedAI(room),
+  return {code:room.code,revision:room.revision,started:Boolean(room.match),settings:member?.id===0?room.settings:{...room.settings,seed:''},ai:assignedAI(room),
     members:[...room.members.values()].map(({id,name,civ,team,colorId,seen})=>({id,name,civ,team,colorId,online:now-seen<ONLINE_MS}))};
 }
 function createRoom(name) {
@@ -82,7 +82,7 @@ function createRoom(name) {
   rooms.set(code,room);
   const host=roomMember(room,name);
   room.ai=assignedAI({...room,ai:[defaultAI()]});
-  return {...host,room:describeRoom(room)};
+  return {...host,room:describeRoom(room,room.members.get(host.token))};
 }
 function assignedAI(room) {
   const members=[...room.members.values()];
@@ -125,8 +125,9 @@ function startRoom(room) {
   core.runInContext(context);
   const engine=context.engine;
   const game=engine.createGame(config,roster);
+  const {seed:requestedSeed,...publicConfig}=game.config;
   const frame={engine,notices,version:0,elapsed:0,updated:performance.now(),published:0,records:{},fogKey:'',
-    meta:{version:game.version,config:game.config,size:game.size,seed:game.seed,mode:game.mode,fogCells:game.fogCells,economicTarget:game.economicTarget}};
+    meta:{version:game.version,config:publicConfig,seed:0,size:game.size,mode:game.mode,fogCells:game.fogCells,planetCount:game.planets.length,economicTarget:game.economicTarget}};
   publish(frame);
   room.match=frame;
   room.revision++;
@@ -153,45 +154,114 @@ function publishRecords(frame,key,values) {
 function publish(frame) {
   const {engine}=frame, game=engine.state(), runtime=engine.runtime();
   frame.version++;
-  if(!frame.summary||Object.keys(game.relations).some(key=>game.relations[key]!==frame.summary.relations[key])) {
-    frame.relationVersion=frame.version;
+  for(const [key,secret] of [['meteors','contacts'],['stars','pulseHits']]) {
+    publishRecords(frame,key,game[key].map(({[secret]:omitted,...entity})=>entity));
   }
-  for(const key of ['units','buildings','planets','meteors','stars']) publishRecords(frame,key,game[key]);
   if(game.territory&&frame.paintVersion!==game.paintVersion) {
     publishRecords(frame,'territory',game.territory);
     frame.paintVersion=game.paintVersion;
   }
-  publishRecords(frame,'guidedMissiles',game.guidedMissiles.map(({id,owner,x,y,angle})=>({id,owner,x,y,angle})));
-  publishRecords(frame,'players',game.players.map(({explored,deliveries,discoveries,...player})=>player));
-  const fogKey=runtime.nextVision+':'+runtime.layoutVersion;
-  if(fogKey!==frame.fogKey) {
-    frame.fogKey=fogKey;
-    publishRecords(frame,'fog',game.players.map(player=>({id:player.id,
-      explored:packFog(player.explored),visible:packFog(runtime.fog.get(player.id))})));
-  }
   frame.summary={time:game.time,relations:{...game.relations},marketPrices:[...game.marketPrices],hazard:game.hazard,
     hazardUntil:game.hazardUntil,hordeWave:game.hordeWave,nextHorde:game.nextHorde,lanWinners:game.lanWinners||null,dominationWinner:game.dominationWinner??null,layout:runtime.layoutVersion,
-    effects:runtime.effects.slice(),scanFlashes:[...runtime.scanFlashes]};
+    effects:runtime.effects.slice(),
+    timedStandings:game.config.victory==='timed'?engine.modeStandings('timed'):undefined,
+    dominationTotals:game.config.victory==='domination'?[...engine.dominationCounts()]:undefined};
   frame.published=performance.now();
+}
+function replicaEntity(entity,owner,visibleIds) {
+  const wallLinks=entity.wallLinks?.filter(link=>visibleIds.has(link));
+  const wallGates=entity.wallGates&&Object.fromEntries(Object.entries(entity.wallGates)
+    .filter(([node,gate])=>visibleIds.has(Number(node))&&visibleIds.has(gate)));
+  if(entity.owner===owner) {
+    const {nav,...own}=entity;
+    const order=own.current;
+    if(order?.path) {
+      const {path,pathIndex,...current}=order;
+      own.current=current;
+    }
+    return {...own,wallLinks,wallGates};
+  }
+  const {id,kind,x,y,r,angle,structure,build,hp,maxHp,shield,maxShield,warp,travelSpeed,cloak,mode,openUntil,bioStation}=entity;
+  const conversion=entity.conversion?.owner===owner?entity.conversion:undefined;
+  return {id,owner:entity.owner,kind,x,y,r,angle,structure,build,hp,maxHp,shield,maxShield,warp,travelSpeed,cloak,mode,openUntil,
+    bioStation:visibleIds.has(bioStation)?bioStation:undefined,wallLinks,wallGates,conversion,queue:[]};
+}
+function publishMember(frame,member) {
+  const {engine,version}=frame,game=engine.state(),runtime=engine.runtime(),owner=member.id;
+  const replica=member.replica??={records:{}};
+  if(replica.version===version) return replica;
+  replica.version=version;
+  const viewer=game.players.find(player=>player.id===owner);
+  const units=game.units.filter(entity=>entity.hp>0&&engine.visibleEntity(owner,entity));
+  const buildings=game.buildings.filter(entity=>entity.hp>0&&engine.visibleEntity(owner,entity));
+  const visibleIds=new Set([...units,...buildings].map(entity=>entity.id));
+  for(const [key,entities] of [['units',units],['buildings',buildings]]) {
+    publishRecords(replica,key,entities.map(entity=>replicaEntity(entity,owner,visibleIds)));
+  }
+  const sharedKnowledge=game.config.vision?game.planets.map(planet=>engine.known(owner,planet)):null;
+  publishRecords(replica,'players',game.players.map(player=>{
+    const {id,name,civ,color,team,human,defeated}=player;
+    if(id!==owner) return {id,name,civ,color,team,human,defeated,tech:{},knowledge:[]};
+    const {explored,deliveries,discoveries,aiGoals,...own}=player;
+    return {...own,sharedKnowledge};
+  }));
+  const planets=[];
+  for(const planet of game.planets) {
+    const level=sharedKnowledge?.[planet.id]??viewer.knowledge[planet.id];
+    if(!level) continue;
+    const {id,x,y,r,type,seed,rings,capacity,name,controller,original,reserves,impactAt,hazard,pulse,influence}=planet;
+    const visible=engine.fogAt(owner,x,y)===2;
+    const resourceHints=level===2?original.map((amount,index)=>({amount,index})).filter(resource=>resource.amount>0)
+      .sort((a,b)=>b.amount-a.amount).slice(0,2).map(resource=>resource.index):undefined;
+    planets.push({id,x,y,r,type:level>=2?type:0,seed:level>=2?seed:0,rings:level>=2&&rings,
+      name:level>=2?name:'Sinal desconhecido',capacity,controller,resourceHints,
+      hazard:level>=2?hazard:undefined,pulse:visible?pulse:undefined,influence:visible?influence:undefined,
+      ...(planet.startFor===owner?{startFor:owner}:{}),
+      original:level>=3?original:[0,0,0,0],reserves:level>=3?reserves:[0,0,0,0],
+      assigned:planet.assigned.filter(id=>visibleIds.has(id)),orbiters:planet.orbiters.filter(id=>visibleIds.has(id)),
+      impactAt:visible?impactAt:undefined});
+  }
+  publishRecords(replica,'planets',planets);
+  publishRecords(replica,'guidedMissiles',game.guidedMissiles.filter(missile=>engine.visibleEntity(owner,missile))
+    .map(({id,owner,x,y,angle})=>({id,owner,x,y,angle})));
+  const fogKey=runtime.nextVision+':'+runtime.layoutVersion+':'+JSON.stringify(game.relations);
+  if(fogKey!==replica.fogKey) {
+    replica.fogKey=fogKey;
+    const explored=viewer.explored.slice(),visible=runtime.fog.get(owner).slice();
+    for(const player of game.players) {
+      if(player.id===owner||!game.config.vision||!engine.ally(owner,player.id)) continue;
+      const allyFog=runtime.fog.get(player.id);
+      for(let i=0;i<explored.length;i++) {
+        explored[i]|=player.explored[i];
+        visible[i]|=allyFog[i];
+      }
+    }
+    publishRecords(replica,'fog',[{id:owner,explored:packFog(explored),visible:packFog(visible)}]);
+  }
+  return replica;
 }
 function matchState(room,member,input) {
   const frame=room.match;
   if(!frame) fail('A partida ainda está na sala de espera.',409);
   const since=Number.isInteger(input.since)&&input.since>0&&input.since<=frame.version&&frame.version-input.since<=REPLICA_HISTORY?input.since:0;
   const records={};
-  for(const [key,entries] of Object.entries(frame.records)) {
+  const replica=publishMember(frame,member);
+  for(const [key,entries] of Object.entries({...frame.records,...replica.records})) {
     records[key]=[];
     for(const [id,entry] of entries) {
-      const cloaked=key==='units'&&entry.value?.cloak;
-      if(entry.version<=since&&!(cloaked&&frame.relationVersion>since)) continue;
-      const visible=entry.value&&(!cloaked||frame.engine.canDetectEntity(member.id,entry.value));
-      if(since||visible) records[key].push([id,visible?JSON.parse(entry.encoded):null]);
+      if(entry.version<=since) continue;
+      if(since||entry.value) records[key].push([id,entry.value?JSON.parse(entry.encoded):null]);
     }
   }
   const game=frame.engine.state();
   const planetSignals=game.planetSignals.filter(signal=>signal.expires>game.time&&signal.audience.includes(member.id)&&
     frame.engine.ally(signal.owner,member.id)).map(({audience,...signal})=>signal);
-  return {version:frame.version,meta:since?null:frame.meta,summary:frame.summary,records,planetSignals,
+  const {engine}=frame;
+  const summary={...frame.summary,effects:frame.summary.effects.filter(effect=>engine.visibleEntity(member.id,effect)&&
+    (effect.toX===undefined||engine.visibleEntity(member.id,{x:effect.toX,y:effect.toY}))),
+    scanFlashes:[...frame.engine.runtime().scanFlashes].filter(([id])=>replica.records.planets.get(id)?.value&&
+      engine.visibleEntity(member.id,game.planets[id]))};
+  return {version:frame.version,meta:since?null:frame.meta,summary,records,planetSignals,
     notices:frame.notices.filter(notice=>notice.owner===member.id&&notice.id>(Number(input.notice)||0))};
 }
 function networkAdapters() {
@@ -249,7 +319,7 @@ function handleMessage(input) {
   if(!member) fail('Sua sessão LAN expirou.',401);
   member.seen=Date.now();
   switch(input.op) {
-    case 'room':return describeRoom(room);
+    case 'room':return describeRoom(room,member);
     case 'profile':
       if(room.match) fail('A partida já começou.',409);
       if(input.colorId!==undefined) {
@@ -261,7 +331,7 @@ function handleMessage(input) {
       if(validCiv(input.civ)) member.civ=input.civ;
       if(validTeam(input.team)) member.team=input.team;
       room.revision++;
-      return describeRoom(room);
+      return describeRoom(room,member);
     case 'settings':
       if(member.id!==0||room.match) fail('Somente o anfitrião pode configurar a sala.',403);
       if(Array.isArray(input.ai)) {
@@ -278,11 +348,11 @@ function handleMessage(input) {
       }
       room.settings=roomSettings(input.settings);
       room.revision++;
-      return describeRoom(room);
+      return describeRoom(room,member);
     case 'start':
       if(member.id!==0) fail('Somente o anfitrião pode iniciar.',403);
       startRoom(room);
-      return describeRoom(room);
+      return describeRoom(room,member);
     case 'state':return matchState(room,member,input);
     case 'orders': {
       if(!room.match) fail('A partida ainda não começou.',409);
@@ -298,6 +368,7 @@ function handleMessage(input) {
       return {rejected,batch:member.lastBatch};
     }
     case 'leave':
+      if(room.match) {room.match.engine.surrenderPlayer(member.id);publish(room.match);}
       room.members.delete(input.token);
       room.revision++;
       if(!room.members.size||member.id===0&&!room.match) rooms.delete(room.code);
@@ -335,6 +406,13 @@ setInterval(()=>{
     if([...room.members.values()].every(member=>current-member.seen>IDLE_MS)) {rooms.delete(code);continue;}
     const frame=room.match;
     if(!frame||frame.engine.state().lanWinners) continue;
+    for(const [token,member] of room.members) {
+      if(current-member.seen<=IDLE_MS) continue;
+      frame.engine.surrenderPlayer(member.id);
+      room.members.delete(token);
+      room.revision++;
+    }
+    if(frame.engine.state().lanWinners) {publish(frame);continue;}
     const {engine}=frame, step=engine.step;
     frame.elapsed+=Math.min(.25,(now-frame.updated)/1000)*engine.state().config.speed;
     frame.updated=now;
