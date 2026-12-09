@@ -199,7 +199,7 @@ function shipSprite(civ,kind,structure=false,fleetColor=null) {
   if(shipCache.has(key)) return shipCache.get(key);
   const station=structure&&hasStationArt(kind);
   const defenseYard=structure&&kind==='shipyard';
-  const sprite=canvas(station||defenseYard?64:kind==='science'?60:40),ctx=sprite.getContext('2d');
+  const sprite=canvas(station||defenseYard||kind==='worker'?64:kind==='science'?60:40),ctx=sprite.getContext('2d');
   const [shadow,mid,light,edge]=CIVS[civ].hull;
   const glow=CIVS[civ].engine;
   const mark=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
@@ -211,6 +211,8 @@ function shipSprite(civ,kind,structure=false,fleetColor=null) {
     paintStation(ctx,civ,kind,fleetColor);
   } else if(defenseYard) {
     paintDefenseYard(ctx,civ,fleetColor);
+  } else if(!structure&&kind==='worker') {
+    paintWorker(ctx,civ,fleetColor);
   } else if(civ===FERENGI&&!structure&&!UNIT[kind]?.collector&&!UNIT[kind]?.tug) {
     paintFerengiShip(ctx,kind,fleetColor);
   } else if(art) {

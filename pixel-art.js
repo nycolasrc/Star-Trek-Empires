@@ -74,25 +74,6 @@ const HULL_ART = {
     '#####..#+#..#####','#o*o#####o#####o#','#@++o+o@@@o+o++@#',
     '#o*o#####o#####o#','#####..#+#..#####','......#ooo#......','.......###.......'
   ]},
-  worker:{color:'#efbd69',colors:{B:'#75c8df',b:'#32657b',x:'#54412a',Y:'#f2c35a'},rows:[
-    '....................',
-    '..#####.........###.',
-    '.#o+++o#######.#xYo#',
-    '#Eo++o#+o#o+o###Yxo#',
-    '#Eo++o#o+#YxYx##xYo#',
-    '.#o+++o###xYxY##Yxo#',
-    '..###############o#.',
-    '..#o+oo*oo++ooo#....',
-    '.#Eo+o+o+o++oBBb#...',
-    '..#o+oo*oo++ooo#....',
-    '..###############o#.',
-    '.#o+++o###xYxY##Yxo#',
-    '#Eo++o#o+#YxYx##xYo#',
-    '#Eo++o#+o#o+o###Yxo#',
-    '.#o+++o#######.#xYo#',
-    '..#####.........###.',
-    '....................'
-  ]},
   scout:{color:'#9effeb',rows:[
     '...###..........','....#o##........','.....#o+###.....',
     '##....#o++o##...','#*#####o@*+o###.','#@+++*+o@**oo+o#',
@@ -169,6 +150,70 @@ function paintRoleSprite(ctx,art,civ,accent=art.color) {
   }
 }
 
+function paintWorker(ctx,civ,fleetColor) {
+  const {hull:[shadow,mid,light,edge],engine}=CIVS[civ];
+  const accent=fleetColor??CIVS[civ].theme;
+  const outline='#111a25',metal='#263446';
+  const fill=(color,x,y,w,h)=>{
+    ctx.fillStyle=color;
+    ctx.fillRect(x,y,w,h);
+  };
+  for(const y of [13,30,47]) {
+    fill(outline,4,y-3,19,10);
+    fill(shadow,5,y-2,17,8);
+    for(const x of [8,11,14]) fill(x===8?engine:mid,x,y-1,2,6);
+    fill(metal,6,y,2,4);
+    fill(light,17,y-1,4,5);
+  }
+  for(const y of [14,42]) {
+    // Work booms with cross-braces, striped housings and wider clamp faces.
+    fill(outline,14,y-3,44,13);
+    fill(mid,16,y-2,39,11);
+    fill(light,17,y-1,37,1);
+    fill(shadow,16,y-6,9,4);
+    fill(mid,17,y-5,7,4);
+    fill(light,18,y-5,5,1);
+    fill(shadow,19,y+7,5,4);
+    fill(metal,24,y+1,18,6);
+    for(const x of [25,33,41]) fill(edge,x,y,1,8);
+    for(const x of [26,34]) for(let step=0;step<6;step++) {
+      fill(light,x+step,y+1+step,1,1);
+      fill(mid,x+step,y+6-step,1,1);
+    }
+    fill(shadow,43,y,9,8);
+    for(let stripe=0;stripe<3;stripe++) for(let step=0;step<5;step++) {
+      fill('#edc069',43+stripe*2+Math.floor(step/2),y+1+step,1,1);
+    }
+    fill(outline,55,y-3,6,14);
+    fill(accent,57,y-2,3,12);
+    fill(light,57,y-2,2,1);
+  }
+  // Central cockpit and machinery, facing the same way as the other ships.
+  fill(outline,12,23,33,18);
+  fill(outline,43,26,8,12);
+  fill(mid,14,24,30,16);
+  fill(light,17,25,25,2);
+  fill(shadow,19,27,13,11);
+  fill(mid,20,28,11,9);
+  for(const x of [22,24,26]) fill(shadow,x,30,1,5);
+  fill(light,34,26,10,12);
+  fill(mid,44,28,5,8);
+  fill('#23475c',39,27,7,10);
+  fill('#69b6cc',40,28,5,3);
+  fill('#478ca9',40,32,5,4);
+  fill(edge,41,31,6,1);
+  fill(accent,32,25,2,14);
+  for(const y of [22,38]) {
+    fill(outline,14,y,8,4);
+    fill(edge,16,y+1,5,1);
+    fill(light,20,y-2,2,3);
+    fill(engine,49,y-1,2,2);
+  }
+  fill(shadow,34,8,2,5);
+  fill(light,32,6,5,2);
+  fill(edge,33,6,2,1);
+}
+
 // Each row ends at the center of the station. Mirror the decks and launch bays.
 const DEFENSE_YARD_ART = [
   {accent:'#80eaff',rows:[
@@ -211,7 +256,6 @@ function paintDefenseYard(ctx,civ,fleetColor) {
 }
 
 const FERENGI_SUPPORT_ART = {
-  worker:HULL_ART.worker,
   scout:{color:'#ffe099',rows:[
     '....###............','...#o+o#...........','....#++o##.........',
     '.....#++oo##.......','..#####o+oo+###....',
