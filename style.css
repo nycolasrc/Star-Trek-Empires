@@ -133,6 +133,8 @@
 }
 .combat-alert{--alert-ink:#ff9da8;--alert-bg:#441e2c}
 .meteor-alert{--alert-ink:#ffdf8d;--alert-bg:#3c2a17}
+.notice.meteor,.action-hint.meteor-notice{color:#ffdf8d}
+.notice.meteor{border-color:#86662a;border-left-color:#ffd56b;background:#332819ed}
 .hud-alert:hover:not(:disabled){
   color:var(--alert-ink);background:color-mix(in srgb,var(--alert-ink) 18%,var(--alert-bg))
 }

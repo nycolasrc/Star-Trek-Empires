@@ -312,7 +312,7 @@ function scheduleHorde() {
     meteor.speed=distance/arrival*HORDE_SPEED_BY_SIZE[meteor.type]*speedVariation;
   }
   for(const player of game.players) if(player.human&&!player.defeated) {
-    notifyPlayer(player.id,'Horda '+wave+'/'+goal+' · '+count+' meteoros surgiram nas bordas do mapa.','warn','meteor');
+    notifyPlayer(player.id,'Horda '+wave+'/'+goal+' · '+count+' meteoros surgiram nas bordas do mapa.','meteor','meteor');
   }
 }
 

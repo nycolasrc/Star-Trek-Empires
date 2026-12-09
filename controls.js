@@ -31,7 +31,7 @@ function clickedOwnSignal(point) {
 function interceptMeteor(ships,meteor,append=false) {
   if(!alive(meteor)) return false;
   const armed=ships.filter(ship=>UNIT[ship.kind]?.attack);
-  if(!armed.length) {toast('Selecione naves armadas para interceptar o meteoro.','warn');return false;}
+  if(!armed.length) {toast('Selecione naves armadas para interceptar o meteoro.','meteor');return false;}
   for(const ship of armed) orderShip(ship,{type:'attack',target:meteor.id},append);
   if(armed.every(ship=>ship.cloak)) toast('Desative a camuflagem para disparar.');
   inspectMeteor(meteor);

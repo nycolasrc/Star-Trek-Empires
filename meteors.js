@@ -43,14 +43,14 @@ function scheduleMeteor() {
     if(!player.human) continue;
     const nearby=owner===player||fogAt(player.id,point.x,point.y)===2;
     const message=nearby?' detectado nas proximidades. Naves armadas podem interceptá-lo.':' detectado no mapa.';
-    notifyPlayer(player.id,METEORS[meteor.type].name+message,'warn','meteor');
+    notifyPlayer(player.id,METEORS[meteor.type].name+message,'meteor','meteor');
   }
 }
 function destroyMeteor(meteor,attacker=null) {
   meteor.hp=0;
   runtime.effects.push({type:'explosion',meteor:true,x:meteor.x,y:meteor.y,time:game.time,style:'#ffbb8d',size:meteor.r*.82});
   if(attacker&&faction(attacker.owner)?.human) {
-    notifyPlayer(attacker.owner,METEORS[meteor.type].name+' interceptado.','info');
+    notifyPlayer(attacker.owner,METEORS[meteor.type].name+' interceptado.','meteor','info');
   }
 }
 function hitMeteor(attacker,meteor,damage) {
@@ -83,7 +83,7 @@ function impactPlanet(meteor,planet) {
   planet.impactAt=game.time;
   for(const player of game.config.lan?game.players:[human()]) if(player.human&&known(player.id,planet)>=2) {
     const loss=hadReserves?' · '+Math.round(planetLoss*100)+'% das reservas perdidas.':'.';
-    notifyPlayer(player.id,'Impacto em '+planet.name+loss,'warn');
+    notifyPlayer(player.id,'Impacto em '+planet.name+loss,'meteor','warn');
   }
   if(!meteor.horde) destroyMeteor(meteor);
 }
@@ -156,7 +156,7 @@ function advanceMeteors(dt,previousPositions) {
         const shieldLost=Math.round(shieldBefore-target.shield);
         const hullLost=Math.round(hullBefore-target.hp);
         const losses=[shieldLost?'Escudo −'+number(shieldLost):'',hullLost?'Casco −'+number(hullLost):''].filter(Boolean);
-        notifyPlayer(target.owner,'Impacto de meteoro em '+name+(losses.length?' · '+losses.join(' · '):'')+'.','warn');
+        notifyPlayer(target.owner,'Impacto de meteoro em '+name+(losses.length?' · '+losses.join(' · '):'')+'.','meteor','warn');
       }
       if(field) {
         if(breaching&&!alive(target)) {
