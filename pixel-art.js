@@ -31,7 +31,7 @@ const STRUCTURE_MARKER_ART = {
   wall:['ooooo','o@@@o','o@@@o','o@@@o','ooooo'],
   wallgate:['oo...oo','o@...@o','oo...oo','ooooooo','oo...oo','o@...@o','oo...oo'],
   anchor:['.....ooo.','...ooo...','..oo.....','.oo.@@...','.oo.@@...','..oo.....','...ooo...','.....ooo.'],
-  spaceport:['oo.....oo','o@.....@o','oo.ooo.oo','ooo@@@ooo','ooo@@@ooo','oo.ooo.oo','o@.....@o','oo.....oo'],
+  spaceport:['..ooooo..','.o@@@@@o.','ooooooooo','o@ooooo@o','o@.....@o','o@.....@o','o@.....@o','oo.....oo','...ooo...'],
   base:['o...o...o','oo..o..oo','.ooooooo.','..oo@oo..','ooo@@@ooo','..oo@oo..','.ooooooo.','oo..o..oo','o...o...o'],
   post:['...ooo...','...o@o...','...o@o...','..oo@oo..','.o@@@@@o.','oo@o@o@oo','o@@o.o@@o','ooo...ooo','.........'],
   refinery:['.ooo.ooo.','.o@o.o@o.','.o@o.o@o.','.o@ooo@o.','oo@o@o@oo','oo@o@o@oo','.ooooooo.','...ooo...','...o@o...'],
@@ -448,7 +448,6 @@ const STATION_LIGHTS = {
   lab:['#173a68','#4c89ce','#b4eaff'],
   bio:['#19473f','#3e9365','#bcf998'],
   market:['#603a25','#bf7839','#ffe2a1'],
-  spaceport:['#0c3745','#337992','#a6fff1'],
   post:['#56361e','#b57832','#ffce83'],
   refinery:['#243b59','#658db4',RES[0].color],
   refinery_crystal:['#114957','#359aa7',RES[2].color],
@@ -479,19 +478,6 @@ const COMMAND_BRIDGES = [
 
 // Decks are [center X, center Y, width, height, hull, equipment].
 const STATION_ART = {
-  spaceport:['ring','keel','block','swept','bar'].map(hub=>({
-    rails:[
-      [[4,5],[4,24],[9,28],[23,28],[28,24],[28,5]],
-      [[4,11],[10,11],[16,16],[22,11],[28,11]],
-      [[4,21],[10,21],[16,16],[22,21],[28,21]]
-    ],
-    decks:[
-      [4,9,8,16,'bar','dock'],[28,9,8,16,'bar','dock'],
-      [5,23,8,12,'keel','freight'],[27,23,8,12,'keel','freight'],
-      [16,27,10,8,'bar','sensors'],[16,15,17,18,hub,'core'],
-      [4,3,5,5,'ring','beacon'],[28,3,5,5,'ring','beacon']
-    ]
-  })),
   base:[
     {rails:[[[5,9],[10,6],[22,6],[27,9],[27,23],[22,27],[10,27],[5,23],[5,9]],[[5,16],[27,16]],[[16,4],[16,28]]],
       decks:[[6,9,8,6,'bar','beacon'],[26,9,8,6,'bar','beacon'],[6,24,9,8,'bar','dock'],[26,24,9,8,'bar','dock'],
@@ -583,17 +569,51 @@ const INDUSTRIAL_ART = {
   },
   ...Object.fromEntries(MINERAL_REFINERIES.map(kind=>[kind,REFINERY_ART]))
 };
-const hasStationArt=kind=>Object.hasOwn(STATION_ART,kind)||Object.hasOwn(INDUSTRIAL_ART,kind);
+const hasStationArt=kind=>kind==='spaceport'||Object.hasOwn(STATION_ART,kind)||Object.hasOwn(INDUSTRIAL_ART,kind);
+
+function paintSpaceport(mark,[shadow,mid,light,edge],engine,accent) {
+  // A stepped roof over one recessed bay, with an open approach at the bottom.
+  mark(2,10,28,18,'#101925');
+  mark(4,9,24,17,shadow);
+  mark(7,14,18,13,'#091221');
+  mark(9,18,14,9,'#182639');
+  mark(11,18,10,1,mid);
+  mark(5,5,22,8,shadow);
+  mark(8,3,16,2,shadow);
+  mark(6,5,20,3,light);
+  mark(5,8,22,4,mid);
+  mark(3,12,26,3,light);
+  mark(4,14,24,1,accent);
+  for(const x of [8,13,18,23]) mark(x,8,1,4,shadow);
+
+  for(const x of [4,25]) {
+    mark(x,15,3,12,mid);
+    mark(x,16,1,9,light);
+    mark(x+1,18,1,2,engine);
+    mark(x,26,3,1,edge);
+  }
+  mark(7,15,18,1,shadow);
+  mark(8,24,16,1,'#304458');
+  for(const x of [8,22]) for(const y of [20,23,26]) mark(x,y,2,1,'#ffca78');
+  mark(12,28,8,1,shadow);
+  mark(14,28,4,1,engine);
+}
 
 function paintStation(ctx,civ,kind,fleetColor) {
-  const {rails,decks,ports}=INDUSTRIAL_ART[kind]||STATION_ART[kind][civ];
   const {hull,engine}=CIVS[civ], [shadow,mid,light,edge]=hull;
-  const [well,display,signal]=STATION_LIGHTS[kind];
   const cell=canvas(32),art=cell.getContext('2d');
   const mark=(x,y,w,h,color)=>{
     art.fillStyle=color;
     art.fillRect(Math.round(x),Math.round(y),w,h);
   };
+  ctx.imageSmoothingEnabled=false;
+  if(kind==='spaceport') {
+    paintSpaceport(mark,hull,engine,fleetColor??engine);
+    ctx.drawImage(cell,0,0,ctx.canvas.width,ctx.canvas.height);
+    return;
+  }
+  const {rails,decks,ports}=INDUSTRIAL_ART[kind]||STATION_ART[kind][civ];
+  const [well,display,signal]=STATION_LIGHTS[kind];
   function paintRail(points,width,color) {
     for(const [index,[x,y]] of points.slice(1).entries()) {
       const [fromX,fromY]=points[index];
@@ -668,6 +688,5 @@ function paintStation(ctx,civ,kind,fleetColor) {
       if(pixel!=='.') mark(12+column,3+row,1,1,pixel==='@'?'#f4fff0':signal);
     }
   }
-  ctx.imageSmoothingEnabled=false;
   ctx.drawImage(cell,0,0,ctx.canvas.width,ctx.canvas.height);
 }
