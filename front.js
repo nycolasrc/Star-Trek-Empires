@@ -92,7 +92,7 @@ function lobbyRules(settings,prefix='opt-') {
     ['instantProduction','Produção instantânea','Construções, naves e pesquisas são concluídas assim que a ordem é aceita. Os custos e requisitos continuam valendo.'],
     ['noHangars','População sem hangares','Todos começam com o teto populacional configurado, sem precisar construir hangares.'],
     ['cheats','Cheats','Ativa o botão de +'+number(CHEAT_RESOURCE_AMOUNT)+' de cada recurso na barra superior.'],
-    ['maxResearch','Pesquisas no máximo','Todos começam no estágio máximo configurado, com as pesquisas disponíveis já concluídas.']].map(([key,label,description])=>
+    ['maxResearch','Pesquisas no máximo','Todos começam no estágio máximo configurado, com as pesquisas disponíveis já concluídas. Com o mapa oculto, a Visão Galáctica ainda precisa ser pesquisada.']].map(([key,label,description])=>
     '<label'+(description?' title="'+safe(description)+'"':'')+'><input type="checkbox" id="'+prefix+key+'" data-key="'+key+'"'+
     (description?' aria-description="'+safe(description)+'"':'')+(settings[key]?' checked':'')+'><span>'+label+'</span></label>').join('')+'</div>';
 }

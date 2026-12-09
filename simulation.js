@@ -139,8 +139,9 @@ function researchCatalog(civ,stage) {
   return [...new Set(Object.keys(BUILD).filter(kind=>BUILD[kind].stage<=stage).flatMap(kind=>facilityTechnologies(kind,civ)))]
     .filter(key=>key!=='age'&&TECH[key].stage<=stage);
 }
-function startingResearch(civ,stage) {
-  return Object.fromEntries(researchCatalog(civ,stage).map(key=>[key,true]));
+function startingResearchCatalog(civ,stage,config) {
+  if(config.maxResearch!==true) return [];
+  return researchCatalog(civ,stage).filter(key=>config.visibility!=='hidden'||key!=='galactic_vision');
 }
 function scienceStanding(player) {
   const catalog=researchCatalog(player.civ,game.config.maxStage);
@@ -163,7 +164,7 @@ function meetsSupremacyGoal(player,goal) {
 const isAdmiralAI = player => !player.human&&player.difficulty===3;
 function newBattleStats(player,config=game.config) {
   const startStage=config.maxResearch?config.maxStage:config.stage;
-  return {startStage,startResearch:config.maxResearch?researchCatalog(player.civ,startStage).length:0,
+  return {startStage,startResearch:startingResearchCatalog(player.civ,startStage,config).length,
     stages:[{stage:startStage,time:0}],delivered:EMPTY_RES(),shipsBuilt:0,structuresBuilt:0,shipsLost:0,shipsDestroyed:0,structuresDestroyed:0};
 }
 function createGame(config, slots, mission=null) {
@@ -179,7 +180,7 @@ function createGame(config, slots, mission=null) {
     const civ=slot.civ<0?Math.floor(random()*CIVS.length):slot.civ;
     const color=COLORS[slot.colorId-1]??slot.color??CIVS[civ].theme;
     return {id:slot.id,name:slot.name,civ,color,team:Number(slot.team),
-      difficulty:Number(slot.difficulty),human:slot.control==='human',x,y,bank:initial,stage,tech:maxResearch?startingResearch(civ,stage):{},defeated:false,
+      difficulty:Number(slot.difficulty),human:slot.control==='human',x,y,bank:initial,stage,tech:Object.fromEntries(startingResearchCatalog(civ,stage,config).map(key=>[key,true])),defeated:false,
       knowledge:Array(generated.planets.length).fill(config.visibility==='full'?2:config.visibility==='explored'?1:0),
       explored:new Uint8Array(fogCells*fogCells).fill(config.visibility!=='hidden'?1:0),
       discovered:0, discoveries:[], contacts:[], reports:[], deliveries:[], totalDelivered:0, standingOrders:null, intel:{},
