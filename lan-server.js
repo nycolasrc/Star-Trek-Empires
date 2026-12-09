@@ -164,6 +164,7 @@ function publish(frame) {
   }
   frame.summary={time:game.time,relations:{...game.relations},marketPrices:[...game.marketPrices],hazard:game.hazard,
     hazardUntil:game.hazardUntil,hordeWave:game.hordeWave,hordeWaveSize:game.hordeWaveSize,nextHorde:game.nextHorde,lanWinners:game.lanWinners||null,dominationWinner:game.dominationWinner??null,layout:runtime.layoutVersion,
+    zones:game.zones,
     effects:runtime.effects.slice(),
     timedStandings:game.config.victory==='timed'?engine.modeStandings('timed'):undefined,
     dominationTotals:game.config.victory==='domination'?[...engine.dominationCounts()]:undefined};

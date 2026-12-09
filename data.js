@@ -99,7 +99,8 @@ const UNITS = [
     description:'Produzido no Centro Biológico. Leve-o até uma estrela e ordene a órbita para captar ligas, suprimentos, cristais e raros de cada pulso.',
     hp:190,shield:50,speed:120,vision:280,r:18,time:18,cost:[120,85,38,0],upkeep:4,stage:2,collector:true},
   {key:'anchor',name:'Âncora',role:'Nave rebocadora',description:'Usa um raio trator para mover construções e entregá-las ao Porto Espacial. Dobra máxima 1 durante o reboque. Sem carga, chega a 2 com a pesquisa Propulsão de Reboque.',
-    hp:245,shield:120,speed:96,warpSpeed:166,vision:505,r:16,time:26,cost:[480,300,185,45],upkeep:8,stage:1,tug:true}
+    hp:245,shield:120,speed:96,warpSpeed:166,vision:505,r:16,time:26,cost:[480,300,185,45],upkeep:8,stage:1,tug:true},
+  {key:'mothership',name:'Nave-mãe',role:'Comando da civilização',description:'Nave única de Morte Súbita. Se ela for destruída, sua civilização é eliminada.',hp:480,shield:200,speed:125,vision:580,r:24,upkeep:0,stage:1}
 ];
 const SHIP_FORMATIONS = {
   line:{name:'Linha',description:'Alinha as naves lado a lado em fileiras.'},
@@ -284,7 +285,7 @@ const TEAMS = [
   {name:'Cinza',color:'#808080'}, {name:'Laranja',color:'#ff8000'}
 ];
 const COLORS = TEAMS.slice(1).map(team=>team.color);
-const DEFAULTS = {map:'frontier',size:1,density:1,deposits:1,initial:1,stage:1,maxStage:4,pop:150,speed:1,difficulty:1,victory:'conquest',domination:60,timeLimit:30,hordeInterval:2,hordeSeconds:0,hordeGoal:100,paintGoal:35,centerStarts:false,visibility:'hidden',events:true,meteors:true,stars:true,peace:0,seed:'',locked:true,diplomacy:true,vision:true,sharedWin:true,commerce:true,grouped:true,cheats:false,maxResearch:false,noHangars:false,instantProduction:false};
+const DEFAULTS = {map:'frontier',size:1,density:1,deposits:1,initial:1,stage:1,maxStage:4,pop:150,speed:1,difficulty:1,victory:'conquest',domination:60,timeLimit:30,hordeInterval:2,hordeSeconds:0,hordeGoal:100,paintGoal:35,zoneCount:5,zoneSeconds:30,centerStarts:false,visibility:'hidden',events:true,meteors:true,stars:true,peace:0,seed:'',locked:true,diplomacy:true,vision:true,sharedWin:true,commerce:true,grouped:true,cheats:false,maxResearch:false,noHangars:false,instantProduction:false};
 const dominationPercent=value=>Number.isFinite(value)?clamp(Math.round(value),1,100):DEFAULTS.domination;
 const CAMPAIGNS = [
   {name:'Primeiro sinal',desc:'Escaneie três planetas fora dos arquivos iniciais.',goal:'scan',size:0,map:'islands',seed:'Primeiro Sinal'},

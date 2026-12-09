@@ -75,7 +75,7 @@ function lanShipOrder(unit,raw) {
       return def.trade&&canTradeRoute(owner,from,target)?{type,from:from.id,target:target.id}:null;
     }
     case 'assimilate':
-      return p.civ===2&&p.tech.assimilate&&canUseTacticalSystems(unit)&&alive(target)&&!target.structure&&!target.meteor&&
+      return p.civ===2&&p.tech.assimilate&&canUseTacticalSystems(unit)&&alive(target)&&!target.structure&&!target.meteor&&target.kind!=='mothership'&&
         hostile(owner,target.owner)&&visibleEntity(owner,target)?{type,target:target.id}:null;
     case 'intel':
       return p.civ===3&&p.tech.intel&&def.scan&&alive(target)&&target.structure&&opposed(owner,target.owner)&&

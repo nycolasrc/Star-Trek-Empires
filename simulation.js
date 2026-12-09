@@ -218,6 +218,10 @@ function createGame(config, slots, mission=null) {
   for (const p of players) {
     const base=addBuilding(p.id,'base',p.x,p.y,true);
     if(config.victory==='horde') p.hordeStation=base.id;
+    if(config.victory==='sudden') {
+      const point=navigablePoint(p.x-base.r-70,p.y-55);
+      p.mothership=addUnit(p.id,'mothership',point.x,point.y).id;
+    }
     for (let i=0;i<3;i++) addUnit(p.id,'worker',p.x-44+i*29,p.y+base.r+27);
     addUnit(p.id,'scout',p.x+base.r+28,p.y-36);
     if(isAdmiralAI(p)) addUnit(p.id,'scout',p.x-base.r-28,p.y-36);
@@ -228,6 +232,7 @@ function createGame(config, slots, mission=null) {
       if(config.victory==='domination') local[0].controller=p.id;
     }
   }
+  if(config.victory==='zones') game.zones=generateCaptureZones();
   countFleetUpkeep();
   rebuildSectors();
   updateVision();
@@ -319,7 +324,7 @@ const peaceRemaining = () => game.config.peace===-1?Infinity:Math.max(0,game.con
 const hostile = (a,b) => peaceRemaining()===0&&opposed(a,b);
 const relationTo = (viewer,owner) => viewer===owner?'own':ally(viewer,owner)?'ally':opposed(viewer,owner)?'enemy':'neutral';
 const alive = entity => Boolean(entity&&entity.hp>0);
-const shipOperational = ship => ship.kind==='worker'||faction(ship.owner).supplyCoverage>=.999;
+const shipOperational = ship => ship.kind==='worker'||ship.kind==='mothership'||faction(ship.owner).supplyCoverage>=.999;
 const buildingsOf = id => runtime.structures.get(id)||[];
 const unitsOf = id => runtime.unitLists.get(id)||[];
 
@@ -935,7 +940,7 @@ function costFor(player,type,key) {
 }
 const hasCost = (player,cost) => cost.every((value,index)=>player.bank[index]>=value);
 const pay = (player,cost) => cost.forEach((value,index)=>{player.bank[index]-=value;});
-const stationCanTrain = (building,key) => UNIT[key].tug?building.kind==='spaceport':UNIT[key].collector?building.kind==='bio':UNIT[key].trade?building.kind==='market':
+const stationCanTrain = (building,key) => key==='mothership'?false:UNIT[key].tug?building.kind==='spaceport':UNIT[key].collector?building.kind==='bio':UNIT[key].trade?building.kind==='market':
   building.kind==='base'?UNIT[key].index<=3:building.kind==='shipyard'&&UNIT[key].index>=3;
 const canSetRally=building=>building.structure&&['base','shipyard','market','bio','spaceport'].includes(building.kind);
 function availableTech(building,key) {
@@ -2086,7 +2091,8 @@ function destroy(target,{announce=true}={}) {
   const p=faction(target.owner);
   if(!target.structure) p.battle.shipsLost++;
   if(target.structure) runtime.layoutVersion++;
-  if(game.config.victory==='horde'&&p.hordeStation===target.id) runtime.nextVictory=0;
+  if((game.config.victory==='horde'&&p.hordeStation===target.id)||
+    (game.config.victory==='sudden'&&p.mothership===target.id)) runtime.nextVictory=0;
   runtime.effects.push({type:'explosion',x:target.x,y:target.y,time:game.time,style:CIVS[p.civ].weapon,size:target.r});
   if(announce&&p.human&&(target.structure||target.cargo>1)) {
     const lostCapacity=!game.config.noHangars&&target.structure&&target.build>=1&&BUILD[target.kind].capacity;
@@ -2188,7 +2194,7 @@ function turnCloak(unit,enabled=!unit.cloak) {
 function assimilate(unit,order,dt) {
   const p=faction(unit.owner);
   const target=at(order.target);
-  if(p.civ!==2||!p.tech.assimilate||!canUseTacticalSystems(unit)||!alive(target)||target.structure||
+  if(p.civ!==2||!p.tech.assimilate||!canUseTacticalSystems(unit)||!alive(target)||target.structure||target.kind==='mothership'||
     !hostile(unit.owner,target.owner)||target.hp>target.maxHp*.30||populationCommitted(p.id)>=populationCapacity(p.id)||
     target.warp==='cruise'||!canDetectEntity(unit.owner,target)) {finish(unit);return;}
   if(!weaponsReady(unit)) return;
@@ -2484,8 +2490,15 @@ function updateVictory() {
       other.bank[0]>=BUILD.base.cost[0]&&other.bank[1]>=BUILD.base.cost[1]&&other.bank[2]>=BUILD.base.cost[2];
     const military=unitsOf(other.id).some(u=>alive(u)&&UNIT[u.kind].attack)||
       buildingsOf(other.id).some(b=>alive(b)&&b.build>=1&&BUILD[b.kind].attack);
-    if(goal==='horde'?hordeCommandStation(other):ownsBase||canRebuild||military) continue;
+    const survives=goal==='sudden'?alive(at(other.mothership)):
+      goal==='horde'?hordeCommandStation(other):ownsBase||canRebuild||military;
+    if(survives) continue;
     other.defeated=true;
+    if(goal==='sudden') {
+      for(const entity of [...unitsOf(other.id),...buildingsOf(other.id)]) if(alive(entity)) destroy(entity,{announce:false});
+      for(const player of game.config.lan?game.players:[p]) notifyPlayer(player.id,other.name+' perdeu a Nave-mãe e foi eliminado.','warn');
+      continue;
+    }
     if(goal==='domination') for(const planet of game.planets) {
       if(planet.controller===other.id) planet.controller=null;
     }
@@ -2585,6 +2598,7 @@ function tick(dt) {
   const painting=game.config.victory==='paint';
   const paintVersion=game.paintVersion;
   if(painting) paintShipTrails();
+  const zonesChanged=game.config.victory==='zones'&&advanceCaptureZones(dt);
   if(game.meteors.some(alive)) advanceMeteors(dt,runtime.shipPoses);
   else if(game.meteors.length) game.meteors=[];
   if(game.guidedMissiles.length) advanceGuidedMissiles(dt);
@@ -2597,7 +2611,7 @@ function tick(dt) {
   }
   if(runtime.effects.length) runtime.effects=runtime.effects.filter(effect=>game.time-effect.time<(effect.type==='shot'?.28:.78));
   const deadline=game.config.victory==='timed'?modeSetting('timeLimit',game.config.timeLimit)*60:Infinity;
-  if(game.time>=runtime.nextVictory||game.time>=deadline&&game.time-dt<deadline||painting&&paintVersion!==game.paintVersion) {
+  if(game.time>=runtime.nextVictory||game.time>=deadline&&game.time-dt<deadline||painting&&paintVersion!==game.paintVersion||zonesChanged) {
     updateVictory();
   }
   if(game.time>=runtime.nextVictory) {

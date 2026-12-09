@@ -1,10 +1,12 @@
-const EXTRA_MODES = [['timed','Limite de Tempo'],['horde','Horda'],['paint','Pintura Galáctica']];
+const EXTRA_MODES = [['timed','Limite de Tempo'],['horde','Horda'],['paint','Pintura Galáctica'],['zones','Dominação por zonas'],['sudden','Morte Súbita']];
 const MODE_SETTINGS = {
   timeLimit:{mode:'timed',label:'Limite de tempo (min)',min:1,max:180},
   hordeInterval:{mode:'horde',label:'Intervalo entre hordas (minutos)',min:0,max:15},
   hordeSeconds:{mode:'horde',label:'Intervalo entre hordas (segundos)',min:0,max:59,help:'Use minutos e segundos juntos. Intervalo mínimo de 10 segundos.'},
   hordeGoal:{mode:'horde',label:'Quantidade de hordas',min:1,max:100},
-  paintGoal:{mode:'paint',label:'Mapa a pintar (%)',min:1,max:100}
+  paintGoal:{mode:'paint',label:'Mapa a pintar (%)',min:1,max:100},
+  zoneCount:{mode:'zones',label:'Quantidade de zonas',min:1,max:12,help:'Mantenha uma nave na zona para capturá-la. Equipes rivais presentes pausam a captura. Controle todas as zonas ao mesmo tempo para vencer.'},
+  zoneSeconds:{mode:'zones',label:'Tempo de captura (segundos)',min:10,max:180}
 };
 const LEGACY_HORDE_GOAL=10;
 const MAX_HORDE_METEORS=50;
@@ -57,6 +59,66 @@ function initGameMode() {
   }
 }
 
+function generateCaptureZones() {
+  const count=modeSetting('zoneCount',game.config.zoneCount),size=game.size,r=clamp(size*.035,145,290);
+  const random=seeded(hash(game.seed+':zonas'));
+  const rotation=random()*TAU;
+  const zones=[];
+  for(let id=0;id<count;id++) {
+    const angle=rotation+id*TAU/count,spread=count===1?0:size*.28;
+    const aim={x:size/2+Math.cos(angle)*spread,y:size/2+Math.sin(angle)*spread};
+    let best=null,bestDistance=Infinity;
+    for(let attempt=0;attempt<600;attempt++) {
+      const offset=attempt===0?0:Math.min(size*.65,(attempt/90)*size*.17)*Math.sqrt(random());
+      const direction=random()*TAU;
+      const point={x:aim.x+Math.cos(direction)*offset,y:aim.y+Math.sin(direction)*offset};
+      if(offset>=bestDistance||point.x<r+40||point.y<r+40||point.x>size-r-40||point.y>size-r-40||
+        zones.some(zone=>dist(zone,point)<r*2+90)||
+        game.players.some(player=>dist(player,point)<r+Math.min(size*.08,900))||
+        nearNavigationBodies(point,r+MAX_PLANET_RADIUS).some(body=>dist(body,point)<body.r+r*.48+25)) continue;
+      best=point;bestDistance=offset;
+      if(offset===0) break;
+    }
+    if(!best) {
+      // At minimum leave the capture ring accessible even if its edge overlaps terrain.
+      for(let row=1;!best&&row<20;row++) for(let column=1;!best&&column<20;column++) {
+        const point={x:column*size/20,y:row*size/20};
+        if(point.x>=r&&point.y>=r&&point.x<=size-r&&point.y<=size-r&&
+          zones.every(zone=>dist(zone,point)>=r*2)&&game.players.every(player=>dist(player,point)>r)) best=point;
+      }
+    }
+    if(best) zones.push({id,...best,r,owner:null,claimant:null,progress:0,contested:false});
+  }
+  return zones;
+}
+
+function advanceCaptureZones(dt) {
+  const duration=modeSetting('zoneSeconds',game.config.zoneSeconds);
+  const occupants=game.units.filter(ship=>alive(ship)&&!faction(ship.owner).defeated&&shipOperational(ship)&&ship.warp!=='cruise')
+    .map(ship=>({ship,team:teamOwner(faction(ship.owner))}));
+  const active=new Set(game.players.filter(player=>!player.defeated).map(teamOwner));
+  let changed=false;
+  for(const zone of game.zones) {
+    if(zone.owner!==null&&!active.has(zone.owner)) {zone.owner=null;changed=true;}
+    const teams=new Set();
+    for(const {ship,team} of occupants) if(dist(ship,zone)<=zone.r) teams.add(team);
+    zone.contested=teams.size>1;
+    if(zone.contested) continue;
+    const team=teams.values().next().value??null;
+    if(team!==zone.claimant||team===null||team===zone.owner) zone.progress=0;
+    zone.claimant=team===zone.owner?null:team;
+    if(zone.claimant===null) continue;
+    zone.progress=Math.min(duration,zone.progress+dt);
+    if(zone.progress+1e-8>=duration) {
+      zone.owner=team;
+      zone.claimant=null;
+      zone.progress=0;
+      changed=true;
+    }
+  }
+  return changed;
+}
+
 function teamOwner(player) {
   if(!player.team) return player.id;
   return game.players.reduce((first,member)=>member.team===player.team?Math.min(first,member.id):first,player.id);
@@ -80,7 +142,9 @@ function modeStandings(goal) {
     team.members.push(player.id);
     team.active||=!player.defeated;
     if(goal==='timed') team.score+=timedScore(player);
+    if(goal==='sudden'&&!player.defeated) team.score++;
   }
+  if(goal==='zones') for(const zone of game.zones) if(zone.owner!==null) teams.get(zone.owner).score++;
   if(goal==='paint') for(const cell of game.territory) {
     teams.get(cell.owner).score++;
   }
@@ -124,6 +188,15 @@ function modeWinners(goal,remaining) {
     return commanders.map(player=>player.id);
   }
   if(!remaining.length) return [];
+  if(goal==='sudden') {
+    const team=teamOwner(remaining[0]);
+    return remaining.every(player=>teamOwner(player)===team)?remaining.map(player=>player.id):null;
+  }
+  if(goal==='zones') {
+    const team=game.zones[0]?.owner;
+    return team!=null&&game.zones.every(zone=>zone.owner===team)?
+      remaining.filter(player=>teamOwner(player)===team).map(player=>player.id):null;
+  }
   if(goal==='timed'&&game.time<modeSetting('timeLimit',game.config.timeLimit)*60) return null;
   const standings=modeStandings(goal).filter(team=>team.active);
   const leader=standings[0];

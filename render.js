@@ -221,6 +221,12 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
     paintScout(ctx,civ,compact);
   } else if(!structure&&kind==='satellite') {
     paintSatellite(ctx,civ,compact);
+  } else if(!structure&&kind==='mothership') {
+    polygon([[2,12],[12,12],[17,5],[28,5],[37,13],[39,20],[37,27],[28,35],[17,35],[12,28],[2,28]],shadow);
+    polygon([[5,14],[14,14],[19,8],[27,8],[35,15],[37,20],[35,25],[27,32],[19,32],[14,26],[5,26]],mid);
+    polygon([[13,19],[22,10],[31,15],[35,20],[31,25],[22,30]],light);
+    mark(2,15,7,3,glow);mark(2,22,7,3,glow);
+    mark(20,16,9,8,shadow);mark(22,18,5,4,'#ffe6a1');
   } else if(civ===FERENGI&&!structure&&!UNIT[kind]?.collector&&!UNIT[kind]?.tug) {
     paintFerengiShip(ctx,kind,fleetColor);
   } else if(art) {
@@ -428,6 +434,7 @@ function drawWorld() {
   }
   drawMarkers(ctx,thin);
   drawPlanetSignals(ctx,[left,top,right,bottom]);
+  drawCaptureZones(ctx,[left,top,right,bottom]);
   drawConstructionGhost(ctx,t);
   ctx.restore();
   if(ui.drag&&ui.drag.distance>5&&ui.drag.button===0&&!ui.drag.pan) {
@@ -441,6 +448,37 @@ function drawWorld() {
     ui.miniDirty=false;
     drawMini(attackTargets,surveys);
   }
+}
+function drawCaptureZone(ctx,zone,x,y,radius,unit,labels=false) {
+  const owned=faction(zone.owner)?.color??'#92afc7';
+  const claiming=faction(zone.claimant)?.color??owned;
+  ctx.strokeStyle=zone.contested?'#ffb173':owned;
+  ctx.lineWidth=2*unit;
+  circle(ctx,x,y,radius);ctx.stroke();
+  if(zone.progress>0) {
+    const ratio=zone.progress/modeSetting('zoneSeconds',game.config.zoneSeconds);
+    ctx.strokeStyle=claiming;ctx.lineWidth=3*unit;
+    ctx.beginPath();ctx.arc(x,y,radius+4*unit,-Math.PI/2,-Math.PI/2+ratio*TAU);ctx.stroke();
+  }
+  if(labels) {
+    ctx.font='600 '+(11*unit)+'px system-ui';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.strokeStyle='#080e1a';ctx.lineWidth=3*unit;
+    const text=String(zone.id+1)+(zone.contested?' · Disputa':'');
+    ctx.strokeText(text,x,y);
+    ctx.fillStyle='#e1f5ff';ctx.fillText(text,x,y);
+  }
+}
+function drawCaptureZones(ctx,[left,top,right,bottom]) {
+  if(game.config.victory!=='zones') return;
+  ctx.save();
+  const unit=1/view.zoom;
+  for(const zone of game.zones) {
+    const radius=Math.max(zone.r,12*unit);
+    if(zone.x+radius<left||zone.x-radius>right||zone.y+radius<top||zone.y-radius>bottom) continue;
+    drawCaptureZone(ctx,zone,zone.x,zone.y,radius,unit,true);
+  }
+  ctx.restore();
 }
 function drawConversionAreas(ctx,owner,[left,top,right,bottom]) {
   const ships=selectedShips();
@@ -1435,17 +1473,22 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
     const x=m.x+entity.x*scale,y=m.y+entity.y*scale;
     const target=attackTargets.get(entity.id);
     const selected=ui.selected.has(entity.id)||ui.inspectedEntity===entity.id,station=entity.kind==='base';
-    const relation=relationTo(p.id,entity.owner);
-    const priority=target?5:selected?4:station?3:relation==='enemy'||relation==='own'?2:1;
+    const relation=relationTo(p.id,entity.owner),mother=entity.kind==='mothership';
+    const priority=mother?6:target?5:selected?4:station?3:relation==='enemy'||relation==='own'?2:1;
     const key=Math.floor(x/3)+':'+Math.floor(y/3);
     if((contacts.get(key)?.priority||0)>=priority) continue;
-    contacts.set(key,{x,y,target,selected,station,relation,priority});
+    contacts.set(key,{x,y,target,selected,station,mother,relation,priority});
   }
-  for(const {x,y,target,selected,station,relation} of [...contacts.values()].sort((a,b)=>a.priority-b.priority)) {
+  for(const {x,y,target,selected,station,mother,relation} of [...contacts.values()].sort((a,b)=>a.priority-b.priority)) {
     const color=MINI_CONTACT_COLORS[relation];
     ctx.fillStyle=color;
-    const dot=station?3:2;
-    ctx.fillRect(x-dot/2,y-dot/2,dot,dot);
+    if(mother) {
+      ctx.beginPath();ctx.moveTo(x,y-4);ctx.lineTo(x+4,y);ctx.lineTo(x,y+4);ctx.lineTo(x-4,y);ctx.closePath();
+      ctx.fill();
+    } else {
+      const dot=station?3:2;
+      ctx.fillRect(x-dot/2,y-dot/2,dot,dot);
+    }
     if(station||target||selected) {
       ctx.strokeStyle=target?(target.active?'#ff909a':'#ffcc99'):color;
       ctx.lineWidth=1;
@@ -1477,6 +1520,9 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
       territories.set(key,{x,y,color,progress});
     }
     for(const {x,y,color,progress} of territories.values()) drawDominationContact(ctx,x,y,.93,color,progress);
+  }
+  if(game.config.victory==='zones') for(const zone of game.zones) {
+    drawCaptureZone(ctx,zone,m.x+zone.x*scale,m.y+zone.y*scale,Math.max(3,zone.r*scale),.65);
   }
   const [left,top,right,bottom]=viewBounds().map(value=>clamp(value,0,game.size));
   const w=Math.min(m.d,Math.max(5,(right-left)*scale)),h=Math.min(m.d,Math.max(5,(bottom-top)*scale));

@@ -80,8 +80,10 @@ function fields(settings=lobby,prefix='opt-') {
     '<div class="field" data-victory-field="'+mode+'"'+(settings.victory===mode?'':' hidden')+'><label for="'+prefix+key+'">'+label+'</label>'+
     '<input type="number" id="'+prefix+key+'" data-key="'+key+'" inputmode="numeric" min="'+min+'" max="'+max+'" step="1" value="'+
     modeSetting(key,settings[key])+'">'+(help?'<small>'+help+'</small>':'')+'</div>').join('');
+  const suddenHelp='<div class="field" data-victory-field="sudden"'+(settings.victory==='sudden'?'':' hidden')+
+    '><small>Proteja a Nave-mãe. Sua civilização é eliminada se ela for destruída.</small></div>';
   return options.map(([key,label,items])=>'<div class="field"><label for="'+prefix+key+'">'+label+'</label><select id="'+prefix+key+
-    '" data-key="'+key+'">'+selectOptions(items,key==='grouped'?Number(settings[key]):settings[key])+'</select></div>'+(key==='victory'?goalField+modeFields:'')).join('')+
+    '" data-key="'+key+'">'+selectOptions(items,key==='grouped'?Number(settings[key]):settings[key])+'</select></div>'+(key==='victory'?goalField+modeFields+suddenHelp:'')).join('')+
     '<div class="field"><label for="'+prefix+'seed">Semente procedural</label><input id="'+prefix+'seed" data-key="seed" maxlength="48" value="'+
     safe(settings.seed)+'" placeholder="Automática"></div>';
 }

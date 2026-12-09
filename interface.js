@@ -725,7 +725,7 @@ function missionStandings(goal,viewer) {
     const player=faction(team.owner);
     const teamLabel=player.team?'Equipe '+player.team:player.name;
     const label=teamLabel+(team.owner===ownTeam?' (sua)':'');
-    const score=timed?number(team.score)+' pts':
+    const score=timed?number(team.score)+' pts':goal==='zones'?team.score+'/'+game.zones.length:goal==='sudden'?number(team.score):
       (Math.floor(team.score*10000/cells)/100).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
     if(!timed) {
       return '<li class="mission-standing colored-standing" style="--standing-color:'+standingColor(player)+'">'+
@@ -739,7 +739,7 @@ function missionStandings(goal,viewer) {
       '<span title="'+safe(label)+'">'+safe(label)+'</span>'+status+'<b>'+score+'</b></li>';
   }).join('');
   return '<ul class="mission-standings '+(timed?'timed-standings':'colored-standings')+'" aria-label="'+
-    (timed?'Pontuação por equipe':'Área pintada por equipe')+'">'+rows+'</ul>';
+    (timed?'Pontuação por equipe':goal==='zones'?'Zonas controladas por equipe':goal==='sudden'?'Naves-mãe restantes por equipe':'Área pintada por equipe')+'">'+rows+'</ul>';
 }
 function refreshHud(force=false) {
   if(!game||$('operation').hidden) return;
@@ -895,6 +895,12 @@ function refreshHud(force=false) {
       number(required)+'</b><span class="visually-hidden"> '+(required===1?'planeta':'planetas')+'</span></span></div>'+
       dominationScoreboard(p,required)+(treatyStatus?'<small>'+treatyStatus+'</small>':'')+
       '<span class="mission-scan-key">Em escaneamento</span>');
+    return;
+  }
+  if(goal==='zones'||goal==='sudden') {
+    const info=goal==='zones'?'Controle as '+game.zones.length+' zonas · '+modeSetting('zoneSeconds',game.config.zoneSeconds)+' s por captura':
+      p.defeated?'Nave-mãe perdida':'Proteja sua Nave-mãe';
+    updateMarkup($('mission'),'<b>'+title+'</b><br>'+info+treatyLabel+missionStandings(goal,p));
     return;
   }
   if(goal==='paint') {

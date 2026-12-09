@@ -251,6 +251,14 @@ function validSnapshot(candidate) {
     !Number.isFinite(candidate.nextHorde)||candidate.meteors?.some(m=>m.horde&&
       (m.speed<=0||m.approachSpeed!==undefined&&(!Number.isFinite(m.approachSpeed)||m.approachSpeed<=0)||
         m.planetLossScale!==undefined&&(!Number.isFinite(m.planetLossScale)||m.planetLossScale<=0||m.planetLossScale>1))))) return false;
+  if(candidate.config.victory==='zones'&&(!Array.isArray(candidate.zones)||
+    candidate.zones.length!==modeSetting('zoneCount',candidate.config.zoneCount)||
+    candidate.zones.some((zone,index)=>!zone||zone.id!==index||![zone.x,zone.y,zone.r,zone.progress].every(Number.isFinite)||
+      zone.x<0||zone.y<0||zone.x>candidate.size||zone.y>candidate.size||zone.r<=0||
+      zone.progress<0||zone.progress>modeSetting('zoneSeconds',candidate.config.zoneSeconds)||
+      typeof zone.contested!=='boolean'||[zone.owner,zone.claimant].some(owner=>owner!==null&&!ids.has(owner))))) return false;
+  if(candidate.config.victory==='sudden'&&candidate.players.some(p=>!Number.isSafeInteger(p.mothership)||
+    !p.defeated&&!candidate.units.some(unit=>unit.id===p.mothership&&unit.owner===p.id&&unit.kind==='mothership'&&unit.hp>0))) return false;
   const cells=paintGridSize(candidate.size)**2;
   if(candidate.config.victory==='paint'&&(!Array.isArray(candidate.territory)||candidate.territory.length>cells||
     new Set(candidate.territory.map(cell=>cell?.id)).size!==candidate.territory.length||

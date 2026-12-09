@@ -255,6 +255,13 @@ function updateAI(player) {
   const workers=units.filter(u=>u.kind==='worker');
   const scouts=units.filter(u=>UNIT[u.kind].scan);
   const fleet=units.filter(u=>UNIT[u.kind].attack);
+  if(game.config.victory==='sudden') {
+    const mother=at(player.mothership),contact=player.combatSignal;
+    if(alive(mother)&&contact&&game.time-contact.time<12&&dist(mother,contact)<420&&mother.current?.type!=='move') {
+      const angle=Math.atan2(mother.y-contact.y,mother.x-contact.x);
+      command(mother,{type:'move',...navigablePoint(mother.x+Math.cos(angle)*420,mother.y+Math.sin(angle)*420)});
+    }
+  }
   aiResumeConstruction(buildings,workers);
   const base=buildings.find(b=>b.kind==='base'&&b.build>=1);
   if(!base) {
@@ -516,16 +523,31 @@ function updateAI(player) {
   }
   const emergency=player.combatSignal&&game.time-player.combatSignal.time<18;
   const tugTargets=new Set(tugPlan.tugs.filter(ship=>ship.current?.type==='tow').map(ship=>ship.current.target));
-  const critical=nearThreat||visible.find(target=>!tugTargets.has(target.id));
+  const rivalMother=game.config.victory==='sudden'&&visible.find(target=>target.kind==='mothership');
+  const critical=rivalMother||nearThreat||visible.find(target=>!tugTargets.has(target.id));
+  if(game.config.victory==='zones'&&!critical&&!emergency) {
+    const owner=teamOwner(player);
+    const zones=game.zones.filter(zone=>zone.owner!==owner);
+    const target=zones.reduce((nearest,zone)=>!nearest||dist(zone,base)<dist(nearest,base)?zone:nearest,null);
+    if(target) {
+      const point=navigablePoint(target.x,target.y);
+      for(const ship of fleet) {
+        if(ship.current?.type==='attack'||dist(ship,target)<=target.r*.8||
+          ship.current?.type==='attackMove'&&dist(ship.current,point)<8) continue;
+        command(ship,{type:'attackMove',...point});
+      }
+      return;
+    }
+  }
   const threshold=Math.max(2,[8,6,5,3][player.difficulty]-(player.civ===1?3:player.civ===2?-1:0));
   const cooperating=game.players.some(p=>p.id!==player.id&&ally(p.id,player.id)&&p.aiGoals.attack&&
     game.time-p.aiGoals.attack.time<16&&dist(p.aiGoals.attack,base)<game.size*.62);
-  if(critical&&(nearThreat||fleet.length>=threshold||emergency||cooperating)) {
+  if(critical&&(rivalMother||nearThreat||fleet.length>=threshold||emergency||cooperating)) {
     goals.attack={x:critical.x,y:critical.y,time:game.time};
     for(const ship of fleet) {
       if(ship.current?.type==='assimilate') continue;
       if(player.civ===2&&player.tech.assimilate&&UNIT[ship.kind].index>=4&&ship.energy>=45) {
-        const weak=visible.find(e=>!e.structure&&e.hp<e.maxHp*.29&&dist(ship,e)<355);
+        const weak=visible.find(e=>!e.structure&&e.kind!=='mothership'&&e.hp<e.maxHp*.29&&dist(ship,e)<355);
         if(weak) {command(ship,{type:'assimilate',target:weak.id});continue;}
       }
       if(player.civ===3&&player.tech.cloak&&canUseTacticalSystems(ship)) {
