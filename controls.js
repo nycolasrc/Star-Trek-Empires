@@ -643,10 +643,11 @@ $('cheatResources').addEventListener('click',()=>{
 bindTouchAction('toggleBottomHud',()=>setBottomHud(!$('bottomHud').hidden));
 $('routes').addEventListener('click',toggleRoutes);
 $('pause').addEventListener('click',togglePause);
-$('mute').addEventListener('click',()=>{
-  prefs.sound=!prefs.sound;savePrefs();
-  if(prefs.sound) {unlockAudio();playSound('info');}
+$('mute').addEventListener('click',async()=>{
+  const enabled=!prefs.sound;
+  const unlocking=setSoundEnabled(enabled);
   refreshHud(true);
+  if(enabled&&await unlocking) playSound('info');
 });
 document.querySelector('[data-zoom="galaxy"]').addEventListener('click',()=>{
   if(view.mode!=='galaxy') {

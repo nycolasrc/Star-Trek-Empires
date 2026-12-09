@@ -277,7 +277,8 @@ $('lobby').addEventListener('change',event=>{
 });
 library.addEventListener('change',event=>{
   const field=event.target.dataset.pref;
-  if(field) {prefs[field]=event.target.checked;savePrefs();}
+  if(field==='sound') setSoundEnabled(event.target.checked);
+  else if(field) {prefs[field]=event.target.checked;savePrefs();}
 });
 $('importSave').addEventListener('change',async event=>{
   const file=event.target.files[0];

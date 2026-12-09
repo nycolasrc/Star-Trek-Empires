@@ -1,4 +1,8 @@
 let audioContext=null;
+let audioOutput=null;
+const redAlertUrl='/*RED_ALERT*/';
+let redAlertBuffer=null;
+let redAlertDecoding=null;
 let lastCombatSound=-Infinity;
 let soundDatabase;
 const resultMusicUrl='/*RESULT_MUSIC*/';
@@ -18,8 +22,24 @@ const SOUND_EFFECTS={
 
 function getSoundContext() {
   const AudioEngine=window.AudioContext||window.webkitAudioContext;
-  if(AudioEngine&&(!audioContext||audioContext.state==='closed')) audioContext=new AudioEngine();
+  if(AudioEngine&&(!audioContext||audioContext.state==='closed')) {
+    audioContext=new AudioEngine();
+    audioOutput=audioContext.createGain();
+    audioOutput.gain.value=prefs.sound?1:0;
+    audioOutput.connect(audioContext.destination);
+  }
   return audioContext;
+}
+function setSoundEnabled(enabled) {
+  prefs.sound=enabled;
+  savePrefs();
+  if(audioOutput) audioOutput.gain.value=enabled?1:0;
+  if(enabled) return unlockAudio();
+}
+function prepareRedAlert(context) {
+  redAlertDecoding??=fetch(redAlertUrl).then(response=>response.arrayBuffer())
+    .then(bytes=>context.decodeAudioData(bytes)).then(buffer=>redAlertBuffer=buffer).catch(()=>null);
+  return redAlertDecoding;
 }
 function prepareSound(effect,context) {
   if(!effect.decoding) effect.decoding=effect.file.arrayBuffer().then(bytes=>context.decodeAudioData(bytes))
@@ -31,6 +51,7 @@ async function unlockAudio() {
   try {
     const context=getSoundContext();
     if(!context) return false;
+    prepareRedAlert(context);
     for(const effect of customSounds.values()) prepareSound(effect,context);
     if(context.state!=='running') await context.resume();
     if(context.state!=='running') return false;
@@ -54,7 +75,7 @@ function startResultMusic(context) {
     const gain=context.createGain();
     source.buffer=buffer;
     gain.gain.value=.65;
-    source.connect(gain).connect(context.destination);
+    source.connect(gain).connect(audioOutput);
     source.addEventListener('ended',()=>{
       track.finished=true;
       source.disconnect();gain.disconnect();
@@ -102,12 +123,12 @@ const savedSounds=useSoundStore('readonly',store=>store.getAll()).then(records=>
 function playSound(type) {
   if(!prefs.sound||!audioContext||audioContext.state!=='running') return false;
   const time=audioContext.currentTime;
-  const buffer=customSounds.get(type)?.buffer;
+  const buffer=customSounds.get(type)?.buffer??(type==='attack'?redAlertBuffer:null);
   if(buffer) {
     const source=audioContext.createBufferSource(),gain=audioContext.createGain();
     source.buffer=buffer;
     gain.gain.value=.55;
-    source.connect(gain).connect(audioContext.destination);
+    source.connect(gain).connect(audioOutput);
     source.start(time,0,Math.min(buffer.duration,6));
     return true;
   }
@@ -120,7 +141,7 @@ function playSound(type) {
     if(sweep!==1) oscillator.frequency.exponentialRampToValueAtTime(pitch*sweep,stop);
     gain.gain.setValueAtTime(.001,start);gain.gain.linearRampToValueAtTime(volume,start+.028);
     gain.gain.exponentialRampToValueAtTime(.001,stop);
-    oscillator.connect(gain);gain.connect(audioContext.destination);
+    oscillator.connect(gain);gain.connect(audioOutput);
     oscillator.start(start);oscillator.stop(stop);
   }
   return true;
@@ -138,7 +159,7 @@ function playCombat(civ,kind) {
   oscillator.frequency.exponentialRampToValueAtTime(pitch*[.87,.45,1.75,.67,.72][civ],start+duration);
   gain.gain.setValueAtTime(.017,start);
   gain.gain.exponentialRampToValueAtTime(.001,start+duration);
-  oscillator.connect(gain);gain.connect(audioContext.destination);
+  oscillator.connect(gain);gain.connect(audioOutput);
   oscillator.start(start);oscillator.stop(start+duration);
 }
 
@@ -212,6 +233,7 @@ library.addEventListener('click',async event=>{
     await savedSounds;
     const effect=customSounds.get(soundPreview);
     if(effect) await prepareSound(effect,audioContext);
+    else if(soundPreview==='attack') await prepareRedAlert(audioContext);
     playSound(soundPreview);
   }
 });

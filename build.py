@@ -24,6 +24,7 @@ background = embed(assets / 'home-background.jpg', 'image/jpeg')
 styles = (root / 'style.css').read_text().replace('/*MENU_FONT*/', fonts).replace('/*MENU_BACKGROUND*/', background)
 html = html.replace('/*STYLES*/', styles)
 javascript = javascript.replace('/*RESULT_MUSIC*/', data_url(assets / 'result-music.mp3', 'audio/mpeg'))
+javascript = javascript.replace('/*RED_ALERT*/', data_url(assets / 'red-alert.mp3', 'audio/mpeg'))
 html = html.replace('/*SCRIPTS*/', javascript)
 (root / 'combined.js').write_text(javascript)
 temporary = root / 'meridiano-estelar.html.tmp'

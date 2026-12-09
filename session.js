@@ -142,7 +142,8 @@ function revealResult() {
     '<h2 id="resultHeading">'+(game.result==='win'?'Vitória':'Derrota')+'</h2>'+reason+'</header>'+
     '<nav class="result-tabs" role="tablist" aria-label="Estatísticas da partida">'+tabs+'</nav>'+
     '<div id="resultStats" class="result-stats" role="tabpanel" tabindex="0"></div>'+
-    '<div class="result-actions cmd-grid">'+actions+'</div></section>');
+    '<div class="result-actions cmd-grid">'+actions+
+    '<button type="button" data-dialog="resultSound">'+(prefs.sound?'Silenciar':'Ativar som')+'</button></div></section>');
   $('modal').setAttribute('aria-labelledby','resultHeading');
   showResultTab('economy');
   playResultMusic();
@@ -335,6 +336,11 @@ $('modal').addEventListener('click',async event=>{
   const action=button.dataset.dialog||button.dataset.cmd?.split(':')[1];
   if(!action) return;
   switch(action) {
+    case 'resultSound':
+      setSoundEnabled(!prefs.sound);
+      button.textContent=prefs.sound?'Silenciar':'Ativar som';
+      refreshHud(true);
+      break;
     case 'close': $('modal').close();break;
     case 'save': {
       button.disabled=true;
