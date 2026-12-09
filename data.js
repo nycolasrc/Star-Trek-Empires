@@ -142,6 +142,9 @@ const MARKET_FEE = 30;
 const TRADE_MIN_DISTANCE = 280;
 const TRADE_DOCK_TIME = 8;
 const TRADE_DISTANCE_SCALE = 1200;
+const WATCH_VISION_UPGRADES = [
+  ['watch_vision_1',800],['watch_vision_2',1050],['watch_vision_3',1360],['watch_vision_4',1740]
+];
 const BUILD = {
   base:{role:'Base e doca de suprimentos',description:'Produz operárias, sondas e unidades leves. Recebe suprimentos e pesquisa avanços de estágio e melhorias econômicas.',name:'Estação de Comando',hp:1700,shield:420,vision:870,r:65,artScale:1.27,meteorRadiusScale:1.34,cost:[520,260,90,0],time:42,stage:1,accept:[1],attack:28,reach:330,fire:1.4,damage:'feixe'},
   post:{shortName:'Posto de Extração',role:'Armazém de minério bruto',description:'Recebe minério bruto quando há uma refinaria operacional do mesmo tipo ligada ao posto. Suprimentos entram direto no estoque.',name:'Posto Avançado de Extração',hp:345,shield:80,vision:415,r:27,cost:[105,45,0,0],time:13,stage:1,accept:[0,1,2,3]},
@@ -161,7 +164,8 @@ const BUILD = {
     hp:570,shield:185,vision:150,r:15,cost:[60,20,12,0],time:10,stage:1,accept:[]},
   wallgate:{name:'Portão Espacial',role:'Passagem de aliados',description:'Encaixe o portão no centro de um trecho de muro. Abre automaticamente para naves aliadas e fecha depois da passagem.',
     hp:620,shield:230,vision:170,r:19,artScale:1.45,cost:[115,65,38,0],time:17,stage:1,accept:[]},
-  turret:{role:'Defesa automática',description:'Defende a região e pesquisa melhorias para o alcance e o dano das plataformas.',name:'Plataforma defensiva',hp:410,shield:115,vision:450,r:24,meteorRadiusScale:1.21,cost:[135,45,20,0],time:16,stage:1,accept:[],attack:30,reach:405,fire:1.35,damage:'plasma'}
+  turret:{role:'Defesa automática',description:'Defende a região e pesquisa melhorias para o alcance e o dano das plataformas.',name:'Plataforma defensiva',hp:410,shield:115,vision:450,r:24,meteorRadiusScale:1.21,cost:[135,45,20,0],time:16,stage:1,accept:[],attack:30,reach:405,fire:1.35,damage:'plasma'},
+  watch:{name:'Posto de Vigia',role:'Vigilância orbital',description:'Mantém a área ao redor visível em tempo real. Pesquise melhorias de alcance no próprio posto.',hp:245,shield:65,vision:620,r:22,cost:[85,45,15,0],time:14,stage:1,accept:[]}
 };
 const MINERAL_REFINERIES = Object.keys(BUILD).filter(kind=>BUILD[kind].refines!==undefined);
 for(const kind of MINERAL_REFINERIES) {
@@ -230,12 +234,19 @@ const TECH = {
   scan_automation:{name:'Análise automatizada',time:26,cost:[110,90,75,12],stage:2,requires:'scan_calibration',description:'Reduz o escaneamento de uma sonda de 4 para 3 min.'},
   stellar_mapping:{name:'Cartografia estelar',time:32,cost:[110,105,128,30],stage:3,requires:'scan_automation',description:'Reduz o escaneamento de uma sonda de 3 para 2 min e amplia a órbita de leitura.'},
   deep_space_survey:{name:'Sondagem de espaço profundo',time:38,cost:[180,155,170,45],stage:4,requires:'stellar_mapping',description:'Reduz o escaneamento de uma sonda de 2 para 1 min.'},
-  galactic_vision:{name:'Visão Galáctica',time:60,cost:[350,250,550,160],stage:4,description:'Revela todo o mapa e mantém a visão atualizada em tempo real. Planetas ainda exigem escaneamento para liberar a extração.'}
+  galactic_vision:{name:'Visão Galáctica',time:60,cost:[350,250,550,160],stage:4,description:'Revela todo o mapa e mantém a visão atualizada em tempo real. Planetas ainda exigem escaneamento para liberar a extração.'},
+  ...Object.fromEntries(WATCH_VISION_UPGRADES.map(([key,radius],index)=>[key,{
+    name:'Vigilância '+['I','II','III','IV'][index],stage:index+1,time:20+index*10,
+    cost:[[65,45,30,0],[100,70,65,5],[150,100,115,20],[220,140,175,55]][index],
+    requires:WATCH_VISION_UPGRADES[index-1]?.[0],
+    description:'Amplia o raio de visão dos seus Postos de Vigia de '+(WATCH_VISION_UPGRADES[index-1]?.[1]??BUILD.watch.vision)+' para '+radius+' u.'
+  }]))
 };
 const REFINING_TECHS = ['refining_calibration','refining_automation','refining_high_throughput'];
 const POST_STORAGE_TECHS = ['warehouse_expansion','warehouse_modules','warehouse_complex'];
 const ECONOMIC_RESEARCH = new Set(['mining','cargo','industry','trade','deep_mining','bulk_cargo','biology','biosynthesis']);
 const RESEARCH_FACILITIES = {
+  watch:WATCH_VISION_UPGRADES.map(([key])=>key),
   base:['age','mining','cargo','industry','planetary_patrol','orbital_logistics','galactic_vision'],
   post:POST_STORAGE_TECHS,
   refinery:[...REFINING_TECHS,'mining','cargo','industry','deep_mining','bulk_cargo'],

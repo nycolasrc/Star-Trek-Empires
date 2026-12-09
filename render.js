@@ -951,6 +951,14 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
     const displayRadius=e.kind==='base'&&!thin?structureSpriteSize(e)*.47:e.r;
     const operating=e.structure||shipOperational(e);
     const visibility=e.cloak?.35:operating?1:.5;
+    const watch=e.kind==='watch'&&e.build>=1;
+    if(watch&&selected&&e.owner===human().id) {
+      ctx.save();
+      ctx.strokeStyle='#89e8ef70';ctx.lineWidth=1/view.zoom;
+      ctx.setLineDash([5/view.zoom,5/view.zoom]);
+      circle(ctx,x,y,visionRadius(e));ctx.stroke();
+      ctx.restore();
+    }
     ctx.globalAlpha=visibility*(e.structure&&e.build<1?.65:1);
     if(thin) {
       const radius=2.4/view.zoom;
@@ -978,6 +986,7 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
       ctx.save();
       ctx.translate(x,y);
       if(!e.structure) ctx.rotate(angle);
+      else if(watch) ctx.rotate(t*.65);
       if(!e.structure&&operating&&e.current&&e.mode!=='wait'&&e.mode!=='build'&&e.mode!=='scan') {
         const tail=6+3*Math.sin(t*25+e.id)+(e.warp==='cruise'?41:0);
         const exhaust=-size*(e.kind==='science'?.48:.28);
@@ -991,6 +1000,13 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
       }
       ctx.imageSmoothingEnabled=false;ctx.drawImage(sprite,-size/2,-size/2,size,size);
       ctx.restore();
+      if(watch) {
+        const orbit=size*.54,phase=-t*1.9;
+        const ox=x+Math.cos(phase)*orbit,oy=y+Math.sin(phase)*orbit;
+        const bulb=Math.max(2,1.75/view.zoom);
+        ctx.fillStyle='#77ecff55';circle(ctx,ox,oy,bulb*1.65);ctx.fill();
+        ctx.fillStyle='#c4fbff';circle(ctx,ox,oy,bulb);ctx.fill();
+      }
       if(!e.structure&&UNIT[e.kind].collector&&game.time-e.lastHarvestAt<1.3) {
         const progress=clamp((game.time-e.lastHarvestAt)/1.3,0,1);
         ctx.strokeStyle='rgba(147,240,255,'+(.8*(1-progress))+')';ctx.lineWidth=1.6/view.zoom;

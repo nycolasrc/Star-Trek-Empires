@@ -234,7 +234,7 @@ function initRuntime() {
     entities:new Map(),players:new Map(game.players.map(p=>[p.id,p])),staticGrid:new Sectors(),dynamicGrid:new Sectors(380),
     structures:new Map(), unitLists:new Map(), shipPoses:new Map(), fog:new Map(), planets:new Map(game.planets.map(p=>[p.id,p])),
     effects:[],refineryNetwork:null,fleetUpkeep:new Map(),nextSupplyAlert:0,nextAttackAlert:0,combatAlert:null,scanFlashes:new Map(),
-    patrolRadii:new WeakMap(),satelliteRadii:new WeakMap(),nextVision:0,nextIndex:0,nextLogistics:0,nextVictory:0,layoutVersion:0
+    patrolRadii:new WeakMap(),satelliteRadii:new WeakMap(),nextVision:0,visionVersion:0,nextIndex:0,nextLogistics:0,nextVictory:0,layoutVersion:0
   };
   initGameMode();
   for(const p of game.planets) runtime.staticGrid.add(p);
@@ -378,6 +378,7 @@ function canMinePlanet(owner,planet) {
 
 function visionRadius(entity) {
   const p=faction(entity.owner);
+  if(entity.kind==='watch') return WATCH_VISION_UPGRADES.findLast(([key])=>p.tech[key])?.[1]??BUILD.watch.vision;
   return defFor(entity).vision*(p.civ===0?1.15:1)*(p.tech.sensor?1.25:1)
     *(p.civ===3&&UNIT[entity.kind]?.scan?1.12:1)*(entity.warp==='cruise'?.55:1);
 }
@@ -386,6 +387,7 @@ function hasGalacticVision(owner) {
     p.tech.galactic_vision&&ally(owner,p.id)));
 }
 function updateVision() {
+  runtime.visionVersion++;
   const cells=game.fogCells;
   for(const p of game.players) {
     const visible=runtime.fog.get(p.id);
@@ -2202,7 +2204,7 @@ function completeProduction(building,task) {
     notifyPlayer(p.id,'Estágio tecnológico '+p.stage+' alcançado.','scan');
   } else {
     p.tech[task.key]=true;
-    if(task.key==='galactic_vision') {
+    if(task.key==='galactic_vision'||WATCH_VISION_UPGRADES.some(([key])=>key===task.key)) {
       updateVision();
     } else if(task.key==='satellite_armor') {
       for(const satellite of game.units) {

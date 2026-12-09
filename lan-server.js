@@ -226,7 +226,7 @@ function publishMember(frame,member) {
   publishRecords(replica,'planets',planets);
   publishRecords(replica,'guidedMissiles',game.guidedMissiles.filter(missile=>engine.visibleEntity(owner,missile))
     .map(({id,owner,x,y,angle})=>({id,owner,x,y,angle})));
-  const fogKey=runtime.nextVision+':'+runtime.layoutVersion+':'+game.players.map(p=>Number(Boolean(p.tech.galactic_vision))).join('')+':'+JSON.stringify(game.relations);
+  const fogKey=runtime.visionVersion+':'+runtime.layoutVersion+':'+JSON.stringify(game.relations);
   if(fogKey!==replica.fogKey) {
     replica.fogKey=fogKey;
     const explored=viewer.explored.slice(),visible=runtime.fog.get(owner).slice();

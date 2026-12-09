@@ -11,7 +11,7 @@ const UNIT_MODES={idle:'Ociosa',tow:'Rebocando',travel:'Em trânsito',approach:'
 const RELATION_COLORS={ally:'#92e4c3',enemy:'#fb9a9e',neutral:'#e9c592'};
 const BUILD_CATALOGS={
   civil:['hangar','post',...MINERAL_REFINERIES,'lab','bio','market','base','spaceport'],
-  military:['shipyard','turret','wall','wallgate']
+  military:['shipyard','turret','watch','wall','wallgate']
 };
 const clockLabel=seconds=>String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(Math.floor(seconds%60)).padStart(2,'0');
 const formatWarpFactor = speed => warpFactor(speed).toLocaleString('pt-BR',{maximumFractionDigits:1});
@@ -479,7 +479,7 @@ function facilityCommands(entities) {
     commandButtons.push(cmd('rally','Ponto de reunião','Selecione o destino'));
   }
   if(facilityTechnologies(entity.kind,p.civ).length) {
-    const focus={base:'Estágios, economia e órbita',lab:'Ciência e tecnologia',post:'Capacidade de armazenamento'}[entity.kind]||'Abrir árvore';
+    const focus={base:'Estágios, economia e órbita',lab:'Ciência e tecnologia',post:'Capacidade de armazenamento',watch:'Raio atual '+number(visionRadius(entity))+' u'}[entity.kind]||'Abrir árvore';
     commandButtons.push(cmd('openResearch','Pesquisas',focus,{hot:true}));
   }
   return commandButtons.length?'<div class="cmd-grid">'+commandButtons.join('')+'</div>':'';

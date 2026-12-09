@@ -1,4 +1,9 @@
 const FACILITY_ART = {
+  watch:{color:'#8feeff',rows:[
+    '......###......','.....#ooo#.....','..###oo+oo###..','.#o+o+o@o+o+o#.','.#o++oo@oo++o#.','##o+o**+**o+o##',
+    '#o++*o###o*++o#','#@oo*o#@#o*oo@#','#o++*o###o*++o#','##o+o**+**o+o##','.#o++oo@oo++o#.',
+    '.#o+o+o@o+o+o#.','..###oo+oo###..','.....#ooo#.....','......###......'
+  ]},
   wall:{color:'#80effc',rows:[
     '#########','#ooooooo#','#o++*++o#','#o+@*@+o#','#o*****o#',
     '#o+@*@+o#','#o++*++o#','#ooooooo#','#########'
@@ -28,6 +33,7 @@ const FACILITY_ART = {
   ]}
 };
 const STRUCTURE_MARKER_ART = {
+  watch:['....o....','..ooooo..','.oo...oo.','.o..@..o.','oo.@@@.oo','.o..@..o.','.oo...oo.','..ooooo..','....o....'],
   wall:['ooooo','o@@@o','o@@@o','o@@@o','ooooo'],
   wallgate:['oo...oo','o@...@o','oo...oo','ooooooo','oo...oo','o@...@o','oo...oo'],
   anchor:['.....ooo.','...ooo...','..oo.....','.oo.@@...','.oo.@@...','..oo.....','...ooo...','.....ooo.'],
@@ -481,6 +487,7 @@ function planetSignalSprite(kind) {
 
 const RESEARCH_ICON_ART = {
   eye:['............','....oooo....','..oo....oo..','.o...**...o.','o...****...o','o...****...o','.o...**...o.','..oo....oo..','....oooo....','............'],
+  watch:['.....oo.....','...oo..oo...','..o......o..','.o...oo...o.','o...o**o...o','o...o**o...o','.o...oo...o.','..o......o..','...oo..oo...','.....oo.....'],
   advance:['.....**.....','....****....','...**oo**...','..**o..o**..','.oo......oo.','.....**.....','....****....','...**oo**...','..**o..o**..','.oo......oo.'],
   mining:['..ooooo.....','.oo***ooo...','oo...oo**o..','.....oo..oo.','....oo....o.','...oo.......','..oo........','.oo.........','.o..........'],
   cargo:['....oooo....','..oo****oo..','.oo***o**oo.','.o**o***o*o.','.oooo**oooo.','.o..oooo..o.','.o...oo...o.','.o...oo...o.','..oo.oo.oo..','....oooo....'],
@@ -511,6 +518,8 @@ const RESEARCH_ICON_FAMILIES = {
   cargo:['cargo','bulk_cargo'],
   engine:['engine','fleet_maneuvers'],
   sensor:['sensor'],
+  targeting:['targeting'],
+  watch:WATCH_VISION_UPGRADES.map(([key])=>key),
   warp:['warp','tug_warp','warp_network'],
   shield:['shields'],
   factory:['industry','production_line','mobilize','satellite_assembly'],
@@ -528,7 +537,6 @@ const RESEARCH_ICON_FAMILIES = {
   tractor:['tractor_range_3','tractor_range_4'],
   reverse:['reverse_engineering_1','reverse_engineering_2','reverse_engineering_4'],
   orbit:['planetary_patrol','orbital_logistics'],
-  targeting:['targeting'],
   missile:['guided_missiles'],
   scan:['scan_calibration','scan_automation','stellar_mapping','deep_space_survey']
 };

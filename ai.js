@@ -440,7 +440,7 @@ function updateAI(player) {
       built=aiBuildDefense(player,base,buildings,workers,null,0,buildings.filter(b=>b.kind==='wall').length);
     }
     if(!built&&science) {
-      built=['lab','bio','shipyard','turret','spaceport','market'].some(kind=>!buildings.some(building=>building.kind===kind)&&
+      built=['lab','bio','shipyard','turret','spaceport','market','watch'].some(kind=>!buildings.some(building=>building.kind===kind)&&
         facilityTechnologies(kind,player.civ).some(key=>TECH[key].stage<=player.stage&&!player.tech[key])&&
         aiConstruction(player,kind,base,workers));
     }
@@ -490,7 +490,7 @@ function updateAI(player) {
     } else if(building.kind==='post'&&(science||oreStock(building)>storagePressure)) {
       POST_STORAGE_TECHS.some(key=>enqueue(building,'tech',key));
     } else if(BUILD[building.kind].refines!==undefined) [...REFINING_TECHS,'industry','deep_mining','bulk_cargo'].some(key=>enqueue(building,'tech',key));
-    else if(building.kind==='turret'||building.kind==='bio'||building.kind==='spaceport'||building.kind==='market') {
+    else if(building.kind==='turret'||building.kind==='bio'||building.kind==='spaceport'||building.kind==='market'||building.kind==='watch') {
       if(building.kind==='bio'&&!lowSupplies&&orbitalEconomy.orbits.length>0&&
         satelliteOrders<Math.min(1+player.difficulty,orbitalEconomy.orbits.length+orbitalEconomy.collectors.length)&&
         enqueue(building,'unit','satellite')) {satelliteOrders++;continue;}
