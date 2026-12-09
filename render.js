@@ -339,11 +339,8 @@ function renderMapPreview(figure,map,sample) {
     const [x,y]=project(zone.x/sample.size,zone.y/sample.size);
     const rx=Math.max(10,zone.r/sample.size*width*.46*Math.SQRT2);
     const ry=Math.max(8,zone.r/sample.size*height*.45*Math.SQRT2);
-    ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,TAU);
-    ctx.fillStyle='#151921e8';ctx.fill();
-    ctx.strokeStyle='#9ef3de';ctx.lineWidth=1.7;ctx.stroke();
-    ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.fillStyle='#d8fff4';ctx.fillText(String(zone.id+1),x,y);
+    drawAsteroidBelt(ctx,zone.id,x,y,rx,1,0,null,ry/rx);
+    drawCaptureNumber(ctx,zone.id,x,y,14,1,'#def5f2');
   }
   for(const start of sample.starts) {
     const [x,y]=project(start.x/sample.size,start.y/sample.size);
@@ -449,7 +446,7 @@ function drawWorld() {
     drawBattle(ctx);
   }
   drawMarkers(ctx,thin);
-  drawCaptureZones(ctx,[left,top,right,bottom]);
+  drawCaptureZones(ctx,[left,top,right,bottom],t);
   drawPlanetSignals(ctx,[left,top,right,bottom]);
   drawConstructionGhost(ctx,t);
   ctx.restore();
@@ -465,34 +462,79 @@ function drawWorld() {
     drawMini(attackTargets,surveys);
   }
 }
-function drawCaptureZone(ctx,zone,x,y,radius,unit,labels=false) {
-  const owned=faction(zone.owner)?.color??'#92afc7';
-  const claiming=faction(zone.claimant)?.color??owned;
-  ctx.strokeStyle=zone.contested?'#ffb173':owned;
-  ctx.lineWidth=2*unit;
-  circle(ctx,x,y,radius);ctx.stroke();
+const captureBeltLayouts=new Map();
+const captureRockSeeds=range(8,index=>({seed:6151+index*1627}));
+function captureBeltLayout(id) {
+  if(!captureBeltLayouts.has(id)) {
+    const random=seeded(hash('cinturão:'+id));
+    captureBeltLayouts.set(id,range(72,index=>({
+      angle:(index+random()*.8)*TAU/72,
+      spread:.87+random()*.26,
+      size:.64+random()**1.5*.96,
+      speed:.12+random()*.045,
+      rock:choose(random,captureRockSeeds)
+    })));
+  }
+  return captureBeltLayouts.get(id);
+}
+function drawAsteroidBelt(ctx,id,x,y,radius,unit,time,accent=null,aspect=1) {
+  const diameter=clamp(radius*.11,2.5*unit,27*unit);
+  const compact=radius<26*unit;
+  const rocks=captureBeltLayout(id);
+  ctx.save();
+  ctx.imageSmoothingEnabled=false;
+  for(let index=0;index<rocks.length;index+=compact?4:1) {
+    const rock=rocks[index],angle=rock.angle+time*rock.speed;
+    const orbit=radius*rock.spread;
+    const px=x+Math.cos(angle)*orbit,py=y+Math.sin(angle)*orbit*aspect;
+    const size=diameter*rock.size;
+    if(accent&&index%3===0) {
+      ctx.fillStyle=accent;
+      ctx.globalAlpha=.30;
+      circle(ctx,px,py,size*.63);ctx.fill();
+      ctx.globalAlpha=1;
+    }
+    ctx.drawImage(meteorSprite(rock.rock),px-size/2,py-size/2,size,size);
+  }
+  ctx.restore();
+}
+function drawCaptureNumber(ctx,id,x,y,size,unit,color) {
+  ctx.font='600 '+size+'px "Barlow Condensed", "Arial Narrow", sans-serif';
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.lineJoin='round';ctx.lineWidth=3*unit;
+  ctx.strokeStyle='#080e1a';ctx.fillStyle=color;
+  const text=String(id+1).padStart(2,'0');
+  ctx.strokeText(text,x,y);ctx.fillText(text,x,y);
+}
+function drawCaptureZone(ctx,zone,x,y,radius,unit,time=null) {
+  const owned=faction(zone.owner)?.color;
+  const accent=zone.contested?'#ffb173':owned;
+  const claiming=faction(zone.claimant)?.color??owned??'#92afc7';
+  if(time===null) {
+    ctx.strokeStyle=accent??'#92afc7';
+    ctx.lineWidth=2*unit;
+    circle(ctx,x,y,radius);ctx.stroke();
+  } else {
+    drawAsteroidBelt(ctx,zone.id,x,y,radius,unit,time,accent);
+    drawCaptureNumber(ctx,zone.id,x,y,clamp(radius*.34,17*unit,48*unit),unit,zone.contested?'#ffd2ad':'#e1f5ff');
+  }
   if(zone.progress>0) {
     const ratio=zone.progress/modeSetting('zoneSeconds',game.config.zoneSeconds);
+    const edge=time===null?radius+4*unit:radius*1.13+clamp(radius*.06,4*unit,16*unit);
     ctx.strokeStyle=claiming;ctx.lineWidth=3*unit;
-    ctx.beginPath();ctx.arc(x,y,radius+4*unit,-Math.PI/2,-Math.PI/2+ratio*TAU);ctx.stroke();
-  }
-  if(labels) {
-    ctx.font='600 '+(11*unit)+'px system-ui';
-    ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.strokeStyle='#080e1a';ctx.lineWidth=3*unit;
-    const text=String(zone.id+1)+(zone.contested?' · Disputa':'');
-    ctx.strokeText(text,x,y);
-    ctx.fillStyle='#e1f5ff';ctx.fillText(text,x,y);
+    ctx.lineCap='round';
+    ctx.beginPath();ctx.arc(x,y,edge,-Math.PI/2,-Math.PI/2+ratio*TAU);ctx.stroke();
+    ctx.lineCap='butt';
   }
 }
-function drawCaptureZones(ctx,[left,top,right,bottom]) {
+function drawCaptureZones(ctx,[left,top,right,bottom],time) {
   if(game.config.victory!=='zones') return;
   ctx.save();
   const unit=1/view.zoom;
   for(const zone of game.zones) {
-    const radius=Math.max(zone.r,12*unit);
-    if(zone.x+radius<left||zone.x-radius>right||zone.y+radius<top||zone.y-radius>bottom) continue;
-    drawCaptureZone(ctx,zone,zone.x,zone.y,radius,unit,true);
+    const radius=Math.max(zone.r,12*unit),edge=radius*1.2+18*unit;
+    if(zone.x+edge<left||zone.x-edge>right||zone.y+edge<top||zone.y-edge>bottom) continue;
+    drawCaptureZone(ctx,zone,zone.x,zone.y,radius,unit,time);
   }
   ctx.restore();
 }
