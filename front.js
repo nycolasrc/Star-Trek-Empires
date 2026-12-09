@@ -35,28 +35,30 @@ function showPage(page) {
   if(!$('library').hidden) showLibrary(page);
   window.scrollTo(0,0);
 }
+const civilizationOptions=[[-1,'Aleatória'],...CIVS.map((civ,id)=>[id,civ.people])];
+const difficultyOptions=DIFFICULTIES.map((label,id)=>[id,label]);
+function participantRow(slot,roster,{editable=true,toggle=true,choices=[['ai','IA'],['closed','Fechada']],difficulties=difficultyOptions}={}) {
+  const closed=slot.control==='closed',human=slot.control==='human',data=' data-slot="'+slot.id+'"';
+  const off=closed||!editable?' disabled':'';
+  const position=' da posição '+(slot.id+1);
+  const toggleLabel=(closed?'Ativar':'Fechar')+' posição '+(slot.id+1);
+  const cell=(field,label,control)=>'<div class="slot-field slot-'+field+'"><small aria-hidden="true">'+label+'</small>'+control+'</div>';
+  const select=(field,label,options,value,disabled)=>'<select aria-label="'+label+position+'"'+data+' data-field="'+field+'"'+disabled+'>'+
+    selectOptions(options,value)+'</select>';
+  return '<div class="slot'+(closed?' closed':'')+'"><button type="button" class="slot-toggle"'+data+' data-toggle aria-label="'+toggleLabel+
+    '" title="'+toggleLabel+'"'+(!toggle?' disabled':'')+'>'+(closed?'+':'−')+'</button>'+
+    cell('name','Jogador','<input aria-label="Nome'+position+'"'+data+' data-field="name" maxlength="22" value="'+safe(slot.name)+'"'+off+'>')+
+    cell('control','Controlador',select('control','Controlador',choices,slot.control,editable&&!human?'':' disabled'))+
+    cell('civ','Civilização',select('civ','Civilização',civilizationOptions,slot.civ,off))+
+    cell('colorId','Cor da frota','<label class="team-color" style="--team-color:'+COLORS[slot.colorId-1]+'"><span aria-hidden="true"></span>'+
+      select('colorId','Cor da frota',closed?colorOptions:availableColors(slot,roster),slot.colorId,off)+'</label>')+
+    cell('team','Equipe',select('team','Equipe',teamOptions,slot.team,off))+
+    cell('difficulty','Dificuldade',select('difficulty','Dificuldade',difficulties,slot.difficulty,human?' disabled':off))+'</div>';
+}
 function renderSlots() {
-  $('slots').innerHTML=slots.map(slot=>{
-    const closed=slot.control==='closed';
-    const choices=slot.id===0?[['human','Humano']]:[['ai','IA'],['closed','Fechada']];
-    const data=' data-slot="'+slot.id+'"';
-    const off=closed?' disabled':'';
-    const position=' da posição '+(slot.id+1);
-    const toggleLabel=(closed?'Ativar':'Fechar')+' posição '+(slot.id+1);
-    const cell=(field,label,control)=>'<div class="slot-field slot-'+field+'"><small aria-hidden="true">'+label+'</small>'+control+'</div>';
-    return '<div class="slot'+(closed?' closed':'')+'"><button class="slot-toggle"'+data+' data-toggle aria-label="'+toggleLabel+
-      '" title="'+toggleLabel+'"'+(slot.id===0?' disabled':'')+'>'+(closed?'+':'−')+'</button>'+
-      cell('name','Jogador','<input aria-label="Nome'+position+'"'+data+' data-field="name" maxlength="22" value="'+safe(slot.name)+'"'+off+'>')+
-      cell('control','Controlador','<select aria-label="Controlador'+position+'"'+data+' data-field="control"'+(slot.id===0?' disabled':'')+'>'+selectOptions(choices,slot.control)+'</select>')+
-      cell('civ','Civilização','<select aria-label="Civilização'+position+'"'+data+' data-field="civ"'+off+'>'+selectOptions([[-1,'Aleatória'],...CIVS.map((c,i)=>[i,c.people])],slot.civ)+'</select>')+
-      cell('colorId','Cor da frota','<label class="team-color" style="--team-color:'+COLORS[slot.colorId-1]+'"><span aria-hidden="true"></span>'+
-        '<select aria-label="Cor da frota'+position+'"'+data+' data-field="colorId"'+off+'>'+
-        selectOptions(availableColors(slot,slots.filter(other=>other.control!=='closed')),slot.colorId)+'</select></label>')+
-      cell('team','Equipe','<select aria-label="Equipe'+position+'"'+data+' data-field="team"'+off+'>'+
-        selectOptions(teamOptions,slot.team)+'</select>')+
-      cell('difficulty','Dificuldade','<select aria-label="Dificuldade'+position+'"'+data+' data-field="difficulty"'+(closed||slot.id===0?' disabled':'')+'>'+selectOptions(DIFFICULTIES.map((d,i)=>[i,d]),slot.difficulty)+'</select>')+'</div>';
-  }).join('');
-  $('playerCount').textContent=slots.filter(s=>s.control!=='closed').length+' de '+slots.length+' ativos';
+  const active=slots.filter(slot=>slot.control!=='closed');
+  $('slots').innerHTML=slots.map(slot=>participantRow(slot,active,slot.id===0?{toggle:false,choices:[['human','Humano']]}:{})).join('');
+  $('playerCount').textContent=active.length+' de '+slots.length+' ativos';
 }
 function fields(settings=lobby,prefix='opt-') {
   const options=[
@@ -73,7 +75,7 @@ function fields(settings=lobby,prefix='opt-') {
     ['victory','Condição de vitória',[['conquest','Conquista'],['domination','Dominação por planetas'],['economy','Supremacia econômica'],['science','Supremacia científica'],...EXTRA_MODES,['sandbox','Livre']]],
     ['visibility','Névoa de guerra',[['hidden','Mapa oculto'],['explored','Mapa explorado'],['full','Mapa totalmente revelado']]],
     ['peace','Tratado de paz',[[0,'Sem tratado'],[3,'3 minutos'],[8,'8 minutos'],[15,'15 minutos'],[-1,'Infinito']]],
-    ['grouped','Posições iniciais',[[1,'Agrupadas por equipe'],[0,'Aleatórias']]]
+    ['startPlacement','Posições iniciais',START_PLACEMENTS]
   ];
   const goalField='<div class="field domination-field" data-victory-field="domination"'+(settings.victory==='domination'?'':' hidden')+'><label for="'+prefix+'domination">Meta de dominação (%)</label>'+
     '<input type="number" id="'+prefix+'domination" data-key="domination" inputmode="numeric" min="1" max="100" step="1" value="'+dominationPercent(settings.domination)+'">'+
@@ -82,10 +84,13 @@ function fields(settings=lobby,prefix='opt-') {
     '<div class="field" data-victory-field="'+mode+'"'+(settings.victory===mode?'':' hidden')+'><label for="'+prefix+key+'">'+label+'</label>'+
     '<input type="number" id="'+prefix+key+'" data-key="'+key+'" inputmode="numeric" min="'+min+'" max="'+max+'" step="1" value="'+
     modeSetting(key,settings[key])+'">'+(help?'<small>'+help+'</small>':'')+'</div>').join('');
+  const zoneLayoutField='<div class="field" data-victory-field="zones"'+(settings.victory==='zones'?'':' hidden')+
+    '><label for="'+prefix+'zoneLayout">Disposição das zonas</label><select id="'+prefix+'zoneLayout" data-key="zoneLayout">'+
+    selectOptions(ZONE_LAYOUTS,settings.zoneLayout)+'</select></div>';
   const suddenHelp='<div class="field" data-victory-field="sudden"'+(settings.victory==='sudden'?'':' hidden')+
     '><small>Proteja a Nave-mãe. Sua civilização é eliminada se ela for destruída.</small></div>';
   return options.map(([key,label,items])=>'<div class="field"><label for="'+prefix+key+'">'+label+'</label><select id="'+prefix+key+
-    '" data-key="'+key+'">'+selectOptions(items,key==='grouped'?Number(settings[key]):settings[key])+'</select></div>'+(key==='victory'?goalField+modeFields+suddenHelp:'')).join('')+
+    '" data-key="'+key+'">'+selectOptions(items,key==='startPlacement'?initialPlacement(settings):settings[key])+'</select></div>'+(key==='victory'?goalField+modeFields+zoneLayoutField+suddenHelp:'')).join('')+
     '<div class="field"><label for="'+prefix+'seed">Semente procedural</label><input id="'+prefix+'seed" data-key="seed" maxlength="48" value="'+
     safe(settings.seed)+'" placeholder="Automática"></div>';
 }
@@ -260,7 +265,6 @@ $('lobby').addEventListener('change',event=>{
     $('opt-hordeSeconds').value=lobby.hordeSeconds;
   }
   if(key==='domination') el.value=lobby.domination=dominationPercent(el.valueAsNumber);
-  if(key==='grouped') lobby[key]=Boolean(Number(el.value));
   if(key==='stage'&&lobby.maxStage<lobby.stage) {
     lobby.maxStage=lobby.stage;$('opt-maxStage').value=lobby.maxStage;
   }
@@ -269,7 +273,7 @@ $('lobby').addEventListener('change',event=>{
   }
   if(key==='pop') $('popNote').hidden=lobby.pop<500;
   if(key==='difficulty') {for(const p of slots) if(p.id!==0) p.difficulty=lobby.difficulty;renderSlots();}
-  if(['map','size','density','seed','deposits','grouped','stars','centerStarts','victory','zoneCount'].includes(key)) drawPreviewMap();
+  if(['map','size','density','seed','deposits','startPlacement','stars','centerStarts','victory','zoneCount','zoneLayout'].includes(key)) drawPreviewMap();
 });
 library.addEventListener('change',event=>{
   const field=event.target.dataset.pref;

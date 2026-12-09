@@ -22,10 +22,10 @@ const REPLICA_HISTORY=240;
 const html=path.join(__dirname,'meridiano-estelar.html');
 const core=new vm.Script(['data','simulation','stellar','meteors','walls','game-modes','ai','lan-actions']
   .map(name=>fs.readFileSync(path.join(__dirname,name+'.js'),'utf8')).join('\n')+
-  '\nglobalThis.engine={createGame,generateGalaxy,generateCaptureZones,tick,applyLanAction,ally,visibleEntity,fogAt,known,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
+  '\nglobalThis.engine={createGame,generateGalaxy,generateCaptureZones,moveMapPreviewPoint,startPlacements:START_PLACEMENTS,zoneLayouts:ZONE_LAYOUTS,tick,applyLanAction,ally,visibleEntity,fogAt,known,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
 const template=vm.createContext();
 core.runInContext(template);
-const {defaults,colors,civilizations,teams,mapSizes,modeSettings,extraModes}=template.engine;
+const {defaults,colors,civilizations,teams,mapSizes,modeSettings,extraModes,startPlacements,zoneLayouts}=template.engine;
 const validCiv=value=>Number.isInteger(value)&&value>=-1&&value<civilizations;
 const validTeam=value=>Number.isInteger(value)&&value>=1&&value<teams;
 const defaultAI=()=>({name:'',civ:-1,team:null,colorId:null,difficulty:null});
@@ -33,6 +33,7 @@ const rooms=new Map();
 
 const settingOptions={
   map:['frontier','core','islands','void','rich','hostile','quadrants','random'],
+  startPlacement:startPlacements.map(([id])=>id),zoneLayout:zoneLayouts.map(([id])=>id),
   size:Array.from({length:mapSizes},(_,index)=>index),density:[.72,1,1.3],deposits:[.6,1,1.65],initial:[.55,1,2.35],
   stage:[1,2,3,4],maxStage:[1,2,3,4],pop:[50,100,150,200,300,500,1000],speed:[.7,1,1.5,2],difficulty:[0,1,2,3],
   victory:['conquest','domination','economy','science',...extraModes.map(([id])=>id),'sandbox'],visibility:['hidden','explored','full'],peace:[0,3,8,15,-1]
@@ -115,19 +116,24 @@ function roomPreviewKey(room,now) {
 function roomMapConfig(room) {
   return {...room.settings,seed:room.settings.seed||room.automaticSeed,lan:true};
 }
-function roomPreview(room) {
-  const now=Date.now(),key=roomPreviewKey(room,now);
-  if(room.preview?.key===key) return room.preview;
+function roomPreviewWorld(room,now=Date.now()) {
   const config=roomMapConfig(room);
   const roster=lobbyRoster({...room,members:onlineRoomMembers(room,now)});
   const sample=template.engine.generateGalaxy(config,roster);
+  if(config.victory==='zones') sample.zones=template.engine.generateCaptureZones(config,sample);
+  return {config,sample};
+}
+function roomPreview(room) {
+  const now=Date.now(),key=roomPreviewKey(room,now);
+  if(room.preview?.key===key) return room.preview;
+  const {config,sample}=roomPreviewWorld(room,now);
   const step=Math.max(1,Math.ceil(sample.planets.length/1800));
   const geometry={
     size:sample.size,planetCount:sample.planets.length,
     planets:sample.planets.filter((planet,index)=>planet.giant||index%step===0).map(({x,y,color})=>({x,y,color})),
     stars:sample.stars.map(({x,y,type})=>({x,y,type})),
-    starts:sample.starts.map(({x,y,slot})=>({x,y,slot:{colorId:slot.colorId}})),
-    zones:config.victory==='zones'?template.engine.generateCaptureZones(config,sample).map(({id,x,y,r})=>({id,x,y,r})):undefined
+    starts:sample.starts.map(({x,y,slot})=>({x,y,slot:{id:slot.id,colorId:slot.colorId}})),
+    zones:sample.zones?.map(({id,x,y,r})=>({id,x,y,r}))
   };
   room.preview={key,map:config.map,sample:geometry};
   return room.preview;
@@ -361,6 +367,7 @@ function handleMessage(input) {
       if(validTeam(input.team)) member.team=input.team;
       room.revision++;
       return describeRoom(room,member);
+    case 'roster':
     case 'settings':
       if(member.id!==0||room.match) fail('Somente o anfitrião pode configurar a sala.',403);
       if(Array.isArray(input.ai)) {
@@ -375,9 +382,23 @@ function handleMessage(input) {
         if(new Set(taken).size!==taken.length) fail('Essa cor já está ocupada.',409);
         room.ai=assignedAI({...room,ai});
       }
-      room.settings=roomSettings(input.settings);
+      if(input.op==='settings') {
+        const {customStarts,customZones}=room.settings;
+        room.settings={...roomSettings(input.settings),customStarts,customZones};
+      }
       room.revision++;
       return describeRoom(room,member);
+    case 'movePreview': {
+      if(member.id!==0||room.match) fail('Somente o anfitrião pode editar o mapa.',403);
+      const now=Date.now();
+      if(input.key!==roomPreviewKey(room,now)) fail('A prévia mudou. Tente mover o marcador novamente.',409);
+      const {config,sample}=roomPreviewWorld(room,now);
+      const updated=template.engine.moveMapPreviewPoint(config,sample,input.target,input.id,input.position);
+      if(!updated) fail('Escolha uma posição livre, longe das bordas e dos outros marcadores.');
+      room.settings={...room.settings,customStarts:updated.customStarts,customZones:updated.customZones};
+      room.revision++;
+      return describeRoom(room,member);
+    }
     case 'start':
       if(member.id!==0) fail('Somente o anfitrião pode iniciar.',403);
       startRoom(room);

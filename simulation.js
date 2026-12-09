@@ -16,17 +16,52 @@ function randomState(state) {
   return state.rng/4294967296;
 }
 
+function previewPoint(position,size) {
+  if(!position||![position.x,position.y].every(value=>Number.isFinite(value)&&value>=0&&value<=1)) return null;
+  return {x:position.x*size,y:position.y*size};
+}
+function validCustomStart(point,size,starts,id) {
+  const margin=350;
+  return point&&point.x>=margin&&point.y>=margin&&point.x<=size-margin&&point.y<=size-margin&&
+    starts.every(start=>start.slot.id===id||dist(start,point)>=520);
+}
 function playerStarts(slots, size, config, mode, random) {
   const active=slots.filter(slot=>slot.control!=='closed');
-  if(config.grouped) active.sort((a,b)=>(a.team||a.id+10)-(b.team||b.id+10)||a.id-b.id);
+  const layout=initialPlacement(config);
+  if(layout!=='random') active.sort((a,b)=>(a.team||a.id+10)-(b.team||b.id+10)||a.id-b.id);
   else active.sort((a,b)=>hash(config.seed+a.id)-hash(config.seed+b.id));
   const angle=random()*TAU;
   const spread=mode==='quadrants'?.37:.353;
   const radius=config.centerStarts?(active.length<=1?0:270+active.length*78):size*spread;
-  return active.map((slot,index)=>{
+  const starts=active.map((slot,index)=>{
     const rotation=angle+TAU*index/active.length+(random()-.5)*.15/active.length;
     return {slot,x:size/2+radius*Math.cos(rotation),y:size/2+radius*Math.sin(rotation),rotation};
   });
+  if(layout==='custom') {
+    const placed=[];
+    const assign=(start,point)=>{
+      Object.assign(start,point,{rotation:Math.atan2(point.y-size/2,point.x-size/2)});
+      placed.push(start);
+    };
+    for(const start of starts) {
+      const point=previewPoint(config.customStarts?.[start.slot.id],size);
+      if(validCustomStart(point,size,placed,start.slot.id)) assign(start,point);
+    }
+    for(const start of starts) {
+      if(placed.includes(start)) continue;
+      if(validCustomStart(start,size,placed,start.slot.id)) {
+        placed.push(start);
+        continue;
+      }
+      let closest=null;
+      for(let y=350;y<=size-350;y+=Math.max(260,size/16)) for(let x=350;x<=size-350;x+=Math.max(260,size/16)) {
+        const point={x,y};
+        if(validCustomStart(point,size,placed,start.slot.id)&&(!closest||dist(start,point)<dist(start,closest))) closest=point;
+      }
+      if(closest) assign(start,closest);
+    }
+  }
+  return starts;
 }
 
 function galaxyPlanetSite(style,random,clusters,orientation) {

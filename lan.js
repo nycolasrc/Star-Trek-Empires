@@ -61,11 +61,6 @@ function renderLanInvite(connection) {
   if(help.textContent!==message) help.textContent=message;
 }
 function lanMessage(message='') {$('lanMessage').textContent=message;}
-const lanCivBadge=id=>'<canvas class="lan-civ-badge" data-lan-civ-badge="'+id+'" width="24" height="24" aria-hidden="true"></canvas>';
-function paintLanCivBadges(panel) {
-  for(const icon of panel.querySelectorAll('[data-lan-civ-badge]')) paintCivilizationBadge(icon,Number(icon.dataset.lanCivBadge));
-}
-const lanTeamSwatch=()=>'<span class="lan-team-swatch" aria-hidden="true"></span>';
 function refreshLanMapPreview(connection,room) {
   if(room.started||connection.previewKey===room.previewKey||connection.previewLoading) return;
   const figure=$('lanMapProfile');
@@ -79,7 +74,9 @@ function refreshLanMapPreview(connection,room) {
   connection.previewLoading=true;
   lanRequest('preview',{},connection).then(({key,map,sample})=>{
     if(lan!==connection||connection.room?.started||key!==connection.room?.previewKey) return;
-    renderMapPreview(figure,map,sample);
+    const editor=connection.id===0?makePreviewEditor(connection.room.settings,(target,id,position)=>
+      runLanRequest('movePreview',{key,target,id,position})):null;
+    renderMapPreview(figure,map,sample,editor);
     connection.previewKey=key;
   }).catch(()=>{
     if(lan===connection&&!connection.previewKey) figure.querySelector('figcaption span').textContent='Prévia indisponível';
@@ -94,54 +91,34 @@ function renderLanRoom(connection,room) {
   $('lanRoomCode').textContent='Sala '+connection.code;
   renderLanInvite(connection);
   const online=room.members.filter(member=>member.online).length;
-  const free=COLORS.length-room.members.length;
-  const ai=room.ai;
-  $('lanAICount').textContent=ai.length;
   refreshLanMapPreview(connection,room);
-  const roster=[...room.members,...ai];
-  const members=$('lanMembers');
-  const cards=roster.map((slot,index)=>{
-    const automated=index>=room.members.length;
-    const color=TEAMS[slot.colorId],civ=CIVS[slot.civ]?.people||'Civilização aleatória';
-    const roles=automated?['IA',DIFFICULTIES[slot.difficulty??room.settings.difficulty]]:
-      [slot.id===connection.id?'Você':'',slot.id===0?'Anfitrião':'',slot.online?'':'Desconectado'].filter(Boolean);
-    return '<li class="lan-member'+(!automated&&!slot.online?' lan-offline':'')+'" style="--team-color:'+color.color+'">'+
-      lanCivBadge(slot.civ)+'<div class="lan-member-details"><strong>'+safe(slot.name||'Comando IA '+(index-room.members.length+1))+
-      '</strong><small>'+[civ,...roles].join(' · ')+'</small></div><span class="lan-member-team">'+lanTeamSwatch()+
-      color.name+' · Equipe '+slot.team+'</span></li>';
-  }).join('');
-  if(updateMarkup(members,cards)) paintLanCivBadges(members);
-  $('lanMemberCount').textContent=online+' / 8 conectados';
-  $('lanCiv').disabled=room.started;
-  $('lanCiv').querySelector('input[value="'+mine.civ+'"]').checked=true;
-  $('lanColorSwatch').style.setProperty('--team-color',TEAMS[mine.colorId].color);
-  updateMarkup($('lanColor'),selectOptions(availableColors(mine,roster),mine.colorId));
-  updateMarkup($('lanTeam'),selectOptions(teamOptions,mine.team));
-  for(const id of ['lanColor','lanTeam']) $(id).disabled=room.started;
-  $('lanCivAdvantages').textContent=CIVS[mine.civ]?.note||'A civilização será sorteada no início da partida.';
-  const aiOptions=selectOptions(range(free+1,value=>[value,value]),ai.length);
-  updateMarkup($('lanAI'),aiOptions);
-  updateMarkup($('lanAISlots'),ai.map((slot,index)=>{
-    const field=(name,label,options,value)=>'<label class="field">'+label+'<select data-ai="'+name+'">'+
-      selectOptions(options,value)+'</select></label>';
-    return '<fieldset class="lan-ai-slot"'+(connection.id!==0||room.started?' disabled':'')+'><legend>Comando IA '+(index+1)+'</legend>'+
-      '<label class="field">Nome<input data-ai="name" maxlength="22" value="'+safe(slot.name)+'" placeholder="Comando IA '+(index+1)+'"></label>'+
-      field('civ','Civilização',lanCivilizations,slot.civ)+field('colorId','Cor da frota',availableColors(slot,roster),slot.colorId)+
-      field('team','Equipe',teamOptions,slot.team)+
-      field('difficulty','Dificuldade',[[-1,'Padrão da sala'],...DIFFICULTIES.map((label,id)=>[id,label])],slot.difficulty??-1)+'</fieldset>';
-  }).join(''));
+  const roster=[
+    ...room.members.map(slot=>({...slot,control:'human',difficulty:room.settings.difficulty})),
+    ...room.ai.map((slot,index)=>({...slot,name:slot.name||'Comando IA '+(index+1),control:'ai',difficulty:slot.difficulty??-1}))
+  ];
+  const firstVacant=COLORS.findIndex((_,id)=>!roster.some(slot=>slot.id===id));
+  const rows=range(COLORS.length,id=>{
+    const slot=roster.find(item=>item.id===id)??{id,name:'Posição '+(id+1),control:'closed',civ:-1,colorId:id+1,team:id+1,difficulty:-1};
+    const human=slot.control==='human',editable=!room.started&&(human?id===connection.id:
+      connection.id===0&&(slot.control==='ai'||id===firstVacant));
+    const role=id===0?'Anfitrião':id===connection.id?'Você':slot.online?'Humano':'Offline';
+    return participantRow(slot,roster,{
+      editable,toggle:editable&&!human,choices:human?[['human',role]]:undefined,
+      difficulties:human?difficultyOptions:[[-1,'Padrão da sala'],...difficultyOptions]
+    });
+  });
+  updateMarkup($('lanMembers'),rows.join(''));
+  $('lanMemberCount').textContent=online+' conectados · '+room.ai.length+' IA';
+  $('lanCivAdvantages').textContent=CIVS[mine.civ]?.note||'Sua civilização será sorteada no início da partida.';
   if(!previous||previous.started!==room.started||JSON.stringify(previous.settings)!==JSON.stringify(room.settings)) {
-    const settings=$('lanSettings');
-    const openField=settings.contains(document.activeElement)?document.activeElement.id:'';
+    const focus=document.activeElement.id;
     $('lanMatchFields').innerHTML='<div class="fields">'+fields(room.settings,'lan-opt-')+'</div>';
     $('lanRulesFields').innerHTML=lobbyRules(room.settings,'lan-opt-');
-    for(const input of settings.querySelectorAll('input,select')) input.disabled=connection.id!==0||room.started;
-    if(openField) $(openField)?.focus({preventScroll:true});
+    for(const input of $('lanRoom').querySelectorAll('#lanMatchFields :is(input,select),#lanRulesFields input')) {
+      input.disabled=connection.id!==0||room.started;
+    }
+    if(focus?.startsWith('lan-opt-')) $(focus)?.focus({preventScroll:true});
   }
-  const stage=$('lan-opt-stage'),maxStage=$('lan-opt-maxStage');
-  if(stage) stage.value=String(room.settings.stage);
-  if(maxStage) maxStage.value=String(room.settings.maxStage);
-  $('lanAI').disabled=connection.id!==0||room.started;
   $('lanStart').hidden=connection.id!==0;
   $('lanStart').disabled=online<2||room.started;
   $('lanRoomStatus').textContent=room.started?'Carregando a galáxia…':
@@ -368,35 +345,46 @@ const orderProduction = (building,job,key) => building&&
 const orderRally = (building,order) =>
   gameAction('rally',{entity:building.id,order},()=>{building.rally=order;});
 
-const lanCivilizations=[[-1,'Aleatória'],...CIVS.map((civ,id)=>[id,civ.name])];
-$('lanCivOptions').innerHTML=[...CIVS.map((civ,id)=>({...civ,id})),{id:-1,name:'Civilização aleatória',people:'Aleatória',theme:'#c8a6f5'}]
-  .map(({id,name,people,theme,note})=>'<label class="lan-option" style="--choice-color:'+theme+'" title="'+safe(note?name+' · '+note:name)+'">'+
-    '<input class="visually-hidden" type="radio" name="lan-civ" value="'+id+'"><span class="lan-option-face">'+
-    lanCivBadge(id)+'<span>'+safe(people)+'</span></span></label>').join('');
-paintLanCivBadges($('lanCivOptions'));
 $('lanEntry').addEventListener('submit',event=>{event.preventDefault();createOrJoinLan('join');});
 $('lanCreate').addEventListener('click',()=>createOrJoinLan('create'));
 $('lanBack').addEventListener('click',()=>leaveLan());
 $('lanLeave').addEventListener('click',()=>leaveLan({page:'lan'}));
 $('lanStart').addEventListener('click',()=>{unlockAudio();runLanRequest('start',{});});
-$('lanCiv').addEventListener('change',event=>{
-  const civ=Number(event.target.value);
-  $('lanCivAdvantages').textContent=CIVS[civ]?.note||'A civilização será sorteada no início da partida.';
-  runLanRequest('profile',{civ});
+function updateLanParticipant(control) {
+  const room=lan?.room;
+  if(!room||room.started||control.disabled) return;
+  const id=Number(control.dataset.slot),field=control.dataset.field;
+  const value=field==='name'||field==='control'?control.value:Number(control.value);
+  if(id===lan.id) {
+    runLanRequest('profile',{[field]:value});
+    return;
+  }
+  if(lan.id!==0||room.members.some(member=>member.id===id)) return;
+  const ai=room.ai.map(slot=>({...slot}));
+  const index=ai.findIndex(slot=>slot.id===id);
+  if(index===-1) ai.push({});
+  else if(!field||field==='control'&&value==='closed') ai.splice(index,1);
+  else ai[index][field]=value;
+  runLanRequest('roster',{ai});
+}
+$('lanMembers').addEventListener('change',event=>{
+  if(event.target.matches('[data-field]')) updateLanParticipant(event.target);
 });
-$('lanColor').addEventListener('change',event=>runLanRequest('profile',{colorId:Number(event.target.value)}));
-$('lanTeam').addEventListener('change',event=>runLanRequest('profile',{team:Number(event.target.value)}));
+$('lanMembers').addEventListener('click',event=>{
+  const toggle=event.target.closest('[data-toggle]');
+  if(toggle) updateLanParticipant(toggle);
+});
 $('lanNetwork').addEventListener('change',()=>{
   if(!lan) return;
   lan.inviteAddress=$('lanNetwork').value;
   renderLanInvite(lan);
 });
-$('lanConfig').addEventListener('change',event=>{
-  if(lan?.id!==0) return;
+$('lanRoom').addEventListener('change',event=>{
+  if(lan?.id!==0||!event.target.dataset.key) return;
   const settings={...lan.room.settings};
-  for(const field of $('lanSettings').querySelectorAll('[data-key]')) {
+  for(const field of $('lanRoom').querySelectorAll('[data-key]')) {
     const key=field.dataset.key;
-    settings[key]=key==='domination'?dominationPercent(field.valueAsNumber):Object.hasOwn(MODE_SETTINGS,key)?modeSetting(key,field.valueAsNumber):field.type==='checkbox'?field.checked:key==='grouped'?Boolean(Number(field.value)):
+    settings[key]=key==='domination'?dominationPercent(field.valueAsNumber):Object.hasOwn(MODE_SETTINGS,key)?modeSetting(key,field.valueAsNumber):field.type==='checkbox'?field.checked:
       typeof settings[key]==='number'?Number(field.value):field.value;
   }
   normalizeHordeInterval(settings);
@@ -409,16 +397,7 @@ $('lanConfig').addEventListener('change',event=>{
     settings.maxStage=settings.stage;
     $('lan-opt-maxStage').value=String(settings.maxStage);
   }
-  const rows=$('lanAISlots').querySelectorAll('fieldset');
-  const ai=range(Number($('lanAI').value),index=>{
-    const fields=rows[index];
-    if(!fields) return {civ:-1,team:null,difficulty:null};
-    const read=name=>fields.querySelector('[data-ai="'+name+'"]');
-    const difficulty=Number(read('difficulty').value);
-    return {name:read('name').value,colorId:Number(read('colorId').value),
-      civ:Number(read('civ').value),team:Number(read('team').value),difficulty:difficulty<0?null:difficulty};
-  });
-  runLanRequest('settings',{settings,ai});
+  runLanRequest('settings',{settings});
 });
 $('lanCopy').addEventListener('click',async()=>{
   const input=$('lanInvite');

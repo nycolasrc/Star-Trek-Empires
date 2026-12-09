@@ -59,25 +59,58 @@ function initGameMode() {
   }
 }
 
+function zonePresetSite(layout,id,count,size,rotation) {
+  const center=size/2;
+  if(count===1) return {x:center,y:center};
+  if(layout==='line') return {x:size*(.12+.76*id/(count-1)),y:center};
+  if(layout==='cross') {
+    if(id===0) return {x:center,y:center};
+    const arm=(id-1)%4,tier=Math.floor((id-1)/4)+1;
+    const spacing=size*.34/Math.ceil((count-1)/4);
+    return {x:center+Math.cos(arm*TAU/4)*tier*spacing,y:center+Math.sin(arm*TAU/4)*tier*spacing};
+  }
+  if(layout==='grid') {
+    const columns=Math.ceil(Math.sqrt(count)),rows=Math.ceil(count/columns),row=Math.floor(id/columns);
+    const items=Math.min(columns,count-row*columns);
+    return {x:center+(id%columns-(items-1)/2)*size*.65/Math.max(1,columns-1),
+      y:center+(row-(rows-1)/2)*size*.59/Math.max(1,rows-1)};
+  }
+  const angle=rotation+id*TAU/count;
+  return {x:center+Math.cos(angle)*size*.28,y:center+Math.sin(angle)*size*.28};
+}
+function validZonePosition(point,size,r,starts,zones,terrain,id) {
+  return point&&point.x>=r+40&&point.y>=r+40&&point.x<=size-r-40&&point.y<=size-r-40&&
+    zones.every(zone=>zone.id===id||dist(zone,point)>=r*2+90)&&
+    starts.every(start=>dist(start,point)>=r+Math.min(size*.08,900))&&
+    terrain.near(point,r+MAX_PLANET_RADIUS).every(body=>dist(body,point)>=body.r+r*.48+25);
+}
+function zoneTerrain(planets,stars) {
+  const terrain=new Sectors();
+  for(const body of [...planets,...stars]) terrain.add(body);
+  return terrain;
+}
 function generateCaptureZones(config,{size,seed,starts,planets,stars}) {
   const count=modeSetting('zoneCount',config.zoneCount),r=clamp(size*.035,145,290);
   const random=seeded(hash(seed+':zonas'));
-  const terrain=new Sectors();
-  for(const body of [...planets,...stars]) terrain.add(body);
+  const terrain=zoneTerrain(planets,stars);
   const rotation=random()*TAU;
-  const zones=[];
+  const zones=[],custom=new Set();
+  const add=(id,point)=>zones.push({id,...point,r,owner:null,claimant:null,progress:0,contested:false});
+  if(config.zoneLayout==='custom') for(let id=0;id<count;id++) {
+    const point=previewPoint(config.customZones?.[id],size);
+    if(!validZonePosition(point,size,r,starts,zones,terrain,id)) continue;
+    add(id,point);
+    custom.add(id);
+  }
   for(let id=0;id<count;id++) {
-    const angle=rotation+id*TAU/count,spread=count===1?0:size*.28;
-    const aim={x:size/2+Math.cos(angle)*spread,y:size/2+Math.sin(angle)*spread};
+    if(custom.has(id)) continue;
+    const aim=zonePresetSite(config.zoneLayout,id,count,size,rotation);
     let best=null,bestDistance=Infinity;
     for(let attempt=0;attempt<600;attempt++) {
       const offset=attempt===0?0:Math.min(size*.65,(attempt/90)*size*.17)*Math.sqrt(random());
       const direction=random()*TAU;
       const point={x:aim.x+Math.cos(direction)*offset,y:aim.y+Math.sin(direction)*offset};
-      if(offset>=bestDistance||point.x<r+40||point.y<r+40||point.x>size-r-40||point.y>size-r-40||
-        zones.some(zone=>dist(zone,point)<r*2+90)||
-        starts.some(start=>dist(start,point)<r+Math.min(size*.08,900))||
-        terrain.near(point,r+MAX_PLANET_RADIUS).some(body=>dist(body,point)<body.r+r*.48+25)) continue;
+      if(offset>=bestDistance||!validZonePosition(point,size,r,starts,zones,terrain,id)) continue;
       best=point;bestDistance=offset;
       if(offset===0) break;
     }
@@ -89,9 +122,24 @@ function generateCaptureZones(config,{size,seed,starts,planets,stars}) {
           zones.every(zone=>dist(zone,point)>=r*2)&&starts.every(start=>dist(start,point)>r)) best=point;
       }
     }
-    if(best) zones.push({id,...best,r,owner:null,claimant:null,progress:0,contested:false});
+    if(best) add(id,best);
   }
-  return zones;
+  return zones.sort((a,b)=>a.id-b.id);
+}
+function moveMapPreviewPoint(config,sample,target,id,position) {
+  const point=previewPoint(position,sample.size);
+  if(!point||!Number.isInteger(id)) return null;
+  if(target==='base'&&initialPlacement(config)==='custom') {
+    if(!sample.starts.some(start=>start.slot.id===id)||!validCustomStart(point,sample.size,sample.starts,id)) return null;
+    return {...config,customStarts:{...config.customStarts,[id]:position}};
+  }
+  if(target==='zone'&&config.victory==='zones'&&config.zoneLayout==='custom') {
+    const zones=sample.zones??generateCaptureZones(config,sample);
+    const zone=zones.find(zone=>zone.id===id);
+    if(!zone||!validZonePosition(point,sample.size,zone.r,sample.starts,zones,zoneTerrain(sample.planets,sample.stars),id)) return null;
+    return {...config,customZones:{...config.customZones,[id]:position}};
+  }
+  return null;
 }
 
 function advanceCaptureZones(dt) {

@@ -54,42 +54,26 @@
           <p class="lan-invite-help" id="lanInviteHelp" role="status" hidden></p>
         </details>
       </div>
-      <div class="lan-layout">
-        <article class="lobby-panel" id="lanCommand">
-          <div class="lobby-panel-head"><h3>Frotas da sala</h3></div>
-          <div class="lan-roster-head">
-            <h4 id="lanRosterTitle">Participantes</h4>
-            <span id="lanMemberCount"></span>
-          </div>
-          <ul id="lanMembers" aria-labelledby="lanRosterTitle"></ul>
-          <div class="lan-profile">
-            <fieldset class="lan-picker" id="lanCiv">
-              <legend>Sua civilização</legend>
-              <div class="lan-civ-options" id="lanCivOptions"></div>
-              <p id="lanCivAdvantages" aria-live="polite"></p>
-            </fieldset>
-            <div class="lan-fleet-options">
-              <label class="field">Cor da frota<span class="team-color" id="lanColorSwatch"><span aria-hidden="true"></span><select id="lanColor"></select></span></label>
-              <label class="field">Equipe<select id="lanTeam"></select></label>
-            </div>
-          </div>
+      <div class="lobby-layout">
+        <article class="lobby-panel roster" id="lanCommand" aria-labelledby="lanRosterTitle">
+          <div class="lobby-panel-head"><h3 id="lanRosterTitle">Participantes</h3><span id="lanMemberCount" aria-live="polite"></span></div>
+          <div class="slot legend" aria-hidden="true"><span></span><span>Jogador</span><span>Controlador</span><span>Civilização</span><span>Cor da frota</span><span>Equipe</span><span>Dificuldade</span></div>
+          <div id="lanMembers"></div>
+          <p id="lanCivAdvantages" aria-live="polite"></p>
         </article>
-        <article class="lobby-panel" id="lanConfig">
-          <div class="lobby-panel-head"><h3>Configuração da partida</h3></div>
+        <article class="lobby-panel configuration" id="lanConfig" aria-labelledby="lanConfigTitle">
+          <div class="lobby-panel-head"><h3 id="lanConfigTitle">Configuração galáctica</h3></div>
           <figure id="lanMapProfile" class="map-profile" aria-label="Prévia do mapa da sala">
             <figcaption><strong>Prévia do mapa</strong><span role="status"></span></figcaption>
             <canvas width="720" height="244" aria-hidden="true"></canvas>
             <div class="map-legend"><span>Planetas</span><span>Inícios das frotas</span><span class="stellar-key">Estrelas</span><span class="zone-key" hidden>Zonas de captura</span></div>
+            <p class="map-edit-help" role="status" hidden></p>
           </figure>
-          <div id="lanSettings">
-            <details class="lan-section" open><summary>Mapa e condição de vitória</summary><div id="lanMatchFields"></div></details>
-            <details class="lan-section"><summary>Regras da partida</summary><div id="lanRulesFields"></div></details>
-          </div>
-          <details class="lan-section" id="lanAISection">
-            <summary>Comandos IA <span id="lanAICount"></span></summary>
-            <label class="field lan-ai">Quantidade de IAs<select id="lanAI"></select></label>
-            <div id="lanAISlots"></div>
-          </details>
+          <div id="lanMatchFields"></div>
+        </article>
+        <article class="lobby-panel lobby-rules" aria-labelledby="lanRulesTitle">
+          <div class="lobby-panel-head"><h3 id="lanRulesTitle">Regras da partida</h3></div>
+          <div id="lanRulesFields"></div>
         </article>
       </div>
     </div>
@@ -127,6 +111,7 @@
             </figcaption>
             <canvas id="setupMap" width="720" height="244" aria-hidden="true"></canvas>
             <div class="map-legend"><span>Planetas</span><span>Inícios das frotas</span><span class="stellar-key">Estrelas</span><span class="zone-key" hidden>Zonas de captura</span></div>
+            <p class="map-edit-help" role="status" hidden></p>
           </figure>
           <div id="options"></div>
         </article>

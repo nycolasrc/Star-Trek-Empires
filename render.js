@@ -274,16 +274,103 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
   }
   shipCache.set(key,sprite);return sprite;
 }
+const mapPreviews=new WeakMap();
+const mapPreviewProject=(width,height,x,y)=>[width*(.5+(x-y)*.46),height*(.5+(x+y-1)*.45)];
+function makePreviewEditor(config,move) {
+  const bases=initialPlacement(config)==='custom';
+  const zones=config.victory==='zones'&&config.zoneLayout==='custom';
+  return bases||zones?{bases,zones,move}:null;
+}
 function drawPreviewMap() {
   const config={...lobby,seed:lobby.seed.trim()||lobbySeed};
   const sample=generateGalaxy(config,slots);
   if(config.victory==='zones') sample.zones=generateCaptureZones(config,sample);
-  renderMapPreview($('mapProfile'),config.map,sample);
+  const editor=makePreviewEditor(config,(target,id,position)=>{
+    const updated=moveMapPreviewPoint(config,sample,target,id,position);
+    if(!updated) {
+      $('mapProfile').querySelector('.map-edit-help').textContent='Escolha uma posição livre, longe das bordas e dos outros marcadores.';
+      return;
+    }
+    lobby.customStarts=updated.customStarts;
+    lobby.customZones=updated.customZones;
+    drawPreviewMap();
+  });
+  renderMapPreview($('mapProfile'),config.map,sample,editor);
 }
-function renderMapPreview(figure,map,sample) {
-  const element=figure.querySelector('canvas'),ctx=element.getContext('2d');
-  const {width,height}=element;
-  const project=(x,y)=>[width*(.5+(x-y)*.46),height*(.5+(x+y-1)*.45)];
+function renderMapPreview(figure,map,sample,editor=null) {
+  const element=figure.querySelector('canvas');
+  if(!mapPreviews.has(element)) bindMapPreview(element);
+  const state={sample,editor,drag:null,frame:0};
+  mapPreviews.set(element,state);
+  element.classList.toggle('map-editable',Boolean(editor));
+  element.classList.remove('map-dragging');
+  const help=figure.querySelector('.map-edit-help');
+  help.hidden=!editor;
+  if(editor) help.textContent='Arraste '+(editor.bases&&editor.zones?'as bases e as zonas':editor.bases?'as bases':'as zonas')+' para escolher suas posições.';
+  figure.querySelector('figcaption strong').textContent=MAPS.find(item=>item[0]===map)[1];
+  figure.querySelector('figcaption span').textContent=number(sample.size)+' × '+number(sample.size)+' · '+
+    number(sample.planetCount??sample.planets.length)+' planetas · '+sample.stars.length+' estrelas'+
+    (sample.zones?' · '+sample.zones.length+(sample.zones.length===1?' zona':' zonas'):'');
+  figure.querySelector('.zone-key').hidden=!sample.zones;
+  paintMapPreview(element,state);
+}
+function mapPreviewPointer(element,event) {
+  const rect=element.getBoundingClientRect();
+  const scale=Math.min(rect.width/element.width,rect.height/element.height);
+  return {x:(event.clientX-rect.left-(rect.width-element.width*scale)/2)/scale,
+    y:(event.clientY-rect.top-(rect.height-element.height*scale)/2)/scale};
+}
+function bindMapPreview(element) {
+  element.addEventListener('pointerdown',event=>{
+    const state=mapPreviews.get(element);
+    if(!state.editor||event.button!==0||state.drag) return;
+    const {sample,editor}=state,point=mapPreviewPointer(element,event);
+    const targets=[];
+    if(editor.bases) for(const base of sample.starts) targets.push({type:'base',id:base.slot.id,point:base});
+    if(editor.zones) for(const zone of sample.zones??[]) targets.push({type:'zone',id:zone.id,point:zone});
+    for(const target of targets) {
+      const [x,y]=mapPreviewProject(element.width,element.height,target.point.x/sample.size,target.point.y/sample.size);
+      Object.assign(target,{x,y,distance:Math.hypot(x-point.x,y-point.y)});
+    }
+    const hit=targets.sort((a,b)=>a.distance-b.distance)[0];
+    if(!hit||hit.distance>20) return;
+    state.drag={...hit,pointer:event.pointerId,offsetX:hit.x-point.x,offsetY:hit.y-point.y};
+    element.setPointerCapture(event.pointerId);
+    element.classList.add('map-dragging');
+    event.preventDefault();
+  });
+  element.addEventListener('pointermove',event=>{
+    const state=mapPreviews.get(element),drag=state.drag;
+    if(drag?.pointer!==event.pointerId) return;
+    const point=mapPreviewPointer(element,event);
+    drag.x=point.x+drag.offsetX;
+    drag.y=point.y+drag.offsetY;
+    if(!state.frame) state.frame=requestAnimationFrame(()=>{
+      state.frame=0;
+      if(mapPreviews.get(element)===state) paintMapPreview(element,state);
+    });
+  });
+  function end(event) {
+    const state=mapPreviews.get(element),drag=state.drag;
+    if(drag?.pointer!==event.pointerId) return;
+    state.drag=null;
+    element.classList.remove('map-dragging');
+    paintMapPreview(element,state);
+    if(event.type!=='pointerup') return;
+    const point=mapPreviewPointer(element,event);
+    const x=point.x+drag.offsetX,y=point.y+drag.offsetY;
+    const [startX,startY]=mapPreviewProject(element.width,element.height,drag.point.x/state.sample.size,drag.point.y/state.sample.size);
+    if(Math.hypot(x-startX,y-startY)<3) return;
+    const across=(x/element.width-.5)/.46,along=(y/element.height-.5)/.45+1;
+    state.editor.move(drag.type,drag.id,{x:(along+across)/2,y:(along-across)/2});
+  }
+  element.addEventListener('pointerup',end);
+  element.addEventListener('pointercancel',end);
+  element.addEventListener('lostpointercapture',end);
+}
+function paintMapPreview(element,{sample,drag}) {
+  const ctx=element.getContext('2d'),{width,height}=element;
+  const project=(x,y)=>mapPreviewProject(width,height,x,y);
   const line=(x1,y1,x2,y2)=>{
     ctx.moveTo(...project(x1,y1));
     ctx.lineTo(...project(x2,y2));
@@ -326,7 +413,9 @@ function renderMapPreview(figure,map,sample) {
   ctx.setLineDash([]);
 
   const dot=sample.planets.length>600?1.4:sample.planets.length>200?2:3;
-  for(const planet of sample.planets) {
+  const step=Math.max(1,Math.ceil(sample.planets.length/2400));
+  for(let index=0;index<sample.planets.length;index+=step) {
+    const planet=sample.planets[index];
     const [x,y]=project(planet.x/sample.size,planet.y/sample.size);
     ctx.fillStyle=planet.color+(dot===1.4?'86':'d9');
     ctx.fillRect(x-dot/2,y-dot/2,dot,dot);
@@ -336,14 +425,14 @@ function renderMapPreview(figure,map,sample) {
     drawStellarMarker(ctx,x,y,6,STELLAR_PROFILES[star.type].color);
   }
   for(const zone of sample.zones??[]) {
-    const [x,y]=project(zone.x/sample.size,zone.y/sample.size);
+    const [x,y]=drag?.type==='zone'&&drag.id===zone.id?[drag.x,drag.y]:project(zone.x/sample.size,zone.y/sample.size);
     const rx=Math.max(10,zone.r/sample.size*width*.46*Math.SQRT2);
     const ry=Math.max(8,zone.r/sample.size*height*.45*Math.SQRT2);
     drawAsteroidBelt(ctx,zone.id,x,y,rx,1,0,null,ry/rx);
     drawCaptureNumber(ctx,zone.id,x,y,14,1,'#def5f2');
   }
   for(const start of sample.starts) {
-    const [x,y]=project(start.x/sample.size,start.y/sample.size);
+    const [x,y]=drag?.type==='base'&&drag.id===start.slot.id?[drag.x,drag.y]:project(start.x/sample.size,start.y/sample.size);
     const color=COLORS[start.slot.colorId-1]??start.slot.color;
     ctx.fillStyle=color+'24';
     ctx.fillRect(x-10,y-10,20,20);
@@ -361,11 +450,7 @@ function renderMapPreview(figure,map,sample) {
     ctx.fillStyle=color;
     ctx.fillRect(x-2,y-2,4,4);
   }
-  figure.querySelector('figcaption strong').textContent=MAPS.find(item=>item[0]===map)[1];
-  figure.querySelector('figcaption span').textContent=number(sample.size)+' × '+number(sample.size)+' · '+
-    number(sample.planetCount??sample.planets.length)+' planetas · '+sample.stars.length+' estrelas'+
-    (sample.zones?' · '+sample.zones.length+(sample.zones.length===1?' zona':' zonas'):'');
-  figure.querySelector('.zone-key').hidden=!sample.zones;
+
 }
 
 function renderShipPose(entity) {

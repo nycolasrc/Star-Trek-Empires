@@ -649,41 +649,41 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 }
 .lobby-layout .configuration{grid-area:chart;--panel-accent:var(--console-gold)}
 .lobby-rules{grid-area:rules;--panel-accent:var(--console-peach)}
-#playerCount{
+:is(#playerCount,#lanMemberCount){
   order:2;padding:3px 6px 3px 8px;color:var(--console-lilac);
   font:600 15px/1.2 var(--console-display);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap
 }
-#lobby .slot{
+:is(#lobby,#lanRoom) .slot{
   display:grid;grid-template-columns:var(--slot-columns);gap:6px;align-items:center;
   padding:6px 7px;border-bottom:1px solid #2a283d;
 }
-#lobby .slot:last-child:not(.legend){border-bottom:0}
-#lobby .slot:not(.legend):nth-child(odd){background:#171728}
-#lobby .slot.legend{
+:is(#lobby,#lanRoom) .slot:last-child:not(.legend){border-bottom:0}
+:is(#lobby,#lanRoom) .slot:not(.legend):nth-child(odd){background:#171728}
+:is(#lobby,#lanRoom) .slot.legend{
   color:var(--console-lilac);background:#222035;border-bottom-color:#4e4467;
   font:600 13px/1.2 var(--console-display);text-transform:uppercase;letter-spacing:.045em
 }
 .slot-field{min-width:0}
 .slot-field>small{display:none}
-#lobby .slot-toggle{
+:is(#lobby,#lanRoom) .slot-toggle{
   width:100%;height:32px;padding:0;border:1px solid #4b4165;border-radius:12px 4px 4px 12px;
   color:#ddd1ff;background:#292439;font:19px/1 var(--sans)
 }
-#lobby .slot-toggle:hover:not(:disabled){background:var(--console-lilac);color:var(--console-ink)}
-#lobby .slot.closed .slot-toggle:not(:hover){color:#c9bded;background:#1d192c}
-#lobby :is(.slot-field,.field) :is(select,input){
+:is(#lobby,#lanRoom) .slot-toggle:hover:not(:disabled){background:var(--console-lilac);color:var(--console-ink)}
+:is(#lobby,#lanRoom) .slot.closed .slot-toggle:not(:hover){color:#c9bded;background:#1d192c}
+:is(#lobby,#lanRoom) :is(.slot-field,.field) :is(select,input){
   display:block;width:100%;height:34px;padding:0 7px;
   color:#edeafb;background:var(--console-control);border:1px solid #423954;border-radius:4px;
   font-size:12px;
 }
-#lobby :is(.slot-field,.field) :is(select,input):hover:not(:disabled){border-color:#8c7aac}
-#lobby .slot-field [disabled]{color:#b7b1c7}
-#lobby .slot.closed .slot-field [disabled]{color:#8c87a0;background:#171726;border-color:#302a41;opacity:1}
-#lobby .slot-field :is(select,input[type=color]),#lobby .field select{cursor:pointer}
-#lobby .slot-field [disabled]{cursor:default}
-#lobby .slot-field input[type=color]{padding:4px}
-#lobby .team-color>span{left:7px}
-#lobby .team-color select{padding-left:18px;border-color:color-mix(in srgb,var(--team-color) 45%,#423954)}
+:is(#lobby,#lanRoom) :is(.slot-field,.field) :is(select,input):hover:not(:disabled){border-color:#8c7aac}
+:is(#lobby,#lanRoom) .slot-field [disabled]{color:#b7b1c7}
+:is(#lobby,#lanRoom) .slot.closed .slot-field [disabled]{color:#8c87a0;background:#171726;border-color:#302a41;opacity:1}
+:is(#lobby,#lanRoom) .slot-field :is(select,input[type=color]),:is(#lobby,#lanRoom) .field select{cursor:pointer}
+:is(#lobby,#lanRoom) .slot-field [disabled]{cursor:default}
+:is(#lobby,#lanRoom) .slot-field input[type=color]{padding:4px}
+:is(#lobby,#lanRoom) .team-color>span{left:7px}
+:is(#lobby,#lanRoom) .team-color select{padding-left:18px;border-color:color-mix(in srgb,var(--team-color) 45%,#423954)}
 .slot-field select option,.field select option{background:#1c1c30;color:#eeedf9}
 #lobby :is(button,input,select):focus-visible{outline-color:var(--console-gold);outline-offset:2px}
 
@@ -714,14 +714,18 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .mini-legend .stellar-key::before{vertical-align:middle;margin-right:3px}
 .map-legend .zone-key::before{width:8px;height:8px;border:1px solid #9ef3de;border-radius:50%;transform:none}
 .map-legend .zone-key[hidden]{display:none}
+.map-profile canvas.map-editable{cursor:grab;touch-action:none}
+.map-profile canvas.map-dragging{cursor:grabbing}
+.map-edit-help{margin:0;padding:0 10px 8px;color:#9ef3de;font-size:11px}
 
-#lobby .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;padding-top:10px}
-#lobby .field label{
+
+:is(#lobby,#lanRoom) .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;padding-top:10px}
+:is(#lobby,#lanRoom) .field label{
   display:block;margin-bottom:2px;color:var(--console-gold);
   font:600 14px/1.1 var(--console-display);letter-spacing:.035em
 }
-#lobby .field :is(input,select){height:30px}
-#lobby .field input::placeholder{color:#a29bb6}
+:is(#lobby,#lanRoom) .field :is(input,select){height:30px}
+:is(#lobby,#lanRoom) .field input::placeholder{color:#a29bb6}
 #lobby .population-note{padding-top:8px;color:var(--console-gold);font-size:11px}
 .lobby-rules .toggles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 7px}
 .lobby-rules label{
@@ -746,7 +750,7 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 
 @media(max-width:1150px){
   .lobby-layout{grid-template-columns:minmax(0,1fr);grid-template-areas:"roster" "chart" "rules";grid-template-rows:auto}
-  #lobby .fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+  :is(#lobby,#lanRoom) .fields{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media(max-width:680px){
   #lobby{padding-inline:12px}
@@ -756,15 +760,15 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
   .lobby-heading{flex-wrap:wrap;margin-top:16px;padding-left:0}
   .lobby-heading h2{font-size:clamp(31px,8.6vw,54px)}
   #lobby #launch{min-height:40px;padding-inline:14px;font-size:16px}
-  #lobby .slot.legend{display:none}
-  #lobby .slot{
+  :is(#lobby,#lanRoom) .slot.legend{display:none}
+  :is(#lobby,#lanRoom) .slot{
     grid-template-columns:33px minmax(0,.9fr) minmax(0,1.1fr);
     grid-template-areas:"toggle name name" "control control civ" "color team difficulty";
     gap:4px 6px;padding:6px;margin-top:4px
   }
-  #lobby .slot.closed{grid-template-areas:"toggle name name"}
-  #lobby .slot.closed .slot-field:not(.slot-name){display:none}
-  #lobby .slot-toggle{grid-area:toggle}
+  :is(#lobby,#lanRoom) .slot.closed{grid-template-areas:"toggle name name"}
+  :is(#lobby,#lanRoom) .slot.closed .slot-field:not(.slot-name){display:none}
+  :is(#lobby,#lanRoom) .slot-toggle{grid-area:toggle}
   .slot-name{grid-area:name}
   .slot-control{grid-area:control}
   .slot-civ{grid-area:civ}
@@ -773,8 +777,8 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
   .slot-difficulty{grid-area:difficulty}
   .slot-field>small{display:block;margin-bottom:2px;color:var(--console-lilac);font:600 13px/1.1 var(--console-display)}
   .slot-name>small{display:none}
-  #lobby .fields,.lobby-rules .toggles{grid-template-columns:repeat(2,minmax(0,1fr))}
-  #lobby .field :is(input,select){height:34px}
+  :is(#lobby,#lanRoom) .fields,.lobby-rules .toggles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  :is(#lobby,#lanRoom) .field :is(input,select){height:34px}
 }
 @media(max-width:470px){
   .lobby-navigation{flex-wrap:wrap;justify-content:space-between}
@@ -818,74 +822,13 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .lan-invite-details{border-top:1px solid var(--lan-line);padding-top:8px}
 .lan-invite-details>summary{color:#e0d5ef;font-size:12px;cursor:pointer}
 .lan-invite-details>label,.lan-invite-help{margin-top:8px}
-.lan-section{margin-top:10px;border:1px solid var(--lan-line);border-radius:4px;background:#181728}
-.lan-section>summary{padding:9px 11px;color:#e9dcff;cursor:pointer;font:600 17px/1.15 var(--console-display)}
-.lan-section>summary>span{margin-inline-start:5px;color:var(--console-gold);font:11px var(--mono)}
-.lan-section[open]>summary{border-bottom:1px solid var(--lan-line)}
-.lan-section>div,.lan-section>.lan-ai{padding:9px 11px}
-#lanMapProfile canvas{max-height:210px}
-
-.lan-invite-help{color:#c2b9d4;font-size:12px;line-height:1.4}
 #lanRoomCode{color:var(--console-peach);font:600 22px/1 var(--console-display);letter-spacing:.08em}
-.lan-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px;align-items:start}
-#lan #lanConfig{--panel-accent:var(--console-gold)}
-#lanCommand{container-type:inline-size}
-.lan-profile{display:grid;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--lan-line)}
-.lan-picker{min-width:0;margin:0;padding:0;border:0}
-.lan-picker legend,.lan-roster-head h4{margin:0 0 6px;color:#e9dcff;font:600 17px/1.1 var(--console-display);letter-spacing:.045em;text-transform:uppercase}
-.lan-civ-options,.lan-team-options{display:grid;gap:6px}
-.lan-civ-options{grid-template-columns:repeat(3,minmax(0,1fr))}
-.lan-team-options{grid-template-columns:repeat(4,minmax(0,1fr))}
-.lan-option{position:relative;display:block;min-width:0;cursor:pointer}
-.lan-option-face{
-  position:relative;display:flex;align-items:center;gap:7px;height:100%;min-height:44px;padding:4px 8px;
-  color:#e4dff1;border:1px solid #433952;border-radius:8px 3px 3px 8px;background:#1b192d;
-  font:600 13px/1.12 var(--sans);overflow-wrap:anywhere
-}
-.lan-option:hover .lan-option-face{border-color:var(--choice-color)}
-.lan-option input:checked+.lan-option-face{
-  color:#fff9f0;border-color:var(--choice-color);box-shadow:inset 3px 0 var(--choice-color);
-  background:color-mix(in srgb,var(--choice-color) 18%,#181627)
-}
-.lan-option input:focus-visible+.lan-option-face{outline:2px solid #fff0c5;outline-offset:2px;z-index:1}
-.lan-option input:checked+.lan-option-face::after{
-  content:"";position:absolute;right:4px;top:4px;width:7px;height:4px;border:solid var(--choice-color);
-  border-width:0 0 2px 2px;transform:rotate(-45deg)
-}
-.lan-picker:disabled .lan-option{cursor:default;opacity:.72}
-.lan-civ-badge{flex:none;width:28px;height:28px;image-rendering:pixelated}
-.lan-team-options .lan-option-face{justify-content:center;gap:5px;padding:4px;min-height:47px;font-size:12px}
-.lan-team-swatch{display:inline-block;flex:none;width:13px;height:13px;border:1px solid var(--team-color);border-radius:3px;background:var(--team-color)}
-.lan-team-swatch.lan-no-team{background:linear-gradient(135deg,transparent 42%,var(--team-color) 43% 56%,transparent 57%)}
-#lanTeamHelp,#lanRoomStatus{color:#c2b9d4;font-size:12px}
-#lanTeamHelp{margin-top:7px}
-.lan-roster-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:5px}
-#lanMemberCount{color:#c2b9d4;font:11px var(--mono);white-space:nowrap}
-#lanMembers{display:grid;gap:5px;padding:0;margin:0;list-style:none}
-.lan-member,.lan-member-ai{padding:6px 8px;border:1px solid #352e47;border-radius:4px;background:#1b192a}
-.lan-member{display:grid;align-items:center;gap:8px;grid-template-columns:24px minmax(0,1fr) auto;border-inline-start:3px solid var(--team-color)}
-.lan-member .lan-civ-badge{width:24px;height:24px}
-.lan-member-details{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
-.lan-member-details strong{color:#f3eafa;font-size:13px}
-.lan-member-details small,.lan-member-ai{color:#c2b9d4;font-size:11px}
-.lan-member-team{display:flex;align-items:center;gap:5px;color:#e5dff1;font-size:11px}
-.lan-member-team .lan-team-swatch{width:9px;height:9px;border-radius:2px}
-.lan-offline{opacity:.68}
-#lanSettings .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.lan-ai{margin-bottom:8px}
-#lanSettings .toggles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px}
-#lanSettings .toggles label{display:flex;align-items:center;gap:5px;color:#c9c1da;font-size:12px}
-#lanSettings .toggles input{accent-color:var(--console-peach)}
+#lanRoomStatus{color:#c2b9d4;font-size:12px}
+#lanRoom .lobby-panel{background:var(--console-face)}
+#lanRoom .configuration{--panel-accent:var(--console-gold)}
+#lanRoom .lobby-rules{--panel-accent:var(--console-peach)}
 #lanMessage{min-height:1.4em;margin-top:10px;color:var(--console-gold)}
 #lanMatchStatus{flex:none;font-size:9px}
-@media(max-width:750px){.lan-layout{grid-template-columns:1fr}}
-@container (max-width:370px){
-  .lan-option-face{flex-direction:column;justify-content:center;gap:2px;padding:4px;text-align:center;font-size:12px}
-  .lan-civ-options .lan-option-face{min-height:58px}
-  .lan-team-options{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .lan-team-options .lan-option-face{gap:3px;min-height:55px;padding-inline:2px;font-size:10px;overflow-wrap:normal}
-}
-@container (max-width:275px){.lan-team-options{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:420px){#lanMatchStatus{padding:2px 3px}}
 
 #touchActions{display:none}
@@ -1041,7 +984,7 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 }
 @media(max-width:750px){.mission-scan-key{display:block;margin-top:3px}}
 
-#lanCivAdvantages{min-height:2.7em;margin:6px 0 0;color:#c9c1da;font-size:12px}
+#lanCivAdvantages{margin:8px 4px 2px;color:#c9c1da;font-size:12px}
 .lan-ai-slot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px;margin:0 0 8px;padding:8px;border:1px solid #423b54}
 .lan-ai-slot legend{padding:0 4px;color:#e5dbef;font-size:12px}
 .lan-ai-slot .field:has([data-ai="civ"]){grid-column:1/-1}
