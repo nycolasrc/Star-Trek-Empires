@@ -1110,18 +1110,47 @@ function industrialPort(entity,index) {
   const [portX,portY]=INDUSTRIAL_ART[entity.kind].ports[index];
   const scale=structureSpriteSize(entity)/32;
   const dx=(portX-16)*scale,dy=(portY-16)*scale;
-  const sleeve=1+9/Math.hypot(dx,dy);
-  return {x:entity.x+dx,y:entity.y+dy,outerX:entity.x+dx*sleeve,outerY:entity.y+dy*sleeve};
+  const x=entity.x+dx,y=entity.y+dy;
+  const clearance=16*scale+9;
+  const outer=Math.abs(dx)>Math.abs(dy)?{x:entity.x+Math.sign(dx)*clearance,y}:
+    {x,y:entity.y+Math.sign(dy)*clearance};
+  return {x,y,outer};
+}
+function industrialPipeRoute(post,refinery,socket) {
+  const source=industrialPort(post,socket),target=industrialPort(refinery,0);
+  const a=source.outer,b=target.outer;
+  const boxes=[post,refinery].map(entity=>{
+    const half=structureSpriteSize(entity)/2+4;
+    return {left:entity.x-half,right:entity.x+half,top:entity.y-half,bottom:entity.y+half};
+  });
+  const left=Math.min(...boxes.map(box=>box.left))-5,right=Math.max(...boxes.map(box=>box.right))+5;
+  const top=Math.min(...boxes.map(box=>box.top))-5,bottom=Math.max(...boxes.map(box=>box.bottom))+5;
+  const candidates=[...[(a.x+b.x)/2,a.x,b.x,left,right].map(x=>[a,{x,y:a.y},{x,y:b.y},b]),
+    ...[(a.y+b.y)/2,a.y,b.y,top,bottom].map(y=>[a,{x:a.x,y},{x:b.x,y},b])];
+  const cost=route=>route.slice(1).reduce((sum,p,index)=>{
+    const q=route[index];
+    const length=Math.abs(p.x-q.x)+Math.abs(p.y-q.y);
+    if(!length) return sum;
+    const crosses=boxes.some(box=>p.x===q.x?
+      p.x>box.left&&p.x<box.right&&Math.max(p.y,q.y)>box.top&&Math.min(p.y,q.y)<box.bottom:
+      p.y>box.top&&p.y<box.bottom&&Math.max(p.x,q.x)>box.left&&Math.min(p.x,q.x)<box.right);
+    return sum+length+6+(crosses?10000:0);
+  },0);
+  let route,best=Infinity;
+  for(const candidate of candidates) {
+    const score=cost(candidate);
+    if(score<best) {route=candidate;best=score;}
+  }
+  return [source,...route,target];
 }
 function industrialPipe(ctx,post,refinery,socket,t,preview=false) {
   const step=1/view.zoom;
-  const source=industrialPort(post,socket);
-  const target=industrialPort(refinery,0);
+  const [source,...route]=industrialPipeRoute(post,refinery,socket);
   const color=RES[BUILD[refinery.kind].refines].color;
   ctx.save();
-  ctx.lineJoin='round';ctx.lineCap='round';
-  ctx.beginPath();ctx.moveTo(source.x,source.y);ctx.lineTo(source.outerX,source.outerY);
-  ctx.lineTo(target.outerX,target.outerY);ctx.lineTo(target.x,target.y);
+  ctx.lineJoin='miter';ctx.lineCap='butt';
+  ctx.beginPath();ctx.moveTo(source.x,source.y);
+  for(const point of route) ctx.lineTo(point.x,point.y);
   if(preview) {
     ctx.strokeStyle=color+'a0';ctx.lineWidth=2*step;ctx.setLineDash([5*step,5*step]);ctx.stroke();
   } else {
@@ -1140,7 +1169,7 @@ function drawRefineryPipes(ctx,viewer,[left,top,right,bottom],t) {
     const post=at(id);
     if(!visibleEntity(viewer,post)) continue;
     for(const [socket,refinery] of refineries.entries()) {
-      const margin=Math.max(post.r,refinery.r)+12;
+      const margin=Math.max(structureSpriteSize(post),structureSpriteSize(refinery))/2+12;
       if(Math.max(post.x,refinery.x)+margin<left||Math.min(post.x,refinery.x)-margin>right||
         Math.max(post.y,refinery.y)+margin<top||Math.min(post.y,refinery.y)-margin>bottom||
         !visibleEntity(viewer,refinery)) continue;

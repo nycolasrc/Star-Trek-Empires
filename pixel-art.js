@@ -434,6 +434,7 @@ function meteorSprite(meteor) {
 // Hull contours use a normalized grid. The plan for each civilization sets the
 // silhouette, while the equipment inside each deck identifies the facility.
 const STATION_HULLS = {
+  round:[[-1,-4],[1,-4],[2.8,-3],[4,-1],[4,1],[2.8,3],[1,4],[-1,4],[-2.8,3],[-4,1],[-4,-1],[-2.8,-3]],
   ring:[[-2,-4],[2,-4],[4,-2],[4,2],[2,4],[-2,4],[-4,2],[-4,-2]],
   block:[[-4,-4],[3,-4],[4,-3],[4,4],[-3,4],[-4,3]],
   keel:[[0,-4],[2,-3],[4,0],[3,3],[1,4],[-1,4],[-3,3],[-4,0],[-2,-3]],
@@ -466,7 +467,6 @@ const STATION_EQUIPMENT = {
   ore:['aa.aa','a@.a@','oo.oo','a@.a@','aa.aa'],
   intake:['oo...oo','aao.oaa','.o@.@o.','..@.@..','...o...','..ooo..'],
   furnace:['.ooo.','oaoao','oa@ao','oaoao','oa@ao','oaoao','.ooo.'],
-  prism:['..o..','..a..','.o@o.','.a@a.','oa@@o','.o@o.','..o..'],
   separator:['.aaa.','ao.oa','a.@.a','ao.oa','.aaa.']
 };
 const COMMAND_BRIDGES = [
@@ -562,32 +562,26 @@ const STATION_ART = {
   ]
 };
 
+const REFINERY_ART = {
+  ports:[[16,28]],
+  rails:[[[4,13],[4,24],[16,24],[16,28]],[[28,13],[28,24],[16,24]],
+    [[8,20],[24,20]],[[11,8],[11,13],[21,13],[21,8]]],
+  decks:[[7,15,10,16,'bar','furnace'],[25,15,10,16,'bar','furnace'],
+    [16,19,10,10,'ring','separator']]
+};
+const REFINERY_SIGNS = {
+  0:['...ooo.','..o@@o.','.o@@@o.','o@@@oo.','ooooo..'],
+  2:['...o...','..o@o..','..o@o..','.oo@oo.','..ooo..','...o...'],
+  3:['...o...','.o.o.o.','..o@o..','oo@@@oo','..ooo..','...o...']
+};
 const INDUSTRIAL_ART = {
   post:{
-    ports:[[16,4],[27,23],[5,23]],
-    rails:[[[16,4],[8,6],[4,12],[5,23],[10,28],[22,28],[27,23],[28,12],[24,6],[16,4]],
-      [[5,23],[10,17],[22,17],[27,23]],[[16,4],[16,11]]],
-    decks:[[8,13,10,15,'block','ore'],[24,13,10,15,'block','ore'],[16,25,14,8,'bar','freight'],
-      [16,15,18,19,'keel','intake']]
+    ports:[[16,4],[28,19],[4,19]],
+    rails:[[[16,4],[16,13]],[[4,19],[28,19]]],
+    decks:[[16,17,28,28,'round','separator'],[8,19,8,10,'bar','ore'],[24,19,8,10,'bar','ore'],
+      [16,16,17,18,'round','intake']]
   },
-  refinery:{
-    ports:[[16,27]],
-    rails:[[[8,6],[24,6],[24,22],[8,22],[8,6]],[[8,22],[16,27],[24,22]]],
-    decks:[[16,8,10,9,'bar','sensors'],[16,22,14,10,'block','freight'],
-      [8,14,13,21,'block','furnace'],[24,14,13,21,'block','furnace']]
-  },
-  refinery_crystal:{
-    ports:[[16,28]],
-    rails:[[[5,15],[8,21],[16,28],[24,21],[27,15]],[[8,12],[16,8],[24,12]]],
-    decks:[[7,18,10,14,'keel','prism'],[25,18,10,14,'keel','prism'],[16,24,11,10,'keel','cells'],
-      [16,12,16,23,'keel','prism']]
-  },
-  refinery_rare:{
-    ports:[[16,27]],
-    rails:[[[6,7],[26,7],[26,23],[16,27],[6,23],[6,7]],[[6,7],[26,23]],[[26,7],[6,23]]],
-    decks:[[6,7,10,10,'ring','separator'],[26,7,10,10,'ring','separator'],[6,23,10,10,'ring','cells'],
-      [26,23,10,10,'ring','cells'],[16,15,18,18,'ring','separator']]
-  }
+  ...Object.fromEntries(MINERAL_REFINERIES.map(kind=>[kind,REFINERY_ART]))
 };
 const hasStationArt=kind=>Object.hasOwn(STATION_ART,kind)||Object.hasOwn(INDUSTRIAL_ART,kind);
 
@@ -664,6 +658,15 @@ function paintStation(ctx,civ,kind,fleetColor) {
     mark(x-2,y-2,4,4,light);
     mark(x-2,y-2,3,3,well);
     mark(x-1,y-1,2,2,signal);
+  }
+  const sign=REFINERY_SIGNS[BUILD[kind].refines];
+  if(sign) {
+    mark(10,1,12,10,shadow);
+    mark(11,2,10,8,display);
+    mark(12,3,8,6,'#111827');
+    for(const [row,pixels] of sign.entries()) for(const [column,pixel] of [...pixels].entries()) {
+      if(pixel!=='.') mark(12+column,3+row,1,1,pixel==='@'?'#f4fff0':signal);
+    }
   }
   ctx.imageSmoothingEnabled=false;
   ctx.drawImage(cell,0,0,ctx.canvas.width,ctx.canvas.height);
