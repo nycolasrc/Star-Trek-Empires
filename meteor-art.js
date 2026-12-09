@@ -6,7 +6,8 @@ function drawMeteorPing(ctx,x,y,step,meteor) {
   ctx.strokeStyle='rgba(255,139,103,'+(.48+(1-pulse)*.40)+')';
   ctx.lineWidth=step;
   circle(ctx,x,y,mark+(2+4*pulse)*step);ctx.stroke();
-  ctx.fillStyle='#ffc395';
+  const opacity=prefs.motion?.22+.78*pulse:1;
+  ctx.fillStyle='rgba(255,195,149,'+opacity+')';
   ctx.beginPath();ctx.moveTo(x,y-mark);ctx.lineTo(x+mark,y);ctx.lineTo(x,y+mark);ctx.lineTo(x-mark,y);ctx.closePath();ctx.fill();
 }
 
