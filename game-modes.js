@@ -70,6 +70,7 @@ function timedScore(player) {
 
 function modeStandings(goal) {
   if(goal==='timed'&&game.timedStandings) return [...game.timedStandings];
+  if(goal==='domination') return dominationStandings();
   const teams=new Map();
   for(const player of game.players) {
     const owner=teamOwner(player);
@@ -83,6 +84,26 @@ function modeStandings(goal) {
     teams.get(cell.owner).score++;
   }
   return [...teams.values()].sort((a,b)=>b.score-a.score||a.owner-b.owner);
+}
+
+function dominationStandings() {
+  const counts=dominationCounts();
+  const active=game.players.filter(player=>!player.defeated);
+  const standings=new Map();
+  for(const player of active) {
+    const {total,allies}=dominationStanding(player.id,counts);
+    const coalition=[player,...allies].sort((a,b)=>a.id-b.id);
+    const key=coalition.map(member=>member.id).join(',');
+    if(!standings.has(key)) {
+      const originalTeam=player.team&&allies.every(member=>member.team===player.team)&&
+        coalition.length===active.filter(member=>member.team===player.team).length;
+      const owner=originalTeam?teamOwner(player):player.id;
+      const label=originalTeam?'Equipe '+player.team:coalition.map(member=>member.name).join(' + ');
+      standings.set(key,{owner,score:total,label,members:[]});
+    }
+    standings.get(key).members.push(player.id);
+  }
+  return [...standings.values()].sort((a,b)=>b.score-a.score||a.owner-b.owner);
 }
 
 function hordeGoal() {

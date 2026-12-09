@@ -683,22 +683,26 @@ function refreshFleetTotals(owner) {
 }
 function missionStandings(goal,viewer) {
   const timed=goal==='timed';
+  const domination=goal==='domination';
   const standings=modeStandings(goal);
   const leadingScore=timed?standings.find(team=>team.active)?.score:null;
   const tied=timed&&standings.filter(team=>team.active&&team.score===leadingScore).length>1;
   if(timed) standings.sort((a,b)=>Number(b.active)-Number(a.active));
   const ownTeam=teamOwner(viewer);
-  const cells=timed?0:paintGridSize(game.size)**2;
+  const cells=goal==='paint'?paintGridSize(game.size)**2:0;
+  const required=domination?dominationRequired():0;
   const rows=standings.map(team=>{
     const player=faction(team.owner);
-    const teamLabel=player.team?'Equipe '+player.team:player.name;
-    const label=teamLabel+(team.owner===ownTeam?' (sua)':'');
-    const score=timed?number(team.score)+' pts':
+    const teamLabel=team.label||(player.team?'Equipe '+player.team:player.name);
+    const own=domination?team.members.includes(viewer.id)||viewer.defeated&&game.config.locked&&team.owner===ownTeam:
+      team.owner===ownTeam;
+    const label=teamLabel+(own?' (sua)':'');
+    const score=timed?number(team.score)+' pts':domination?number(team.score)+' / '+number(required):
       (Math.floor(team.score*10000/cells)/100).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
     if(!timed) {
       const color=/^#(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(player.color)?player.color:'#8295ab';
-      return '<li class="mission-standing paint-standing" style="--paint-color:'+color+'">'+
-        '<span class="paint-swatch" aria-hidden="true"></span>'+
+      return '<li class="mission-standing colored-standing" style="--standing-color:'+color+'">'+
+        '<span class="standing-swatch" aria-hidden="true"></span>'+
         '<span title="'+safe(label)+'">'+safe(label)+'</span><b>'+score+'</b></li>';
     }
     let status='';
@@ -707,8 +711,8 @@ function missionStandings(goal,viewer) {
     return '<li class="mission-standing"><i aria-hidden="true" style="background:'+safe(player.color)+'"></i>'+
       '<span title="'+safe(label)+'">'+safe(label)+'</span>'+status+'<b>'+score+'</b></li>';
   }).join('');
-  return '<ul class="mission-standings '+(timed?'timed-standings':'paint-standings')+'" aria-label="'+
-    (timed?'Pontuação por equipe':'Área pintada por equipe')+'">'+rows+'</ul>';
+  return '<ul class="mission-standings '+(timed?'timed-standings':'colored-standings')+'" aria-label="'+
+    (timed?'Pontuação por equipe':domination?'Planetas dominados por equipe':'Área pintada por equipe')+'">'+rows+'</ul>';
 }
 function refreshHud(force=false) {
   if(!game||$('operation').hidden) return;
@@ -854,15 +858,10 @@ function refreshHud(force=false) {
   const title=game.mission?.name||{conquest:'Conquista',domination:'Dominação por planetas',economy:'Supremacia econômica',science:'Supremacia científica',sandbox:'Partida livre'}[game.config.victory]||EXTRA_MODES.find(([id])=>id===game.config.victory)?.[1];
   const goal=game.mission?.goal||game.config.victory;
   if(goal==='domination') {
-    const {own,allied,total:controlled,hasAllies}=dominationStanding(p.id);
-    const totalPlanets=game.planetCount??game.planets.length;
-    const percent=Math.floor(controlled*100/totalPlanets);
     const required=dominationRequired();
-    updateMarkup($('mission'),'<b>'+title+'</b><br>'+(hasAllies?'Equipe · ':'')+number(controlled)+' / '+number(totalPlanets)+' planetas · '+percent+'%'+
-      (hasAllies?'<br>Você '+number(own)+' · Aliados '+number(allied):'')+
-      '<br>Meta '+dominationPercent(game.config.domination)+'% · '+number(required)+(required===1?' planeta':' planetas')+
-      '<progress value="'+controlled+'" max="'+required+'" aria-label="Progresso da dominação"></progress>'+
-      '<span class="mission-scan-key">Em escaneamento</span>'+treatyLabel);
+    updateMarkup($('mission'),'<b>'+title+'</b><br>Meta <b>'+number(required)+(required===1?' planeta':' planetas')+
+      '</b> ('+dominationPercent(game.config.domination)+'%)'+treatyLabel+missionStandings(goal,p)+
+      '<span class="mission-scan-key">Em escaneamento</span>');
     return;
   }
   if(goal==='paint') {

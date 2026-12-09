@@ -1689,7 +1689,7 @@ function dominationStanding(owner,counts=dominationCounts()) {
   const allies=game.players.filter(player=>!player.defeated&&player.id!==owner&&ally(owner,player.id));
   const own=counts.get(owner)||0;
   const allied=sum(allies.map(player=>counts.get(player.id)||0));
-  return {own,allied,total:own+allied,hasAllies:allies.length>0};
+  return {own,allied,total:own+allied,hasAllies:allies.length>0,allies};
 }
 const dominationRequired=()=>Math.ceil((game.planetCount??game.planets.length)*dominationPercent(game.config.domination)/100);
 function deliverCargo(unit,dt) {
