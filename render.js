@@ -424,8 +424,11 @@ function drawWorld() {
     ctx.fillStyle='#79eeee25';ctx.strokeStyle='#8ef2e9ba';ctx.lineWidth=1;
     ctx.fillRect(startX,startY,x-startX,y-startY);ctx.strokeRect(startX+.5,startY+.5,x-startX,y-startY);
   }
-  if(!$('bottomHud').hidden&&(game.time>=miniAt||ui.miniDirty||ui.paused&&renderTime%1<.025)&&$('mini').clientWidth) {
-    miniAt=game.time+(game.meteors.length ? .11 : .37);ui.miniDirty=false;drawMini(attackTargets,surveys);
+  if(!$('bottomHud').hidden&&(renderTime>=miniAt||ui.miniDirty)&&$('mini').clientWidth) {
+    const interval=game.meteors.length ? .11 : ui.paused ? 1 : .37;
+    miniAt=renderTime+interval;
+    ui.miniDirty=false;
+    drawMini(attackTargets,surveys);
   }
 }
 function drawConversionAreas(ctx,owner,[left,top,right,bottom]) {

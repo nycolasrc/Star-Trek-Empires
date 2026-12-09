@@ -1,13 +1,12 @@
 const meteorPulse = meteor => prefs.motion?.5+.5*Math.sin(game.time*6.3+(meteor.seed%100)*.11):.62;
 
 function drawMeteorPing(ctx,x,y,step,meteor) {
-  const pulse=meteorPulse(meteor);
+  const bright=(renderTime+(meteor.seed%100)*.012)%1.2<.52;
   const mark=(3+meteor.type)*step;
-  ctx.strokeStyle='rgba(255,139,103,'+(.48+(1-pulse)*.40)+')';
+  ctx.strokeStyle=bright?'#ff8b67e6':'#ff8b6766';
   ctx.lineWidth=step;
-  circle(ctx,x,y,mark+(2+4*pulse)*step);ctx.stroke();
-  const opacity=prefs.motion?.22+.78*pulse:1;
-  ctx.fillStyle='rgba(255,195,149,'+opacity+')';
+  circle(ctx,x,y,mark+3*step);ctx.stroke();
+  ctx.fillStyle=bright?'#ffc395':'#ffc39542';
   ctx.beginPath();ctx.moveTo(x,y-mark);ctx.lineTo(x+mark,y);ctx.lineTo(x,y+mark);ctx.lineTo(x-mark,y);ctx.closePath();ctx.fill();
 }
 
