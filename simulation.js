@@ -2607,7 +2607,7 @@ function updateEvent() {
     game.hazardUntil=0;
   } else {
     for(const planet of game.planets.filter(p=>p.hazard)) planet.pulse=game.time+1.2;
-    for(const player of game.config.lan?game.players:[human()]) notifyPlayer(player.id,'Tempestade iônica · anomalias reduzem temporariamente a extração.','warn');
+    for(const player of game.config.lan?game.players:[human()]) notifyPlayer(player.id,'Tempestade iônica · anomalias reduzem temporariamente a extração.','warn','ionStorm');
   }
 }
 function tick(dt) {

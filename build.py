@@ -26,6 +26,7 @@ html = html.replace('/*STYLES*/', styles)
 javascript = javascript.replace('/*RESULT_MUSIC*/', data_url(assets / 'result-music.mp3', 'audio/mpeg'))
 javascript = javascript.replace('/*RED_ALERT*/', data_url(assets / 'red-alert.mp3', 'audio/mpeg'))
 javascript = javascript.replace('/*YELLOW_ALERT*/', data_url(assets / 'yellow-alert.mp3', 'audio/mpeg'))
+javascript = javascript.replace('/*ION_STORM*/', data_url(assets / 'ion-storm.mp3', 'audio/mpeg'))
 html = html.replace('/*SCRIPTS*/', javascript)
 (root / 'combined.js').write_text(javascript)
 temporary = root / 'meridiano-estelar.html.tmp'
