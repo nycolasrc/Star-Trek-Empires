@@ -464,6 +464,7 @@ const STATION_EQUIPMENT = {
   core:['.ooo.','oa@ao','o@@@o','oa@ao','.ooo.'],
   beacon:['.@.','oao','.o.'],
   ore:['aa.aa','a@.a@','oo.oo','a@.a@','aa.aa'],
+  intake:['oo...oo','aao.oaa','.o@.@o.','..@.@..','...o...','..ooo..'],
   furnace:['.ooo.','oaoao','oa@ao','oaoao','oa@ao','oaoao','.ooo.'],
   prism:['..o..','..a..','.o@o.','.a@a.','oa@@o','.o@o.','..o..'],
   separator:['.aaa.','ao.oa','a.@.a','ao.oa','.aaa.']
@@ -564,9 +565,10 @@ const STATION_ART = {
 const INDUSTRIAL_ART = {
   post:{
     ports:[[16,4],[27,23],[5,23]],
-    rails:[[[16,4],[16,13],[27,23]],[[16,13],[5,23]],[[5,23],[16,26],[27,23]]],
-    decks:[[8,14,10,9,'bar','ore'],[24,14,10,9,'bar','ore'],[16,24,13,10,'bar','ore'],
-      [16,16,16,16,'ring','separator']]
+    rails:[[[16,4],[8,6],[4,12],[5,23],[10,28],[22,28],[27,23],[28,12],[24,6],[16,4]],
+      [[5,23],[10,17],[22,17],[27,23]],[[16,4],[16,11]]],
+    decks:[[8,13,10,15,'block','ore'],[24,13,10,15,'block','ore'],[16,25,14,8,'bar','freight'],
+      [16,15,18,19,'keel','intake']]
   },
   refinery:{
     ports:[[16,27]],
