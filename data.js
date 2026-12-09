@@ -50,13 +50,13 @@ const RICH_MAP_DENSITY = 1.28;
 const MAX_PLANETS = Math.round(WORLD.at(-1)[3]*PLANET_DENSITIES.at(-1)[0]*RICH_MAP_DENSITY);
 const MAX_PLANET_RADIUS = 240;
 const MAPS = [
-  ['frontier','Fronteira Galáctica','Sistemas dispersos e espaço para expansão gradual.'],
-  ['core','Núcleo Galáctico','As reservas mais ricas se concentram no centro.'],
-  ['islands','Arquipélago Estelar','Aglomerados isolados por grandes distâncias.'],
-  ['void','Grande Vazio','Reservas escassas em um mapa esparso.'],
-  ['rich','Universo Abundante','Alta densidade de planetas e reservas volumosas.'],
-  ['hostile','Fronteiras Hostis','Anomalias interferem nas operações locais.'],
-  ['quadrants','Quadrantes Galácticos','Regiões iniciais separadas por corredores neutros.'],
+  ['frontier','Fronteira Galáctica','Mapa padrão, com planetas distribuídos pelo mapa e espaço para expandir.'],
+  ['core','Núcleo Galáctico','A maioria dos planetas se concentra no centro, onde também ficam as reservas mais ricas.'],
+  ['islands','Arquipélago Estelar','Ilhas de planetas separadas por grandes trechos de espaço aberto.'],
+  ['void','Grande Vazio','Um anel externo de planetas cerca um centro quase vazio.'],
+  ['rich','Universo Abundante','Uma faixa sinuosa de planetas ricos atravessa o mapa como uma muralha.'],
+  ['hostile','Fronteiras Hostis','Dois cinturões diagonais de planetas e anomalias se cruzam.'],
+  ['quadrants','Quadrantes Galácticos','Planetas concentrados nos quatro cantos, separados por corredores em cruz.'],
   ['random','Universo Aleatório','A semente combina perfis de galáxia.']
 ];
 const PLANETS = [

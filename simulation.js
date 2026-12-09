@@ -29,6 +29,35 @@ function playerStarts(slots, size, config, mode, random) {
   });
 }
 
+function galaxyPlanetSite(style,random,clusters,orientation) {
+  const u=random(),v=random();
+  if(style==='core'&&random()<.90) {
+    const angle=u*TAU,radius=.34*Math.sqrt(v);
+    return [.5+Math.cos(angle)*radius,.5+Math.sin(angle)*radius];
+  }
+  if(style==='islands'&&random()<.94) {
+    const [x,y]=choose(random,clusters);
+    const angle=u*TAU,radius=.108*Math.sqrt(v);
+    return [x+Math.cos(angle)*radius,y+Math.sin(angle)*radius];
+  }
+  if(style==='void'&&random()<.96) {
+    const angle=u*TAU,radius=.31+.16*v;
+    return [.5+Math.cos(angle)*radius,.5+Math.sin(angle)*radius];
+  }
+  if(style==='rich'&&random()<.88) {
+    const across=.5+.13*Math.sin(u*TAU)+(v-.5)*.18;
+    return orientation?[u,across]:[across,u];
+  }
+  if(style==='hostile'&&random()<.87) {
+    const across=(random()<.5?u:1-u)+(v-.5)*.20;
+    return [u,across];
+  }
+  if(style==='quadrants') {
+    return [(random()<.5?.06:.65)+u*.29,(random()<.5?.06:.65)+v*.29];
+  }
+  return [u,v];
+}
+
 function generateGalaxy(config, slots) {
   const seed=hash(config.seed) || 732;
   const random=seeded(seed);
@@ -40,10 +69,9 @@ function generateGalaxy(config, slots) {
   const planets=[];
   const placement=new Sectors(430);
   const count=Math.round((low+(high-low)*random())*config.density*(mode==='void'?.70:mode==='rich'?RICH_MAP_DENSITY:1));
-  const groups=range(Math.max(3,Math.floor(count/(mode==='islands'?9:12))),()=>({
-    x:(.1+.8*random())*size,y:(.1+.8*random())*size, radius:(.025+.065*random())*size,
-    type:Math.floor(random()*8),rich:.68+random()*.62
-  }));
+  const clusters=[[.21,.21],[.50,.17],[.79,.23],[.27,.51],[.73,.51],[.22,.79],[.51,.83],[.79,.78]]
+    .map(([x,y])=>[x+(random()-.5)*.09,y+(random()-.5)*.09]);
+  const orientation=random()<.5;
   const names=['Astra','Aurora','Cígnia','Ceres','Dione','Érebo','Fornax','Helion','Ítaca','Kairon','Kepler','Lira','Mérion','Nexora','Nimbo','Orion','Palas','Quíron','Rigel','Sargas','Talassa','Therion','Umbra','Véspera','Vulpis','Xênia','Zênite'];
   const endings=['Prime','II','III','IV','V','Sul','Norte','Epsilon','Ômega'];
   const used=new Set();
@@ -94,12 +122,19 @@ function generateGalaxy(config, slots) {
     }
   }
   const giantRandom=seeded(hash(config.seed+':giantes'));
-  for(let slot=0;slot<=config.size&&planets.length<count;slot++) {
-    if(giantRandom()>=.32+config.size*.025) continue;
+  const minimumGiants=config.size===0?1:2;
+  let giantCount=0;
+  for(let slot=0;slot<Math.max(minimumGiants,config.size+1);slot++) {
+    if(slot>=minimumGiants&&giantRandom()>=.32+config.size*.025) continue;
     const type=choose(giantRandom,[0,2,3,4,5,6,7,8]);
-    for(let attempt=0;attempt<24;attempt++) {
-      const x=size*(.08+.84*giantRandom()),y=size*(.08+.84*giantRandom());
-      if(add(x,y,type,3.6,null,[0,1,2,3],true)) break;
+    for(let attempt=0;attempt<48;attempt++) {
+      const [x,y]=galaxyPlanetSite(mode,giantRandom,clusters,orientation);
+      if(add(x*size,y*size,type,3.6,null,[0,1,2,3],true)) {giantCount++;break;}
+    }
+  }
+  for(let y=300;giantCount<minimumGiants&&y<size-267;y+=180) {
+    for(let x=300;giantCount<minimumGiants&&x<size-267;x+=180) {
+      if(add(x,y,5,3.6,null,[0,1,2,3],true)) giantCount++;
     }
   }
   const smallRandom=seeded(hash(config.seed+':pequenos'));
@@ -107,25 +142,11 @@ function generateGalaxy(config, slots) {
   let smallCount=0;
   for(let tries=0;planets.length<count&&tries<count*95;tries++) {
     const style=tries%3===0?alternate:mode;
-    const group=choose(random,groups);
-    let x=random()*size,y=random()*size,rich=.74+.49*random();
-    let type=random()<.028?8:Math.floor(random()*8);
-    if(random()<(style==='islands'?.95:style==='void'?.11:.58)) {
-      const rotation=random()*TAU;
-      const offset=group.radius*Math.sqrt(random());
-      x=group.x+Math.cos(rotation)*offset;
-      y=group.y+Math.sin(rotation)*offset;
-      rich*=group.rich;
-      if(random()<.35) type=group.type;
-    }
-    if(style==='core') {
-      if(random()<.34) {
-        x=size*(.24+.52*random());
-        y=size*(.24+.52*random());
-      }
-      rich*=1+Math.max(0,1-Math.hypot(x-size/2,y-size/2)/(size*.44))*1.85;
-    }
-    if(style==='quadrants'&&(Math.abs(x-size/2)<size*.044||Math.abs(y-size/2)<size*.044)&&random()<.7) continue;
+    const [px,py]=galaxyPlanetSite(style,random,clusters,orientation);
+    const x=px*size,y=py*size;
+    let rich=.74+.49*random();
+    const type=random()<.028?8:Math.floor(random()*8);
+    if(style==='core') rich*=1+Math.max(0,1-Math.hypot(px-.5,py-.5)/.44)*1.85;
     if(style==='rich') rich*=1.45;
     if(type===8) rich*=1.6;
     if(random()<.022) rich*=1.55;

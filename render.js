@@ -521,11 +521,48 @@ function drawCoordinates(ctx,left,top,right,bottom) {
   ctx.stroke();
   ctx.strokeStyle='#59859c65';ctx.strokeRect(0,0,game.size,game.size);
 }
+function fogRaster(owner,mini=false) {
+  const allies=game.config.vision?game.players.filter(player=>player.id!==owner&&ally(owner,player.id)):[];
+  const key=[runtime.visionVersion,owner,...allies.map(player=>player.id)].join(':');
+  const cache=runtime.fogRasters??={};
+  const slot=mini?'mini':'world';
+  const previous=cache[slot];
+  if(previous?.key===key) return previous.canvas;
+  const canvas=previous?.canvas??document.createElement('canvas');
+  const n=game.fogCells;
+  if(canvas.width!==n||canvas.height!==n) canvas.width=canvas.height=n;
+  const ctx=canvas.getContext('2d');
+  const image=previous?.image?.width===n?previous.image:ctx.createImageData(n,n);
+  const pixels=new Uint32Array(image.data.buffer);
+  // ImageData stores bytes as RGBA.
+  const palette=mini?[0,0xff352312,0xff45351c]:[0xaa140a06,0x541b0e08,0x15433f27];
+  const visible=runtime.fog.get(owner),explored=faction(owner).explored;
+  const layers=allies.map(player=>({visible:runtime.fog.get(player.id),explored:player.explored}));
+  for(let i=0;i<pixels.length;i++) {
+    let level=visible[i]?2:explored[i];
+    for(let layer=0;level<2&&layer<layers.length;layer++) {
+      const other=layers[layer];
+      level=other.visible[i]?2:Math.max(level,other.explored[i]);
+    }
+    pixels[i]=palette[level];
+  }
+  ctx.putImageData(image,0,0);
+  cache[slot]={key,canvas,image};
+  return canvas;
+}
 function drawFog(ctx,owner,left,top,right,bottom) {
   if(game.config.visibility==='full'||hasGalacticVision(owner)) return;
   const n=game.fogCells;
   const x0=clamp(Math.floor(left/FOG_SIZE),0,n), x1=clamp(Math.ceil(right/FOG_SIZE),0,n);
   const y0=clamp(Math.floor(top/FOG_SIZE),0,n), y1=clamp(Math.ceil(bottom/FOG_SIZE),0,n);
+  if((x1-x0)*(y1-y0)>12000) {
+    const width=x1-x0,height=y1-y0;
+    ctx.save();
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(fogRaster(owner),x0,y0,width,height,x0*FOG_SIZE,y0*FOG_SIZE,width*FOG_SIZE,height*FOG_SIZE);
+    ctx.restore();
+    return;
+  }
   for(let y=y0;y<y1;y++) {
     let x=x0;
     while(x<x1) {
@@ -605,8 +642,8 @@ function drawPlanet(ctx,p,level,thin,t,survey) {
       if(selected||ui.routes&&p.assigned.length) label(level===1?'Sinal desconhecido':p.name,'#dfebff',p.y+12/view.zoom);
       return;
     }
-    if(view.zoom<.015&&!selected&&!survey&&!depleted&&!(ui.routes&&p.assigned.length)) {
-      const size=(ownScan?3:level>=2?2.4:1.6)/view.zoom;
+    if(radius*view.zoom<3&&!selected&&!survey&&!depleted&&!(ui.routes&&p.assigned.length)) {
+      const size=(level>=2&&p.giant?4:ownScan?3:level>=2?2.4:1.6)/view.zoom;
       ctx.fillStyle=ownScan?'#77d9bc':level>=2?'#dac092':'#64778c';
       ctx.fillRect(p.x-size/2,p.y-size/2,size,size);
       return;
@@ -1346,7 +1383,12 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
   ctx.fillStyle='#0d1929';ctx.fillRect(m.x,m.y,m.d,m.d);
   const n=game.fogCells;
   const step=m.d/n;
-  if(game.config.visibility!=='full'&&!hasGalacticVision(p.id)) for(let y=0;y<n;y++) {
+  if(game.config.visibility!=='full'&&!hasGalacticVision(p.id)&&n>=192) {
+    ctx.save();
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(fogRaster(p.id,true),m.x,m.y,m.d,m.d);
+    ctx.restore();
+  } else if(game.config.visibility!=='full'&&!hasGalacticVision(p.id)) for(let y=0;y<n;y++) {
     let i=0;
     while(i<n) {
       const level=fogCell(p.id,y*n+i);

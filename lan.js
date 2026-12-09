@@ -236,6 +236,7 @@ function applyLanFrame(connection,frame) {
     for(const player of game.players) player.explored=new Uint8Array(game.fogCells**2);
     initRuntime();
   }
+  if(frame.records.fog.length) runtime.visionVersion++;
   for(const [id,fog] of frame.records.fog) if(fog) {
     faction(id).explored=unpackLanFog(fog.explored,game.fogCells**2);
     runtime.fog.set(id,unpackLanFog(fog.visible,game.fogCells**2));
