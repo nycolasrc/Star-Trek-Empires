@@ -1998,9 +1998,14 @@ function destroy(target) {
   }
   reindex();
 }
-function scuttleShip(owner,ship) {
-  if(game.result||game.lanWinners||faction(owner)?.defeated||!alive(ship)||ship.owner!==owner||ship.structure||!UNIT[ship.kind]) return false;
-  destroy(ship);
+function canScuttle(owner,target) {
+  const player=faction(owner);
+  return player&&!player.defeated&&!game.result&&!game.lanWinners&&alive(target)&&target.owner===owner&&
+    Object.hasOwn(target.structure?BUILD:UNIT,target.kind);
+}
+function scuttleEntity(owner,target) {
+  if(!canScuttle(owner,target)) return false;
+  destroy(target);
   return true;
 }
 const protectedByConversionArea = target => Boolean(target.structure&&enemyConversionPort(target));

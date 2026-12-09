@@ -110,6 +110,17 @@ function surveyProgress(owner,planet,scanners,{showRates=false}={}) {
 function selectedEntities() {
   return [...ui.selected].map(at).filter(e=>alive(e)&&e.owner===human().id);
 }
+function selectedScuttleTarget(entities=selectedEntities()) {
+  if(entities.length!==1||ui.planet!==null||ui.meteor!==null||ui.star||ui.inspectedEntity!==null) return null;
+  const [target]=entities;
+  return canScuttle(human().id,target)?target:null;
+}
+function scuttleSelection() {
+  const target=selectedScuttleTarget();
+  if(!target||!gameAction('scuttle',{entity:target.id},()=>scuttleEntity(human().id,target))) return false;
+  refreshHud(true);
+  return true;
+}
 function controlGroup(index) {
   const ids=game.groups[index];
   return Array.isArray(ids)?ids.map(at).filter(entity=>alive(entity)&&entity.owner===human().id):[];
@@ -764,6 +775,7 @@ function refreshHud(force=false) {
     updateMarkup($('stock'),stock);
     $('inspectorLabel').textContent=planet?'INTELIGÊNCIA PLANETÁRIA':targetMeteor?'AMEAÇA ORBITAL':
       ui.star?'RISCO ESTELAR':inspected?(inspected.structure?'CONSTRUÇÃO':'NAVE'):'SELEÇÃO';
+    $('scuttleButton').hidden=!selectedScuttleTarget(entities);
     const selection=planet?planetPanel(planet,known(p.id,planet)):targetMeteor?meteorPanel(targetMeteor):
       ui.star?starPanel(ui.star):inspected?foreignEntityPanel(inspected,p.id):entitiesPanel(entities);
     const busy=updateMarkup($('selectionInfo'),selection);
@@ -815,7 +827,7 @@ function refreshHud(force=false) {
       });
       commands='<div class="cmd-grid build-grid">'+cards.join('')+cmd('cancelMode','Voltar','Comandos da seleção')+'</div>';
     } else if(entities[0]?.structure) commands=facilityCommands(entities.filter(e=>e.structure&&e.kind===entities[0].kind));
-    else if(entities.length) commands=shipCommands(entities);
+    else if(entities.length) commands=shipCommands(entities.filter(entity=>!entity.structure));
     const panel=$('commands'),focused=panel.contains(document.activeElement)?document.activeElement.dataset.cmd:null;
     const context=ui.selectionStamp+':'+(ui.mode?.catalog??'');
     if(ui.commandContext!==context) {
@@ -1101,6 +1113,7 @@ $('commands').addEventListener('click',event=>{
   const button=event.target.closest('[data-cmd]');
   if(button) executeCommand(button.dataset.cmd,event);
 });
+$('scuttleButton').addEventListener('click',()=>scuttleSelection());
 for(const eventType of ['pointermove','focusin']) $('commands').addEventListener(eventType,event=>{
   const button=event.target.closest('[data-cmd]');
   if(!button||ui.commandPreview===button.dataset.cmd) return;

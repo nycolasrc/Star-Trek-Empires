@@ -345,7 +345,7 @@ $('modal').addEventListener('click',async event=>{
     case 'guide':
       dialog('<h2>Controles da partida</h2><p>WASD / setas movem a câmera. Roda do mouse altera o zoom. Clique para selecionar, clique direito para ordenar e Shift para enfileirar.</p>'+
         '<p>Ctrl + 1–9 grava grupos acima do painel inferior. Espaço centraliza a base, I seleciona operárias ociosas, L mostra rotas, X cancela ordens e P pausa.</p>'+
-        '<p>Selecione uma única nave sua e pressione Delete (Del) para autodestruí-la.</p>'+
+        '<p>Selecione uma nave ou construção sua e use Autodestruir ou pressione Delete (Del).</p>'+
         '<div class="cmd-grid"><button data-dialog="close">Retomar partida</button></div>');break;
     case 'mark':{
       const input=$('markerName');const name=input.value.trim();
