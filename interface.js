@@ -447,14 +447,15 @@ function entitiesPanel(entities) {
     const merchants=entities.filter(u=>UNIT[u.kind]?.trade).length;
     const upkeep=sum(entities.map(shipUpkeep));
     const facilities=entities.every(entity=>entity.structure);
-    return '<div class="intro-selection"><span class="symbol">◇</span><div><b>'+entities.length+
-      (facilities?' instalações selecionadas':' unidades selecionadas')+'</b>'+(facilities?
+    const summary=facilities?
       entities.filter(entity=>entity.build>=1).length+' operacionais':
       entities.filter(u=>u.kind==='worker').length+' operárias · '+entities.filter(u=>UNIT[u.kind]?.scan).length+' sondas · '+
       entities.filter(u=>UNIT[u.kind]?.attack).length+' militares'+(merchants?' · '+merchants+' mercantes':'')+
-      (upkeep?' · '+formatSupplyRate(upkeep)+' suprimentos/min':''))+
-      (crystalUse?'<div class="metric-row">'+crystalUse+'</div>':'')+'</div></div>'+
-      '<div class="unit-list">'+entities.slice(0,21).map(unit=>'<button class="unit-chip" data-unit="'+unit.id+
+      (upkeep?' · '+formatSupplyRate(upkeep)+' suprimentos/min':'');
+    return '<div class="group-summary"><div><b>'+entities.length+
+      (facilities?' instalações selecionadas':' unidades selecionadas')+'</b><p title="'+safe(summary)+'">'+safe(summary)+
+      '</p></div>'+crystalUse+'</div>'+
+      '<div class="unit-list selection-grid">'+entities.slice(0,21).map(unit=>'<button class="unit-chip" data-unit="'+unit.id+
       '" title="'+safe((unit.structure?BUILD[unit.kind].name:unitName(p.civ,unit.kind))+' · '+defFor(unit).role)+'"><canvas width="28" height="28" data-unit-icon="'+unit.id+
       '"></canvas><span>'+Math.round(unit.hp/unit.maxHp*100)+'%</span></button>').join('')+(entities.length>21?'<span>+'+(entities.length-21)+'</span>':'')+'</div>';
   }
@@ -583,26 +584,46 @@ function shipCommands(ships) {
   return '<div class="cmd-grid ship-command-grid">'+actions.join('')+'</div>';
 }
 
-let commandPage=0;
-function layoutShipCommands() {
-  const panel=$('commands'),grid=panel.querySelector('.ship-command-grid'),nav=$('commandPages');
+let commandPage=0,selectionPage=0,selectionPageStamp=-1;
+function layoutHudPages(panel,selector,nav,page) {
+  const grid=panel.querySelector(selector);
   nav.hidden=!grid||!panel.clientWidth;
-  if(nav.hidden) return;
-  const columns=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
-  const {paddingTop,paddingBottom}=getComputedStyle(panel);
-  const height=panel.clientHeight-parseFloat(paddingTop)-parseFloat(paddingBottom);
-  const perPage=columns*Math.max(1,Math.floor((height+4)/34));
+  if(nav.hidden) return page;
+  const {gridTemplateColumns,gridAutoRows,rowGap}=getComputedStyle(grid);
+  const columns=gridTemplateColumns.split(' ').length;
+  const gap=parseFloat(rowGap);
+  const height=panel.getBoundingClientRect().bottom-grid.getBoundingClientRect().top-parseFloat(getComputedStyle(panel).paddingBottom);
+  const perPage=columns*Math.max(1,Math.floor((height+gap+.01)/(parseFloat(gridAutoRows)+gap)));
   const total=Math.ceil(grid.children.length/perPage);
-  commandPage=Math.min(Math.max(0,commandPage),total-1);
+  page=Math.min(Math.max(0,page),total-1);
   Array.from(grid.children).forEach((card,index)=>{
-    card.hidden=Math.floor(index/perPage)!==commandPage;
+    card.hidden=Math.floor(index/perPage)!==page;
   });
   nav.hidden=total<=1;
-  $('commandPageNumber').textContent=(commandPage+1)+'/'+total;
-  nav.firstElementChild.disabled=commandPage===0;
-  nav.lastElementChild.disabled=commandPage===total-1;
+  const label=nav.querySelector('span'),text=(page+1)+'/'+total;
+  if(label.textContent!==text) label.textContent=text;
+  nav.firstElementChild.disabled=page===0;
+  nav.lastElementChild.disabled=page===total-1;
+  return page;
+}
+function layoutShipCommands() {
+  commandPage=layoutHudPages($('commands'),'.ship-command-grid',$('commandPages'),commandPage);
+}
+function layoutSelectionGroup() {
+  if(selectionPageStamp!==ui.selectionStamp) {
+    selectionPageStamp=ui.selectionStamp;
+    selectionPage=0;
+  }
+  selectionPage=layoutHudPages($('selectionInfo'),'.selection-grid',$('selectionPages'),selectionPage);
 }
 new ResizeObserver(layoutShipCommands).observe($('commands'));
+new ResizeObserver(layoutSelectionGroup).observe($('selectionInfo'));
+for(const button of $('selectionPages').querySelectorAll('button')) {
+  button.addEventListener('click',()=>{
+    selectionPage+=Number(button.dataset.pageStep);
+    layoutSelectionGroup();
+  });
+}
 for(const button of $('commandPages').querySelectorAll('button')) {
   button.addEventListener('click',()=>{
     commandPage+=Number(button.dataset.pageStep);
@@ -907,6 +928,7 @@ function refreshHud(force=false) {
     const selection=planet?planetPanel(planet,known(p.id,planet)):targetMeteor?meteorPanel(targetMeteor):
       ui.star?starPanel(ui.star):inspected?foreignEntityPanel(inspected,p.id):entitiesPanel(entities);
     const busy=updateMarkup($('selectionInfo'),selection);
+    if(busy) layoutSelectionGroup();
     const portrait=$('portrait');
     if(portrait) {
       const ctx=portrait.getContext('2d');ctx.imageSmoothingEnabled=false;
