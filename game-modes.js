@@ -52,6 +52,7 @@ function initGameMode() {
     game.paintVersion??=0;
     runtime.paintCells=new Map(game.territory.map(cell=>[cell.id,cell]));
     runtime.paintOwners=new Map(game.players.map(player=>[player.id,teamOwner(player)]));
+    runtime.paintNavigation=new WeakMap();
     const n=paintGridSize(game.size);
     runtime.paintTargets=new Map(game.units.filter(unit=>unit.autoScout==='autoPaint'&&Number.isInteger(unit.current?.paintSector))
       .map(unit=>[runtime.paintOwners.get(unit.owner)*n*n+unit.current.paintSector,unit.id]));
@@ -381,6 +382,7 @@ function seekPaintSector(unit) {
   const {paintOwners,paintCells,paintTargets}=runtime;
   const owner=paintOwners.get(unit.owner);
   const offset=owner*n*n;
+  const failed=runtime.paintNavigation.get(unit)?.failed;
   const source=paintCellId(unit,n,step),x=source%n,y=Math.floor(source/n);
   const walls=wallSegments();
   for(let radius=1;radius<n;radius++) {
@@ -391,7 +393,7 @@ function seekPaintSector(unit) {
       for(let column=x-radius;column<=x+radius;column+=stride) {
         if(column<0||column>=n) continue;
         const sector=column+row*n;
-        if(paintCells.get(sector)?.owner===owner) continue;
+        if(paintCells.get(sector)?.owner===owner||failed?.get(sector)>game.time) continue;
         const reserved=at(paintTargets.get(offset+sector));
         if(alive(reserved)&&reserved.current?.paintSector===sector&&paintOwners.get(reserved.owner)===owner) continue;
         const point=navigablePoint((column+.5)*step,(row+.5)*step);
@@ -410,4 +412,32 @@ function seekPaintSector(unit) {
     }
   }
   unit.wake=game.time+3;
+}
+
+function checkPaintNavigation(unit) {
+  const order=unit.current;
+  if(!Number.isInteger(order?.paintSector)) return;
+  const n=paintGridSize(game.size);
+  if(paintCellId(unit,n,game.size/n)===order.paintSector&&
+    runtime.paintCells.get(order.paintSector)?.owner===runtime.paintOwners.get(unit.owner)) {
+    finish(unit);
+    return;
+  }
+  const nav=unit.nav;
+  const waypoint=nav?.index??0;
+  const distance=dist(unit,nav?.path[waypoint]||order);
+  let state=runtime.paintNavigation.get(unit);
+  if(!state||state.order!==order) {
+    const failed=state?.failed??new Map();
+    for(const [sector,until] of failed) if(until<=game.time) failed.delete(sector);
+    state={order,waypoint,distance,lastProgress:game.time,failed};
+    runtime.paintNavigation.set(unit,state);
+  } else if(waypoint>state.waypoint||waypoint===state.waypoint&&distance<state.distance-4) {
+    state.waypoint=waypoint;
+    state.distance=distance;
+    state.lastProgress=game.time;
+  } else if(game.time-state.lastProgress>=5) {
+    state.failed.set(order.paintSector,game.time+30);
+    finish(unit);
+  }
 }

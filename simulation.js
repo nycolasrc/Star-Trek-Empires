@@ -704,6 +704,10 @@ function navigate(unit,goal,dt,stop=6,formation=null) {
     unit.nav=null;
     return true;
   }
+  if(distance===0) {
+    unit.travelSpeed=0;
+    return false;
+  }
   const {tech}=player;
   if(!formation&&unit.warp==='idle'&&unit.autoWarp&&canWarp(unit)&&remaining>920&&game.time>=unit.warpReady&&
     player.bank[2]>=warpCrystalRate(warpSpeed(unit))*dt) {
@@ -2667,6 +2671,7 @@ function tick(dt) {
     pose.x=unit.x;pose.y=unit.y;pose.angle=unit.angle;
     updateUnit(unit,dt,flights.get(unit.current?.formation));
     keepShipOutsideWalls(unit,pose);
+    if(game.config.victory==='paint'&&alive(unit)) checkPaintNavigation(unit);
   }
   advanceTowing(dt);
   const painting=game.config.victory==='paint';
