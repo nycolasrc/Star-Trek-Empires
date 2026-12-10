@@ -18,6 +18,8 @@ const formatWarpFactor = speed => warpFactor(speed).toLocaleString('pt-BR',{maxi
 const formatSupplyRate = rate => rate.toLocaleString('pt-BR',{maximumFractionDigits:1});
 const shipDamageDescription = def => def.attack?
   'Dano base por disparo: '+number(def.attack)+'.':'Sem armamento (0 de dano).';
+const shipBaseWarp = def => def.warpSpeed?'Dobra base '+formatWarpFactor(def.warpSpeed):'Sem dobra';
+const shipStatsDescription = def => shipBaseWarp(def)+'. '+shipDamageDescription(def);
 function costText(cost) {
   return cost.map((amount,r)=>amount?RES[r].short+' '+number(amount):'').filter(Boolean).join(' · ');
 }
@@ -68,7 +70,7 @@ function commandHelp(action) {
     'O teto populacional já está liberado pela regra da partida.':BUILD[key].description];
   if(type==='train') {
     const def=UNIT[key];
-    return [action,def.description+' '+shipDamageDescription(def)+' Manutenção base de '+formatSupplyRate(def.upkeep)+' suprimentos/min.'];
+    return [action,def.description+' '+shipStatsDescription(def)+' Manutenção base de '+formatSupplyRate(def.upkeep)+' suprimentos/min.'];
   }
   if(type==='planetSignal') return [action,PLANET_SIGNALS[key].description];
   if(type==='formation') return ['formation-'+key,SHIP_FORMATIONS[key].description];
@@ -452,8 +454,13 @@ function entitiesPanel(entities) {
   const surveying=e.current?.type==='scan'?planetAt(e.current.planet):null;
   const survey=surveying?surveyProgress(e.owner,surveying,unitsOf(e.owner).filter(unit=>alive(unit)&&surveyingPlanet(unit,surveying))):'';
   const warpInFlight=e.warp==='cruise'||e.warp==='decel';
-  const warp=!e.structure&&canWarp(e)?'<span>Dobra '+formatWarpFactor(warpInFlight?e.travelSpeed||0:0)+
-    ' · máx. '+formatWarpFactor(warpSpeed(e))+'</span>':'';
+  const warpLimit=!e.structure&&canWarp(e)?formatWarpFactor(warpSpeed(e)):null;
+  const baseWarp=shipBaseWarp(def);
+  const warp=e.structure?'':'<span>'+baseWarp+
+    (warpLimit&&warpLimit!==formatWarpFactor(def.warpSpeed)?' · máx. atual '+warpLimit:'')+
+    (def.warpSpeed&&!warpLimit?' · bloqueada':'')+'</span>'+
+    (warpInFlight?'<span>Dobra atual '+formatWarpFactor(e.travelSpeed||0)+'</span>':'');
+  const damage=e.structure?'':'<span>Dano base '+number(def.attack??0)+'/disparo</span>';
   const route=e.current?.type==='trade'?e.current:null;
   const from=at(route?.from),target=at(route?.target);
   const income=route&&canTradeRoute(p.id,from,target)?'<span>Rota de '+number(dist(from,target))+' u</span>'+
@@ -469,7 +476,7 @@ function entitiesPanel(entities) {
     '% '+(e.kind==='worker'?'extração':'dano')+'</span>':'';
   const armament=e.kind==='turret'&&p.tech.guided_missiles?'<span>Armamento · '+TECH.guided_missiles.name+'</span>':'';
   return '<div class="planet-info"><canvas width="64" height="64" data-unit-icon="'+e.id+'" aria-hidden="true"></canvas><div><h3>'+safe(name)+'</h3><p>'+
-    '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts"><span>Casco '+number(e.hp)+'/'+e.maxHp+'</span><span>Escudo '+number(e.shield)+'/'+e.maxShield+'</span>'+count+patrol+warp+income+upkeep+slowdown+support+armament+
+    '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts"><span>Casco '+number(e.hp)+'/'+e.maxHp+'</span><span>Escudo '+number(e.shield)+'/'+e.maxShield+'</span>'+damage+warp+count+patrol+income+upkeep+slowdown+support+armament+
     '</div>'+queue+(e.structure?economicFacilitySummary(e,p):def.collector?satelliteSummary(e,p):'')+'</div><div class="reserves"><div class="reserve"><small>Integridade do casco</small>'+statsBar(e.hp/e.maxHp)+'</div>'+
     '<div class="reserve"><small>'+(e.kind==='worker'?'Carga':'Escudos')+'</small>'+
     statsBar(e.kind==='worker'?e.cargo/cargoCapacity(e):e.shield/e.maxShield,e.kind==='worker'?'#f1c786':'#8bbbf5')+'</div></div>'+survey+'</div>';
@@ -596,7 +603,7 @@ function commandContext(planet,entities,meteor,contact) {
     const def=defFor(contact);
     const enemy=opposed(human().id,contact.owner);
     if(contact.structure) return ['CONSTRUÇÃO VISÍVEL',def.name,enemy?'Selecione naves armadas para atacar a construção.':def.description];
-    return ['NAVE VISÍVEL',def.role,def.description+' '+shipDamageDescription(def)];
+    return ['NAVE VISÍVEL',def.role,def.description+' '+shipStatsDescription(def)];
   }
   if(ui.mode?.catalog) return ['CONSTRUÇÃO',ui.mode.catalog==='military'?'Construções militares':'Construções','Escolha uma instalação e depois indique onde construí-la no mapa.'];
   if(entities.length===1) {
@@ -605,7 +612,7 @@ function commandContext(planet,entities,meteor,contact) {
       (entity.current?.type==='tow'?'Clique com o botão direito no destino ou em um Porto Espacial próprio.':'Clique numa construção para rebocar ou num planeta para orbitar. Alcance do raio trator de '+tractorRange(entity)+' u a partir da borda da construção.'):
       def.description;
     return ['COMANDOS',entity.structure?def.name:def.role,
-      entity.structure?description:description+' '+shipDamageDescription(def)];
+      entity.structure?description:description+' '+shipStatsDescription(def)];
   }
   if(entities.length>1&&entities.every(entity=>entity.structure)) return ['COMANDOS',entities.length+' instalações selecionadas','Shift + clique preenche as filas de produção.'];
   if(entities.length>1) return ['COMANDOS','Ordens da frota','Os comandos disponíveis dependem das naves selecionadas.'];
