@@ -557,7 +557,7 @@ function shipCommands(ships) {
     const repairShips=workers.every(unit=>unit.autoRepair==='ships');
     actions.push(cmd('repair','Reparar alvo','Selecionar alvo'),
       cmd('autoRepairStructures','Reparar construções',structures?'Auto ativo':'Automático',{pressed:structures}),
-      cmd('autoRepairShips','Reparar naves',repairShips?'Auto ativo':'Automático',{pressed:repairShips}));
+      cmd('autoRepairShips','Autorreparo de naves',repairShips?'Ativo':'Desativado',{pressed:repairShips}));
   }
   if(ships.some(ship=>ship.current?.type==='tow')) actions.push(cmd('releaseTow','Soltar construção','Desligar raio trator',{hot:true}));
   if(military) actions.push(cmd('attackMove','Avançar e atacar'),cmd('hold','Manter posição','Defender em alcance'));
@@ -585,7 +585,8 @@ function shipCommands(ships) {
       actions.push(cmd('formation:'+style,name,'',{pressed:ui.fleetFormation===style}));
     }
   }
-  return '<div class="cmd-grid ship-command-grid">'+actions.join('')+'</div>';
+  const workerGrid=workers.length===ships.length?' worker-command-grid':'';
+  return '<div class="cmd-grid ship-command-grid'+workerGrid+'">'+actions.join('')+'</div>';
 }
 
 let commandPage=0,selectionPage=0,selectionPageStamp=-1;

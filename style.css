@@ -1239,6 +1239,12 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 #commands .ship-command-grid .cmd-label{font:650 13px/1.12 var(--sans);letter-spacing:0;text-transform:none;overflow-wrap:normal}
 .orders:has(.ship-command-grid) #commandBrief{height:38px;padding-block:3px}
 .orders:has(.ship-command-grid) #commandDescription{-webkit-line-clamp:1}
+@media(min-width:851px){
+  #commands .worker-command-grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));grid-auto-rows:46px}
+  #commands .worker-command-grid .command-card{grid-template-columns:22px minmax(0,1fr);gap:5px;padding-inline:4px}
+  #commands .worker-command-grid .command-icon{width:22px;height:22px}
+  #commands .worker-command-grid .cmd-label{font-size:12px;overflow-wrap:anywhere}
+}
 @media(max-width:750px){
   #commands .ship-command-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,112px),1fr));grid-auto-rows:48px}
   #commands .ship-command-grid .command-card{grid-template-columns:22px minmax(0,1fr);gap:4px;padding-inline:4px}
