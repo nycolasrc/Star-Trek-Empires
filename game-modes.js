@@ -5,7 +5,7 @@ const MODE_SETTINGS = {
   hordeSeconds:{mode:'horde',label:'Intervalo entre hordas (segundos)',min:0,max:59,help:'Use minutos e segundos juntos. Intervalo mínimo de 10 segundos.'},
   hordeGoal:{mode:'horde',label:'Quantidade de hordas',min:1,max:100},
   paintGoal:{mode:'paint',label:'Mapa a pintar (%)',min:1,max:100},
-  zoneCount:{mode:'zones',label:'Quantidade de zonas',min:1,max:12,help:'Mantenha uma nave na zona para capturá-la. Equipes rivais presentes pausam a captura. Controle todas as zonas ao mesmo tempo para vencer.'},
+  zoneCount:{mode:'zones',label:'Quantidade de zonas',min:1,max:12,help:'Mantenha uma nave na zona para capturá-la. Aliados podem capturar juntos. A presença de frotas sem aliança mútua pausa a captura. Controle todas as zonas com seus aliados para vencer.'},
   zoneSeconds:{mode:'zones',label:'Tempo de captura (segundos)',min:10,max:180}
 };
 const LEGACY_HORDE_GOAL=10;
@@ -144,23 +144,31 @@ function moveMapPreviewPoint(config,sample,target,id,position) {
 
 function advanceCaptureZones(dt) {
   const duration=modeSetting('zoneSeconds',game.config.zoneSeconds);
-  const occupants=game.units.filter(ship=>alive(ship)&&!faction(ship.owner).defeated&&shipOperational(ship)&&ship.warp!=='cruise')
-    .map(ship=>({ship,team:teamOwner(faction(ship.owner))}));
-  const active=new Set(game.players.filter(player=>!player.defeated).map(teamOwner));
+  const occupants=game.units.filter(ship=>alive(ship)&&!faction(ship.owner).defeated&&shipOperational(ship)&&ship.warp!=='cruise');
+  const active=game.players.filter(player=>!player.defeated);
+  const activeIds=new Set(active.map(player=>player.id));
   let changed=false;
   for(const zone of game.zones) {
-    if(zone.owner!==null&&!active.has(zone.owner)) {zone.owner=null;changed=true;}
-    const teams=new Set();
-    for(const {ship,team} of occupants) if(dist(ship,zone)<=zone.r) teams.add(team);
-    zone.contested=teams.size>1;
+    if(zone.owner!==null&&!activeIds.has(zone.owner)) {
+      zone.owner=active.find(player=>ally(player.id,zone.owner))?.id??null;
+      changed=true;
+    }
+    const present=[...new Set(occupants.filter(ship=>dist(ship,zone)<=zone.r).map(ship=>ship.owner))];
+    zone.contested=present.some((owner,index)=>present.slice(index+1).some(other=>!ally(owner,other)));
     if(zone.contested) continue;
-    const team=teams.values().next().value??null;
-    if(team!==zone.claimant||team===null||team===zone.owner) zone.progress=0;
-    zone.claimant=team===zone.owner?null:team;
-    if(zone.claimant===null) continue;
+    if(!present.length||zone.owner!==null&&present.every(owner=>ally(owner,zone.owner))) {
+      zone.claimant=null;
+      zone.progress=0;
+      continue;
+    }
+    const continuing=zone.claimant!==null&&activeIds.has(zone.claimant)&&present.every(owner=>ally(owner,zone.claimant));
+    if(!continuing) {
+      zone.claimant=Math.min(...present);
+      zone.progress=0;
+    }
     zone.progress=Math.min(duration,zone.progress+dt);
     if(zone.progress+1e-8>=duration) {
-      zone.owner=team;
+      zone.owner=zone.claimant;
       zone.claimant=null;
       zone.progress=0;
       changed=true;
@@ -184,6 +192,11 @@ function timedScore(player) {
 function modeStandings(goal) {
   if(goal==='timed'&&game.timedStandings) return [...game.timedStandings];
   if(goal==='domination') return dominationStandings();
+  if(goal==='zones') {
+    const counts=new Map();
+    for(const {owner} of game.zones) if(owner!==null) counts.set(owner,(counts.get(owner)||0)+1);
+    return dominationStandings(counts);
+  }
   const teams=new Map();
   for(const player of game.players) {
     const owner=teamOwner(player);
@@ -194,15 +207,13 @@ function modeStandings(goal) {
     if(goal==='timed') team.score+=timedScore(player);
     if(goal==='sudden'&&!player.defeated) team.score++;
   }
-  if(goal==='zones') for(const zone of game.zones) if(zone.owner!==null) teams.get(zone.owner).score++;
   if(goal==='paint') for(const cell of game.territory) {
     teams.get(cell.owner).score++;
   }
   return [...teams.values()].sort((a,b)=>b.score-a.score||a.owner-b.owner);
 }
 
-function dominationStandings() {
-  const counts=dominationCounts();
+function dominationStandings(counts=dominationCounts()) {
   const active=game.players.filter(player=>!player.defeated);
   const standings=new Map();
   for(const player of active) {
@@ -243,9 +254,9 @@ function modeWinners(goal,remaining) {
     return remaining.every(player=>teamOwner(player)===team)?remaining.map(player=>player.id):null;
   }
   if(goal==='zones') {
-    const team=game.zones[0]?.owner;
-    return team!=null&&game.zones.every(zone=>zone.owner===team)?
-      remaining.filter(player=>teamOwner(player)===team).map(player=>player.id):null;
+    if(!game.zones.length) return null;
+    const winners=remaining.filter(player=>game.zones.every(zone=>zone.owner!==null&&ally(player.id,zone.owner)));
+    return winners.length?winners.map(player=>player.id):null;
   }
   if(goal==='timed'&&game.time<modeSetting('timeLimit',game.config.timeLimit)*60) return null;
   const standings=modeStandings(goal).filter(team=>team.active);

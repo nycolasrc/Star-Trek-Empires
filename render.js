@@ -798,17 +798,24 @@ function drawFog(ctx,owner,left,top,right,bottom) {
     }
   }
 }
+function shipSurvey(ship) {
+  if(ship.survey) return ship.survey;
+  if(!activeScanner(ship)) return null;
+  const planet=planetAt(ship.current.planet);
+  return planet&&canSurveyPlanet(ship.owner,planet)?{planet:planet.id,progress:scanProgress(ship,planet)}:null;
+}
 function visibleSurveys(owner) {
   const scans=new Map();
   const domination=game.config.victory==='domination';
   for(const ship of game.units) {
-    if(!activeScanner(ship)||!visibleEntity(owner,ship)||
+    const reading=shipSurvey(ship);
+    if(!reading||!visibleEntity(owner,ship)||
       !(domination||ship.owner===owner||game.config.vision&&ally(owner,ship.owner))) continue;
-    const planet=planetAt(ship.current.planet);
-    if(!planet||known(owner,planet)===0||(domination?!canSurveyPlanet(ship.owner,planet):hasOwnSurvey(owner,planet))) continue;
+    const planet=planetAt(reading.planet);
+    if(!planet||known(owner,planet)===0) continue;
     if(!scans.has(planet.id)) scans.set(planet.id,{planet,progress:0,ships:[]});
     const survey=scans.get(planet.id);
-    const progress=scanProgress(ship,planet);
+    const progress=reading.progress;
     if(ship.owner===owner) survey.ownProgress=Math.max(survey.ownProgress||0,progress);
     survey.progress=Math.max(survey.progress,progress);
     survey.ships.push(ship);
@@ -1279,9 +1286,9 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
         ctx.fillStyle='#182939';ctx.fillRect(x-10,y+e.r+4,20,2);
         ctx.fillStyle=RES[e.cargoType].color;ctx.fillRect(x-10,y+e.r+4,20*(e.cargo/cargoCapacity(e)),2);
       }
-      if(activeScanner(e)&&(e.owner===human().id||game.config.vision&&ally(e.owner,human().id))) {
-        const planet=planetAt(e.current.planet);
-        if(planet) drawProbeProgress(ctx,x,y+e.r,scanProgress(e,planet));
+      const reading=shipSurvey(e);
+      if(reading&&(e.owner===human().id||game.config.vision&&ally(e.owner,human().id))&&planetAt(reading.planet)) {
+        drawProbeProgress(ctx,x,y+e.r,reading.progress);
       }
     }
     if(watch) {

@@ -286,19 +286,19 @@ function protectMothership(player,buildings,fleet) {
 
 function aiCaptureZones(player,ships,visible,scouting=false) {
   if(!ships.length) return;
-  const owner=teamOwner(player);
+  const allied=owner=>owner!==null&&ally(player.id,owner);
   const objectives=game.zones.map(zone=>{
     const threat=visible.filter(enemy=>!enemy.structure&&dist(enemy,zone)<zone.r+290)
       .sort((a,b)=>dist(a,zone)-dist(b,zone))[0];
-    const controlled=zone.owner===owner;
+    const controlled=allied(zone.owner);
     return {zone,threat,controlled,slots:controlled?1:threat?3:player.difficulty>=2?2:3,assigned:0};
   }).filter(({zone,threat,controlled})=>scouting?!controlled&&!threat&&
-    (zone.claimant===null||zone.claimant===owner):!controlled||threat||zone.contested||zone.claimant!==null);
+    (zone.claimant===null||allied(zone.claimant)):!controlled||threat||zone.contested||zone.claimant!==null);
   if(!objectives.length) return;
   for(const ship of ships) {
     const score=objective=>{
       const {zone,controlled,threat,assigned,slots}=objective;
-      return dist(ship,zone)-Number(controlled)*850-Number(zone.claimant===owner)*470-
+      return dist(ship,zone)-Number(controlled)*850-Number(allied(zone.claimant))*470-
         Number(threat&&zone.owner!==null)*250+Math.max(0,assigned-slots+1)*1750;
     };
     const available=objectives.filter(item=>item.assigned<item.slots);

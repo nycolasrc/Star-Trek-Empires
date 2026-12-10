@@ -22,7 +22,7 @@ const REPLICA_HISTORY=240;
 const html=path.join(__dirname,'meridiano-estelar.html');
 const core=new vm.Script(['data','simulation','stellar','meteors','walls','game-modes','ai','lan-actions']
   .map(name=>fs.readFileSync(path.join(__dirname,name+'.js'),'utf8')).join('\n')+
-  '\nglobalThis.engine={createGame,generateGalaxy,generateCaptureZones,moveMapPreviewPoint,startPlacements:START_PLACEMENTS,zoneLayouts:ZONE_LAYOUTS,tick,applyLanAction,ally,visibleEntity,fogAt,known,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
+  '\nglobalThis.engine={createGame,generateGalaxy,generateCaptureZones,moveMapPreviewPoint,startPlacements:START_PLACEMENTS,zoneLayouts:ZONE_LAYOUTS,tick,applyLanAction,ally,visibleEntity,fogAt,known,activeScanner,scanProgress,planetAt,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
 const template=vm.createContext();
 core.runInContext(template);
 const {defaults,colors,civilizations,teams,mapSizes,modeSettings,extraModes,startPlacements,zoneLayouts}=template.engine;
@@ -200,7 +200,7 @@ function publish(frame) {
     dominationTotals:game.config.victory==='domination'?[...engine.dominationCounts()]:undefined};
   frame.published=performance.now();
 }
-function replicaEntity(entity,owner,visibleIds) {
+function replicaEntity(entity,owner,visibleIds,engine) {
   const wallLinks=entity.wallLinks?.filter(link=>visibleIds.has(link));
   const wallGates=entity.wallGates&&Object.fromEntries(Object.entries(entity.wallGates)
     .filter(([node,gate])=>visibleIds.has(Number(node))&&visibleIds.has(gate)));
@@ -215,8 +215,13 @@ function replicaEntity(entity,owner,visibleIds) {
   }
   const {id,kind,x,y,r,angle,structure,build,hp,maxHp,shield,maxShield,warp,travelSpeed,cloak,mode,openUntil,bioStation}=entity;
   const conversion=entity.conversion?.owner===owner?entity.conversion:undefined;
+  let survey;
+  if(engine.state().config.vision&&engine.ally(owner,entity.owner)&&engine.activeScanner(entity)) {
+    const planet=engine.planetAt(entity.current.planet);
+    if(planet&&engine.known(owner,planet)>0) survey={planet:planet.id,progress:engine.scanProgress(entity,planet)};
+  }
   return {id,owner:entity.owner,kind,x,y,r,angle,structure,build,hp,maxHp,shield,maxShield,warp,travelSpeed,cloak,mode,openUntil,
-    bioStation:visibleIds.has(bioStation)?bioStation:undefined,wallLinks,wallGates,conversion,queue:[]};
+    bioStation:visibleIds.has(bioStation)?bioStation:undefined,wallLinks,wallGates,conversion,survey,queue:[]};
 }
 function publishMember(frame,member) {
   const {engine,version}=frame,game=engine.state(),runtime=engine.runtime(),owner=member.id;
@@ -228,7 +233,7 @@ function publishMember(frame,member) {
   const buildings=game.buildings.filter(entity=>entity.hp>0&&engine.visibleEntity(owner,entity));
   const visibleIds=new Set([...units,...buildings].map(entity=>entity.id));
   for(const [key,entities] of [['units',units],['buildings',buildings]]) {
-    publishRecords(replica,key,entities.map(entity=>replicaEntity(entity,owner,visibleIds)));
+    publishRecords(replica,key,entities.map(entity=>replicaEntity(entity,owner,visibleIds,engine)));
   }
   publishRecords(replica,'rememberedBuildings',viewer.rememberedBuildings??[]);
   const sharedKnowledge=game.config.vision||viewer.tech.galactic_vision?game.planets.map(planet=>engine.known(owner,planet)):null;

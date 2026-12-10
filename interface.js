@@ -354,11 +354,16 @@ function planetPanel(planet,level) {
   const canScan=canSurveyPlanet(player.id,planet);
   const scanners=canScan?unitsOf(player.id).filter(unit=>alive(unit)&&surveyingPlanet(unit,planet)):[];
   const showSurvey=canScan&&(scanners.length||player.surveys[planet.id]>0);
+  const alliedProgress=showSurvey||!game.config.vision?null:
+    visibleSurveys(player.id).get(planet.id)?.ships.reduce((progress,ship)=>
+      ship.owner!==player.id&&ally(player.id,ship.owner)?Math.max(progress??0,shipSurvey(ship).progress):progress,null);
+  const alliedSurvey=alliedProgress==null?'':'<div class="survey-progress"><span>Escaneamento aliado · '+
+    Math.floor(alliedProgress*100)+'%</span><progress value="'+alliedProgress+'" max="1" aria-label="Progresso do escaneamento aliado"></progress></div>';
   const territory=game.config.victory==='domination'&&level>=2?planetTerritoryPanel(planet):'';
   return '<div class="planet-info planet-information"><canvas id="portrait" width="64" height="64" aria-hidden="true"></canvas><div><h3>'+safe(title)+'</h3><p>'+category+(depletion?' · <span class="survey-state depleted">'+depletion+'</span>':'')+
     '</p><p>'+(scanned?type.atmosphere+(planet.hazard?' · interferência local':''):level===2?'Predominância · '+(planet.resourceHints??dominant.slice(0,2).map(item=>item.index)).map(index=>RES[index].short).join(' e '):
     'Coordenadas '+number(planet.x)+' / '+number(planet.y))+'</p>'+traits+territory+'</div>'+minerals+
-    (showSurvey?surveyProgress(player.id,planet,scanners,{showRates:true}):'')+'</div>';
+    (showSurvey?surveyProgress(player.id,planet,scanners,{showRates:true}):alliedSurvey)+'</div>';
 }
 function planetTerritoryPanel(planet) {
   const controller=faction(planet.controller);
@@ -710,10 +715,10 @@ function compactScoreboard(viewer,goal,unit,required) {
   const rows=modeStandings(goal).map(team=>{
     const player=faction(team.owner);
     const own=team.members.includes(viewer.id)||viewer.defeated&&game.config.locked&&team.owner===ownTeam;
-    const teamNumber=goal==='domination'?team.team:player.team;
+    const teamNumber=team.team??player.team;
     const label=(team.label||(teamNumber?'Equipe '+teamNumber:player.name))+(own?' (sua)':'')+
       ' · '+number(team.score)+(required?' de '+number(required):'')+' '+(!required&&team.score===1?'nave-mãe':unit);
-    const short=teamNumber?'#'+teamNumber:player.name;
+    const short=teamNumber?'#'+teamNumber:team.label||player.name;
     return '<li class="mission-standing domination-standing" style="--standing-color:'+standingColor(player)+'"'+
       (own?' aria-current="true"':'')+'><span class="visually-hidden">'+safe(label)+'</span>'+
       '<span class="domination-team" aria-hidden="true">'+safe(short)+'</span>'+

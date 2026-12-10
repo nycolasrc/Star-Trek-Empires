@@ -1123,7 +1123,7 @@ function relocateStructure(building,point) {
   return dist(building,point)<.01;
 }
 function canTow(unit,target) {
-  if(!UNIT[unit.kind].tug||!alive(target)||!target.structure||target.kind==='base'||target.conversion) return false;
+  if(!UNIT[unit.kind].tug||faction(unit.owner).defeated||!alive(target)||!target.structure||target.kind==='base'||target.conversion) return false;
   return ally(unit.owner,target.owner)||peaceRemaining()===0;
 }
 function tractorRange(unit) {
@@ -1280,7 +1280,13 @@ function advanceTowing(dt) {
   const targets=new Map();
   for(const ship of game.units) {
     const order=ship.current;
-    if(order?.type!=='tow'||!order.latched||!alive(ship)||!shipOperational(ship)) continue;
+    if(order?.type!=='tow'||!alive(ship)) continue;
+    if(faction(ship.owner).defeated) {
+      ship.queue=[];
+      finish(ship);
+      continue;
+    }
+    if(!order.latched||!shipOperational(ship)) continue;
     const target=at(order.target);
     if(!canTow(ship,target)||!inTractorRange(ship,target)) continue;
     if(!targets.has(target)) targets.set(target,[]);
@@ -2357,10 +2363,7 @@ function advanceWatchOrbit(building,dt) {
   }
   const angle=Math.atan2(building.y-planet.y,building.x-planet.x)+24*dt/orbit.radius;
   const point={x:planet.x+Math.cos(angle)*orbit.radius,y:planet.y+Math.sin(angle)*orbit.radius};
-  if(!structureFits(building,point)) {
-    delete building.watchOrbit;
-    return;
-  }
+  if(!structureFits(building,point)) return;
   building.x=point.x;
   building.y=point.y;
   runtime.layoutVersion++;
@@ -2569,7 +2572,7 @@ function updateVictory() {
     const winner=goal==='domination'?dominationWinner:goal==='economy'||goal==='science'?
       remaining.find(player=>meetsSupremacyGoal(player,goal)):null;
     if(winner) game.lanWinners=remaining.filter(player=>player===winner||game.config.sharedWin&&ally(winner.id,player.id)).map(player=>player.id);
-    else if(goal==='domination'&&!remaining.length) game.lanWinners=[];
+    else if(!remaining.length&&['domination','economy','science'].includes(goal)) game.lanWinners=[];
     else if(goal==='conquest'&&remaining.every(a=>remaining.every(b=>ally(a.id,b.id)))) {
       game.lanWinners=(game.config.sharedWin?remaining:remaining.sort((a,b)=>b.combatScore-a.combatScore||b.totalDelivered-a.totalDelivered).slice(0,1)).map(player=>player.id);
     }
