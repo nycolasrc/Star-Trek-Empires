@@ -463,8 +463,9 @@ function entitiesPanel(entities) {
     e.autoRepair&&!e.current?'Aguardando reparo':UNIT_MODES[e.mode]||e.mode;
   const mode=e.structure?(e.conversion?'Em conversão · '+Math.max(0,Math.ceil(e.conversion.ends-game.time))+' s':e.build<1?'Em construção · '+Math.round(e.build*100)+'%':e.kind==='bio'&&e.bioStation!==undefined&&!bioStation(e)?'Desconectado':'Operacional'):
     shipOperational(e)?shipMode+(e.warp==='cruise'?' · dobra':'')+(e.cloak?' · Camuflada':''):'Inoperante · Sem suprimentos';
-  const count=e.kind==='worker'?selectionMetric('warehouse',2,'Carga',number(e.cargo)+'/'+cargoCapacity(e),
-    'Carga '+number(e.cargo)+' de '+cargoCapacity(e)+(RES[e.cargoType]?' · '+RES[e.cargoType].short:'')):'';
+  const count=e.kind==='worker'?'<div>'+selectionMetric('warehouse',2,'Carga',number(e.cargo)+'/'+cargoCapacity(e),
+    'Carga '+number(e.cargo)+' de '+cargoCapacity(e)+(RES[e.cargoType]?' · '+RES[e.cargoType].short:''))+
+    statsBar(e.cargo/cargoCapacity(e),'#f1c786')+'</div>':'';
   const patrol=e.current?.type==='patrol'?'<span>Raio orbital '+number(e.current.radius)+' u</span>':'';
   const surveying=e.current?.type==='scan'?planetAt(e.current.planet):null;
   const survey=surveying?surveyProgress(e.owner,surveying,unitsOf(e.owner).filter(unit=>alive(unit)&&surveyingPlanet(unit,surveying))):'';
@@ -495,15 +496,17 @@ function entitiesPanel(entities) {
   const armament=e.kind==='turret'&&p.tech.guided_missiles?'<span>Armamento · '+TECH.guided_missiles.name+'</span>':'';
   const hull=selectionMetric('repairShip',1,'Casco',number(e.hp)+'/'+e.maxHp);
   const shield=selectionMetric('shield',0,'Escudo',number(e.shield)+'/'+e.maxShield);
+  const hullBar=statsBar(e.hp/e.maxHp);
+  const shieldBar=statsBar(e.shield/Math.max(1,e.maxShield),'#8bbbf5');
+  const health=e.structure?hull+shield:'<div>'+hull+hullBar+'</div><div>'+shield+shieldBar+'</div>';
+  const structureBars=e.structure?'<div class="reserves"><div class="reserve">'+
+    selectionMetric('repairShip',1,'Integridade do casco',Math.round(e.hp/e.maxHp*100)+'%')+hullBar+'</div>'+
+    '<div class="reserve">'+selectionMetric('shield',0,'Integridade do escudo',
+      Math.round(e.shield/Math.max(1,e.maxShield)*100)+'%')+shieldBar+'</div></div>':'';
   const extra=patrol+income+slowdown+support+armament;
   return '<div class="planet-info'+(e.structure?'':' ship-selection')+'"><canvas width="64" height="64" data-unit-icon="'+e.id+'" aria-hidden="true"></canvas><div><h3>'+safe(name)+'</h3><p title="'+safe(def.role+' · '+mode)+'">'+
-    '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts">'+hull+shield+damage+warp+crystalUse+upkeep+count+
-    '</div>'+queue+(e.structure?economicFacilitySummary(e,p):def.collector?satelliteSummary(e,p):'')+'</div><div class="reserves"><div class="reserve">'+
-    selectionMetric('repairShip',1,'Integridade do casco',Math.round(e.hp/e.maxHp*100)+'%')+statsBar(e.hp/e.maxHp)+'</div>'+
-    '<div class="reserve">'+(e.kind==='worker'?selectionMetric('warehouse',2,'Carga armazenada',
-      Math.round(e.cargo/cargoCapacity(e)*100)+'%'):selectionMetric('shield',0,'Integridade do escudo',
-      Math.round(e.shield/Math.max(1,e.maxShield)*100)+'%'))+
-    statsBar(e.kind==='worker'?e.cargo/cargoCapacity(e):e.shield/e.maxShield,e.kind==='worker'?'#f1c786':'#8bbbf5')+'</div></div>'+
+    '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts">'+health+damage+warp+crystalUse+upkeep+count+
+    '</div>'+queue+(e.structure?economicFacilitySummary(e,p):def.collector?satelliteSummary(e,p):'')+'</div>'+structureBars+
     (extra?'<div class="metric-row selection-details">'+extra+'</div>':'')+survey+'</div>';
 }
 function facilityCommands(entities) {

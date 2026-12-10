@@ -973,8 +973,12 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .mission-standing[aria-current="true"]{border-block-color:#93b5cb;border-inline-end-color:#93b5cb}
 #selectionInfo .planet-info:has(.selection-metric) h3{font:700 19px/1.2 var(--sans);text-transform:none}
 #selectionInfo .planet-info:has(.selection-metric) p{font:500 13px/1.35 var(--sans)}
-#selectionInfo .planet-info:has(.selection-metric) .facts{gap:5px 12px;align-items:center}
-#selectionInfo .ship-selection .facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,104px),1fr))}
+#selectionInfo .planet-info:not(.ship-selection):has(.selection-metric) .facts{gap:5px 12px;align-items:center}
+#selectionInfo:has(.ship-selection){padding-block:4px;scrollbar-width:none}
+#selectionInfo .ship-selection .facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,76px),1fr));gap:4px 7px;align-items:start}
+#selectionInfo .ship-selection{grid-template-columns:48px minmax(0,1fr);gap:6px}
+#selectionInfo .ship-selection>[data-unit-icon]{width:46px;height:46px}
+.ship-selection .facts>div{display:grid;min-width:0;gap:2px}
 .ship-selection p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ship-selection .selection-metric [aria-hidden="true"]:is(span):not(.gem){overflow:hidden;text-overflow:ellipsis}
 .selection-details{grid-column:1/-1}
