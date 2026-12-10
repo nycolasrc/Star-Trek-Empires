@@ -182,7 +182,7 @@
 #toggleBottomHud::before{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
 #toggleBottomHud[aria-expanded="false"]::before{transform:translateY(2px) rotate(225deg)}
 #operation:not(.hud-collapsed):not(:has(.build-grid)) .viewport-controls{position:relative;bottom:max(0px,calc(var(--hud-minimap-height) - var(--hud-actual-height,var(--hud-bottom-height))))}
-#bottomHud:not(:has(.build-grid)){grid-template-rows:minmax(0,1fr)}
+#bottomHud:not(:has(.build-grid)){height:var(--hud-bottom-height);grid-template-rows:minmax(0,1fr)}
 #bottomHud:not(:has(.build-grid)) .minimap-panel{position:absolute;inset:auto 0 0 auto;width:var(--hud-minimap-width);height:var(--hud-minimap-height);border-top:1px solid #334f67}
 
 .hud-bottom{--hud-commands:1.4fr;--hud-minimap-width:clamp(150px,16vw,265px);position:relative;display:grid;grid-template-columns:minmax(0,var(--hud-commands)) minmax(0,1fr) var(--hud-minimap-width);gap:1px;background:#23374e;border-top:1px solid #334f67;min-height:var(--hud-bottom-height);max-height:calc(100dvh - var(--hud-top-height) - 12px)}
@@ -974,6 +974,10 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 #selectionInfo .planet-info:has(.selection-metric) h3{font:700 19px/1.2 var(--sans);text-transform:none}
 #selectionInfo .planet-info:has(.selection-metric) p{font:500 13px/1.35 var(--sans)}
 #selectionInfo .planet-info:has(.selection-metric) .facts{gap:5px 12px;align-items:center}
+#selectionInfo .ship-selection .facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,104px),1fr))}
+.ship-selection p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ship-selection .selection-metric [aria-hidden="true"]:is(span):not(.gem){overflow:hidden;text-overflow:ellipsis}
+.selection-details{grid-column:1/-1}
 .selection-metric{display:inline-flex;justify-content:flex-start;align-items:center;gap:4px;white-space:nowrap;font:600 15px/1.2 var(--sans);font-variant-numeric:tabular-nums;color:#edf4ff}
 .planet-info .selection-metric canvas{width:24px;height:24px;flex:none;background:none;border:0}
 .selection-metric .gem[data-mineral="2"]{font-size:24px;flex:none}

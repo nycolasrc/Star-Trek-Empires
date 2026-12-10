@@ -430,10 +430,10 @@ function economicFacilitySummary(entity,player) {
   return '';
 }
 function warpCrystalMetric(entities) {
+  if(!entities.some(entity=>!entity.structure&&UNIT[entity.kind].warpSpeed)) return '';
   const rate=sum(entities.filter(entity=>entity.warp==='cruise').map(entity=>warpCrystalRate(entity.travelSpeed||0)));
-  if(rate<=0) return '';
-  const amount=rate<.01?'<0,01':rate.toLocaleString('pt-BR',{maximumFractionDigits:2});
-  return selectionMetric('crystals',null,'Consumo de cristais em dobra','−'+amount+'/s',
+  const amount=rate>0&&rate<.01?'<0,01':rate.toLocaleString('pt-BR',{maximumFractionDigits:2});
+  return selectionMetric('crystals',null,'Consumo de cristais em dobra',(rate>0?'−':'')+amount+'/s',
     'Consumo de cristais em dobra: '+amount+' por segundo');
 }
 function entitiesPanel(entities) {
@@ -474,7 +474,7 @@ function entitiesPanel(entities) {
   const boosted=warpLimit&&warpLimit!==baseWarp;
   const inFlight=warpInFlight?formatWarpFactor(e.travelSpeed||0):'';
   const warp=e.structure?'':selectionMetric('warp',3,'Dobra',
-    baseWarp?(inFlight?inFlight+' → ':'')+baseWarp+(boosted?' ↑'+warpLimit:''):'—',
+    inFlight||(baseWarp?baseWarp+(boosted?' ↑'+warpLimit:''):'—'),
     shipBaseWarp(def)+(boosted?' · máxima atual '+warpLimit:'')+
     (baseWarp&&!warpLimit?' · bloqueada':'')+(inFlight?' · atual '+inFlight:''));
   const damage=e.structure?'':selectionMetric('weapons',2,'Dano base por disparo',number(def.attack??0));
@@ -495,14 +495,16 @@ function entitiesPanel(entities) {
   const armament=e.kind==='turret'&&p.tech.guided_missiles?'<span>Armamento · '+TECH.guided_missiles.name+'</span>':'';
   const hull=selectionMetric('repairShip',1,'Casco',number(e.hp)+'/'+e.maxHp);
   const shield=selectionMetric('shield',0,'Escudo',number(e.shield)+'/'+e.maxShield);
-  return '<div class="planet-info"><canvas width="64" height="64" data-unit-icon="'+e.id+'" aria-hidden="true"></canvas><div><h3>'+safe(name)+'</h3><p>'+
-    '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts">'+hull+shield+damage+warp+crystalUse+count+patrol+income+upkeep+slowdown+support+armament+
+  const extra=patrol+income+slowdown+support+armament;
+  return '<div class="planet-info'+(e.structure?'':' ship-selection')+'"><canvas width="64" height="64" data-unit-icon="'+e.id+'" aria-hidden="true"></canvas><div><h3>'+safe(name)+'</h3><p title="'+safe(def.role+' · '+mode)+'">'+
+    '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts">'+hull+shield+damage+warp+crystalUse+upkeep+count+
     '</div>'+queue+(e.structure?economicFacilitySummary(e,p):def.collector?satelliteSummary(e,p):'')+'</div><div class="reserves"><div class="reserve">'+
     selectionMetric('repairShip',1,'Integridade do casco',Math.round(e.hp/e.maxHp*100)+'%')+statsBar(e.hp/e.maxHp)+'</div>'+
     '<div class="reserve">'+(e.kind==='worker'?selectionMetric('warehouse',2,'Carga armazenada',
       Math.round(e.cargo/cargoCapacity(e)*100)+'%'):selectionMetric('shield',0,'Integridade do escudo',
       Math.round(e.shield/Math.max(1,e.maxShield)*100)+'%'))+
-    statsBar(e.kind==='worker'?e.cargo/cargoCapacity(e):e.shield/e.maxShield,e.kind==='worker'?'#f1c786':'#8bbbf5')+'</div></div>'+survey+'</div>';
+    statsBar(e.kind==='worker'?e.cargo/cargoCapacity(e):e.shield/e.maxShield,e.kind==='worker'?'#f1c786':'#8bbbf5')+'</div></div>'+
+    (extra?'<div class="metric-row selection-details">'+extra+'</div>':'')+survey+'</div>';
 }
 function facilityCommands(entities) {
   const p=human();
