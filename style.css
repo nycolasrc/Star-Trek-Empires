@@ -971,8 +971,11 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .mission-standings{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;margin:3px 0 0;padding:0;list-style:none}
 .mission-standing{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px;padding:0 3px;min-height:15px;border:1px solid transparent;border-inline-start:3px solid var(--standing-color);border-radius:3px;background:color-mix(in srgb,var(--standing-color) 17%,#101b2b)}
 .mission-standing[aria-current="true"]{border-block-color:#93b5cb;border-inline-end-color:#93b5cb}
-.planet-info .selection-metric{display:inline-flex;justify-content:flex-start;align-items:center;gap:3px;white-space:nowrap;font-variant-numeric:tabular-nums}
-.planet-info .selection-metric canvas{width:15px;height:15px;flex:none;background:none;border:0}
+#selectionInfo .planet-info:has(.selection-metric) h3{font:700 19px/1.2 var(--sans);text-transform:none}
+#selectionInfo .planet-info:has(.selection-metric) p{font:500 13px/1.35 var(--sans)}
+#selectionInfo .planet-info:has(.selection-metric) .facts{gap:5px 12px;align-items:center}
+.planet-info .selection-metric{display:inline-flex;justify-content:flex-start;align-items:center;gap:4px;white-space:nowrap;font:600 15px/1.2 var(--sans);font-variant-numeric:tabular-nums;color:#edf4ff}
+.planet-info .selection-metric canvas{width:24px;height:24px;flex:none;background:none;border:0}
 .mission-standing span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mission-standing b{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 .domination-heading{display:grid;gap:1px}
