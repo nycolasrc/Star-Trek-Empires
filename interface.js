@@ -495,8 +495,8 @@ function entitiesPanel(entities) {
   const support=p.civ===2&&!e.structure&&(e.kind==='worker'||def.attack)?'<span>Coletivo Borg · +'+Math.round(borgSupportBonus(e)*100)+
     '% '+(e.kind==='worker'?'extração':'dano')+'</span>':'';
   const armament=e.kind==='turret'&&p.tech.guided_missiles?'<span>Armamento · '+TECH.guided_missiles.name+'</span>':'';
-  const hull=selectionMetric('repairShip',1,'Casco',number(e.hp)+'/'+e.maxHp);
-  const shield=selectionMetric('shield',0,'Escudo',number(e.shield)+'/'+e.maxShield);
+  const hull=selectionMetric('repairShip',1,'Casco',number(e.hp)+'/'+number(e.maxHp));
+  const shield=selectionMetric('shield',0,'Escudo',number(e.shield)+'/'+number(e.maxShield));
   const hullBar=statsBar(e.hp/e.maxHp);
   const shieldBar=statsBar(e.shield/Math.max(1,e.maxShield),'#8bbbf5');
   const health=e.structure?hull+shield:'<div>'+hull+hullBar+'</div><div>'+shield+shieldBar+'</div>';
@@ -505,7 +505,8 @@ function entitiesPanel(entities) {
     '<div class="reserve">'+selectionMetric('shield',0,'Integridade do escudo',
       Math.round(e.shield/Math.max(1,e.maxShield)*100)+'%')+shieldBar+'</div></div>':'';
   const extra=patrol+income+slowdown+support+armament;
-  return '<div class="planet-info'+(e.structure?'':' ship-selection')+'"><canvas width="64" height="64" data-unit-icon="'+e.id+'" aria-hidden="true"></canvas><div><h3>'+safe(name)+'</h3><p title="'+safe(def.role+' · '+mode)+'">'+
+  const wideMetrics=Math.max(e.maxHp,e.maxShield)>=1000?' ship-selection-wide-metrics':'';
+  return '<div class="planet-info'+(e.structure?'':' ship-selection'+wideMetrics)+'"><canvas width="64" height="64" data-unit-icon="'+e.id+'" aria-hidden="true"></canvas><div><h3>'+safe(name)+'</h3><p title="'+safe(def.role+' · '+mode)+'">'+
     '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts">'+health+damage+warp+crystalUse+upkeep+count+
     '</div>'+queue+(e.structure?economicFacilitySummary(e,p):def.collector?satelliteSummary(e,p):'')+'</div>'+structureBars+
     (extra?'<div class="metric-row selection-details">'+extra+'</div>':'')+survey+'</div>';

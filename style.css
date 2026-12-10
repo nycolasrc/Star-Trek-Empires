@@ -978,11 +978,13 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 #selectionInfo{scrollbar-width:none}
 #selectionInfo:has(.ship-selection){padding-block:4px}
 #selectionInfo .ship-selection .facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,76px),1fr));gap:4px 7px;align-items:start}
+#selectionInfo .ship-selection-wide-metrics .facts{grid-template-columns:repeat(auto-fill,minmax(min(100%,117px),1fr))}
 #selectionInfo .ship-selection{grid-template-columns:48px minmax(0,1fr);gap:6px}
 #selectionInfo .ship-selection>[data-unit-icon]{width:46px;height:46px}
 .ship-selection .facts>div{display:grid;min-width:0;gap:2px}
 .ship-selection p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ship-selection .selection-metric [aria-hidden="true"]:is(span):not(.gem){overflow:hidden;text-overflow:ellipsis}
+.ship-selection .selection-metric{min-width:0;max-width:100%}
 .selection-details{grid-column:1/-1}
 .selection-metric{display:inline-flex;justify-content:flex-start;align-items:center;gap:4px;white-space:nowrap;font:600 15px/1.2 var(--sans);font-variant-numeric:tabular-nums;color:#edf4ff}
 .planet-info .selection-metric canvas{width:24px;height:24px;flex:none;background:none;border:0}
@@ -1216,23 +1218,26 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 #selectionInfo .selection-grid .unit-chip canvas{width:19px;height:19px}
 #commands:has(.ship-command-grid){padding:4px 7px;overflow:clip}
 #commands .ship-command-grid{
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,104px),1fr));
-  grid-auto-rows:30px;
-  gap:4px;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,146px),1fr));
+  grid-auto-rows:52px;
+  gap:6px;
 }
 #commands .ship-command-grid .command-card{
-  grid-template-columns:20px minmax(0,1fr);
+  grid-template-columns:28px minmax(0,1fr);
   min-height:0;
-  gap:4px;
-  padding:2px 4px;
+  gap:7px;
+  padding:4px 7px;
 }
-#commands .ship-command-grid .command-icon{width:20px;height:20px}
-#commands .ship-command-grid :is(.cmd-label,.cmd-copy>small){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#commands .ship-command-grid .cmd-label{font-size:12px}
-#commands .ship-command-grid .cmd-copy>small{font-size:8px}
+#commands .ship-command-grid .command-icon{width:28px;height:28px}
+#commands .ship-command-grid .cmd-label{font:650 13px/1.12 var(--sans);letter-spacing:0;text-transform:none;overflow-wrap:normal}
+#commands .ship-command-grid .cmd-copy>small{font-size:10px;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .orders:has(.ship-command-grid) #commandBrief{height:38px;padding-block:3px}
 .orders:has(.ship-command-grid) #commandDescription{-webkit-line-clamp:1}
 @media(max-width:750px){
+  #commands .ship-command-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,112px),1fr));grid-auto-rows:48px}
+  #commands .ship-command-grid .command-card{grid-template-columns:22px minmax(0,1fr);gap:4px;padding-inline:4px}
+  #commands .ship-command-grid .command-icon{width:22px;height:22px}
+  #commands .ship-command-grid .cmd-label{font-size:12px;overflow-wrap:anywhere}
   #bottomHud .hud-title>span:first-child{padding:3px 5px;font-size:11px;letter-spacing:.015em}
   #bottomHud .minimap-panel .hud-title>span:first-child{flex-shrink:0;padding:1px 3px;font-size:10px}
   #bottomHud .cmd-label{font-size:12px}
