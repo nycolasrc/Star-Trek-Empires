@@ -1077,6 +1077,7 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 #drawer:has(.registry-heading){
   background:linear-gradient(125deg,#171a2c,#211b31);
   border:1px solid #71668c;border-inline-start:4px solid var(--console-blue);border-radius:14px 6px 6px 6px;
+  scrollbar-width:thin;scrollbar-color:var(--console-lilac) #211b31;
 }
 .registry-heading h2{color:#fff0dc;font:600 27px/1.1 var(--console-display);text-transform:uppercase}
 #drawer:has(.registry-heading)>b{color:var(--console-lilac);font:600 15px/1.1 var(--console-display);text-transform:uppercase}
