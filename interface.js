@@ -89,11 +89,12 @@ function cmd(action,text,detail='',options={}) {
   const classes=[options.hot?'highlight':'',help?'command-card':''].filter(Boolean).join(' ');
   const icon=help?'<canvas class="command-icon" data-command-icon="'+safe(help[0])+'" width="28" height="28" aria-hidden="true"></canvas>':'';
   const label=help?'<span class="cmd-label">'+text+'</span>':text;
-  const note=options.note?'<small class="cmd-note">'+safe(options.note)+'</small>':'';
+  const description=[detail,options.note,help?.[1]].filter(Boolean).join(' · ');
   return '<button data-cmd="'+safe(action)+'"'+(options.disabled?' disabled':'')+(classes?' class="'+classes+'"':'')+
     (options.fullName?' data-full-name="'+safe(options.fullName)+'" aria-label="'+safe(options.fullName)+'"':'')+
     (options.pressed===undefined?'':' aria-pressed="'+options.pressed+'"')+
-    (help?' aria-description="'+safe(help[1])+'"':'')+'>'+icon+'<span class="cmd-copy">'+label+note+(detail?'<small>'+detail+'</small>':'')+'</span></button>';
+    (description?' aria-description="'+safe(description)+'" title="'+safe(description)+'"':'')+
+    '>'+icon+'<span class="cmd-copy">'+label+'</span></button>';
 }
 function statsBar(value,color='#77e5a9') {
   return '<span class="bar" aria-hidden="true"><i style="width:'+Math.round(clamp(value,0,1)*100)+'%;--fill:'+color+'"></i></span>';
@@ -523,7 +524,7 @@ function facilityCommands(entities) {
     for(const unit of UNITS) {
       if(!stationCanTrain(entity,unit.key)||p.stage<unit.stage) continue;
       const cost=costFor(p,'unit',unit.key);
-      const detail=noSlots?(capacity>=game.config.pop?'Teto da partida atingido':'Requer vagas no hangar'):costSummary(cost);
+      const detail=noSlots?(capacity>=game.config.pop?'Teto da partida atingido':'Requer vagas no hangar'):costText(cost);
       commandButtons.push(cmd('train:'+unit.key,safe(unitName(p.civ,unit.key)),detail,{
         disabled:!hasCost(p,cost)||!entities.some(building=>building.build>=1&&building.queue.length<8&&stationCanTrain(building,unit.key))||noSlots,
         hot:unit.key==='worker'||unit.collector,note:unit.collector?'Produção em '+satelliteAssemblyTime(p)+' s':unit.role}));
@@ -974,7 +975,7 @@ function refreshHud(force=false) {
         const restricted=isHordeStationRestricted(key);
         const note=restricted?'Uma por jogador na Horda':key==='post'?postOreCapacity(p)+' u brutas · '+EXTRACTION_PIPE_LIMIT+' tubos':key==='hangar'&&game.config.noHangars?'Teto populacional já liberado':def.role;
         return cmd('build:'+key,safe(def.shortName||def.name),
-          p.stage<def.stage?'Requer estágio '+def.stage:costSummary(def.cost),{
+          p.stage<def.stage?'Requer estágio '+def.stage:costText(def.cost),{
             disabled:restricted||p.stage<def.stage||!hasCost(p,def.cost),hot:key==='post'||key==='hangar',note,fullName:def.shortName?def.name:null});
       });
       commands='<div class="cmd-grid build-grid">'+cards.join('')+cmd('cancelMode','Voltar','Comandos da seleção')+'</div>';

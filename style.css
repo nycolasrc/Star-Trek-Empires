@@ -226,8 +226,6 @@ dialog{width:min(600px,calc(100% - 23px));max-height:80dvh;overflow:auto;color:v
 #commands .command-card:disabled{opacity:.67}
 .command-icon{display:block;width:28px;height:28px;image-rendering:pixelated}
 .cmd-copy,.cmd-label{display:block;min-width:0;overflow-wrap:anywhere}
-#commands .cmd-copy small{font-size:9px;line-height:1.2}
-#commands .cmd-copy .cmd-note{color:#a9c5cf}
 .unit-role{color:#c1d7e7;font-weight:650}
 .planet-info .planet-traits{color:#a9c5d5;margin-top:3px}
 .planet-info .facility-economy{align-items:center;margin-top:8px;gap:4px 8px;color:#afd2dc;font-size:10px}
@@ -242,7 +240,6 @@ dialog{width:min(600px,calc(100% - 23px));max-height:80dvh;overflow:auto;color:v
   #commands .cmd-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr));gap:4px}
   #commands .command-card{grid-template-columns:21px minmax(0,1fr);gap:4px;padding:4px;min-height:36px}
   .command-icon{width:21px;height:21px}
-  #commands .cmd-copy small{font-size:8px}
 }
 #commandDescription{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .survey-state{white-space:nowrap;font-weight:670}
@@ -297,9 +294,6 @@ dialog{width:min(600px,calc(100% - 23px));max-height:80dvh;overflow:auto;color:v
 @media(max-width:1150px){
   #commands .build-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
-@media(max-width:1150px),(max-height:690px){
-  #commands .build-grid .cmd-note{display:none}
-}
 @media(max-width:850px){
   .hud-bottom:not(:has(.build-grid)){grid-template-columns:minmax(0,1fr) var(--hud-minimap-width)}
   .hud-bottom:not(:has(.build-grid))[data-panel="orders"]>.inspector,
@@ -323,18 +317,15 @@ dialog{width:min(600px,calc(100% - 23px));max-height:80dvh;overflow:auto;color:v
 }
 @media(max-height:630px){
   .orders:not(:has(.build-grid)) #commandBrief{height:44px}
-  #commands .cmd-grid:not(.build-grid) .cmd-note{display:none}
 }
 @media(max-width:550px) and (max-height:450px){
   .orders:not(:has(.build-grid)) #commandBrief{height:38px}
   .orders:not(:has(.build-grid)) #commands{padding:4px}
   #commands .cmd-grid:not(.build-grid){gap:3px}
-  #commands .cmd-grid:not(.build-grid) .cmd-copy>small{display:none}
   #commands .cmd-grid:not(.build-grid) .command-card{grid-template-columns:18px minmax(0,1fr);gap:3px;min-height:29px;padding:2px;line-height:1.1}
   #commands .cmd-grid:not(.build-grid) .command-icon{width:18px;height:18px}
   #commands .build-grid .command-card{grid-template-columns:18px minmax(0,1fr);padding:3px;gap:3px}
   #commands .build-grid .cmd-copy{display:contents}
-  #commands .build-grid .cmd-copy>small{grid-column:1/-1;margin-top:0}
   #commands .build-grid .command-icon{width:18px;height:18px}
   #commands .build-grid .cost-items{gap:1px 4px}
   #selectionInfo{padding:4px}
@@ -1230,7 +1221,6 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 }
 #commands .ship-command-grid .command-icon{width:28px;height:28px}
 #commands .ship-command-grid .cmd-label{font:650 13px/1.12 var(--sans);letter-spacing:0;text-transform:none;overflow-wrap:normal}
-#commands .ship-command-grid .cmd-copy>small{font-size:10px;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .orders:has(.ship-command-grid) #commandBrief{height:38px;padding-block:3px}
 .orders:has(.ship-command-grid) #commandDescription{-webkit-line-clamp:1}
 @media(max-width:750px){
