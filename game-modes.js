@@ -154,17 +154,25 @@ function advanceCaptureZones(dt) {
       zone.owner=active.find(player=>ally(player.id,zone.owner))?.id??null;
       changed=true;
     }
-    const present=[...new Set(occupants.filter(ship=>dist(ship,zone)<=zone.r).map(ship=>ship.owner))];
-    zone.contested=present.some((owner,index)=>present.slice(index+1).some(other=>!ally(owner,other)));
+    const counts=new Map();
+    for(const ship of occupants) {
+      if(dist(ship,zone)<=zone.r) counts.set(ship.owner,(counts.get(ship.owner)??0)+1);
+    }
+    const present=[...counts];
+    const sides=present.map(([owner])=>({
+      owner, ships:sum(present.map(([other,count])=>ally(owner,other)?count:0))
+    })).sort((a,b)=>b.ships-a.ships||a.owner-b.owner);
+    const leader=sides[0];
+    zone.contested=Boolean(leader&&sides.some(side=>side.ships===leader.ships&&!ally(leader.owner,side.owner)));
     if(zone.contested) continue;
-    if(!present.length||zone.owner!==null&&present.every(owner=>ally(owner,zone.owner))) {
+    if(!leader||zone.owner!==null&&ally(leader.owner,zone.owner)) {
       zone.claimant=null;
       zone.progress=0;
       continue;
     }
-    const continuing=zone.claimant!==null&&activeIds.has(zone.claimant)&&present.every(owner=>ally(owner,zone.claimant));
+    const continuing=zone.claimant!==null&&activeIds.has(zone.claimant)&&ally(leader.owner,zone.claimant);
     if(!continuing) {
-      zone.claimant=Math.min(...present);
+      zone.claimant=leader.owner;
       zone.progress=0;
     }
     zone.progress=Math.min(duration,zone.progress+dt);
