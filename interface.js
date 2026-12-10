@@ -178,6 +178,7 @@ const selectedShips = () => selectedEntities().filter(e=>!e.structure);
 const selectedWorkers = () => selectedShips().filter(e=>e.kind==='worker');
 const idleWorkers = owner => unitsOf(owner).filter(unit=>unit.kind==='worker'&&alive(unit)&&!unit.current&&!unit.autoRepair);
 const idleScouts = owner => unitsOf(owner).filter(unit=>UNIT[unit.kind].scan&&alive(unit)&&!unit.current&&!unit.queue.length&&!unit.autoScout);
+const idleMerchants = owner => unitsOf(owner).filter(unit=>UNIT[unit.kind].trade&&alive(unit)&&!unit.current&&!unit.queue.length);
 const selectedScouts = () => selectedShips().filter(e=>UNIT[e.kind].scan);
 function surveyShips(planet,scouts=selectedScouts()) {
   if(scouts.length) return scouts;
@@ -915,7 +916,7 @@ function refreshHud(force=false) {
     const stockAmount=value=>'<b style="--stock-chars:'+value.length+'">'+value+'</b>';
     const stock=p.bank.map((value,index)=>index===1?'<div id="stockSupply" class="stock-item supply-stock'+(shortage?' supply-shortage':low?' supply-low':'')+
       '" title="'+supplyTitle+'">'+gem(index)+stockAmount(number(value))+
-      '<small><span class="supply-label">Suprimentos</span><span class="supply-rate"'+(net>0?' data-surplus':'')+' style="--stock-chars:'+netLabel.length+'">'+netLabel+'</span></small></div>':
+      '<small><span class="visually-hidden">Suprimentos</span><span class="supply-rate"'+(net>0?' data-surplus':'')+' style="--stock-chars:'+netLabel.length+'">'+netLabel+'</span></small></div>':
       '<div class="stock-item'+(index===2&&value<=0?' supply-shortage':'')+'" title="'+RES[index].name+' · Produção estimada '+formatSupplyRate(p.production.rates[index])+'/min">'+
       gem(index)+stockAmount(number(value))+'<small>'+RES[index].short+'</small></div>').join('')+
       '<div class="stock-item'+(used+reserved>=cap?' pop-warning':'')+'" id="popStat" title="'+capTitle+'"><span class="gem population-gem" style="--gem:#f3c98d" aria-hidden="true"></span>'+
@@ -997,10 +998,13 @@ function refreshHud(force=false) {
     paintCommandBrief();
   }
   const idleCount=idleWorkers(p.id).length, idleScoutCount=idleScouts(p.id).length;
+  const idleMerchantCount=idleMerchants(p.id).length;
   $('idleCount').textContent=idleCount;
   $('idleScoutCount').textContent=idleScoutCount;
+  $('idleMerchantCount').textContent=idleMerchantCount;
   $('idle').setAttribute('aria-label','Selecionar naves de extração ociosas · '+idleCount);
   $('idleScouts').setAttribute('aria-label','Selecionar sondas ociosas · '+idleScoutCount);
+  $('idleMerchants').setAttribute('aria-label','Selecionar naves mercantes ociosas · '+idleMerchantCount);
   refreshFleetTotals(p.id);
   const cheatButton=$('cheatResources');
   cheatButton.hidden=game.config.cheats!==true;

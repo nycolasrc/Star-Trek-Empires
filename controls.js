@@ -638,6 +638,7 @@ for(const [id,destination] of [['combatAlert',combatAlertPoint],['meteorAlert',m
 }
 $('idle').addEventListener('click',selectIdle);
 $('idleScouts').addEventListener('click',()=>selectIdleShips(idleScouts(human().id),'Nenhuma sonda ou nave científica ociosa.'));
+$('idleMerchants').addEventListener('click',()=>selectIdleShips(idleMerchants(human().id),'Nenhuma nave mercante ociosa.'));
 $('cheatResources').addEventListener('click',()=>{
   if(game&&gameAction('cheatResources',{},()=>grantCheatResources(human()))) refreshHud(true);
 });

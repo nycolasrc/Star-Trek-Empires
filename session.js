@@ -453,7 +453,7 @@ function showRegistry() {
     '</strong><span>Estágio '+report.stage+' · '+report.ships+' naves militares · '+clockLabel(report.time)+'</span><span>Pesquisas · '+
     (report.tech.map(t=>safe(TECH[t]?.name||t)).join(', ')||'—')+'</span><span>Instalações · '+(report.stations.map(safe).join(', ')||'—')+'</span></section>').join('');
   const scientific=p.reports.slice(-4).map(report=>'<div class="action-hint">'+safe(planetAt(report.planet).name)+' · '+safe(report.note)+'</div>').join('');
-  openDrawer('registry','<b>Registro estelar</b><button class="list-button" data-new-marker>Nomear posição da câmera</button>'+
+  openDrawer('registry','<header class="registry-heading"><h2>Registro estelar</h2></header><button class="list-button" data-new-marker>Nomear posição da câmera</button>'+
     (markers?'<b>Marcadores</b>'+markers:'')+(rich.length?'<b>Reservas mais ricas</b>'+discover(rich):'')+
     (recent.length?'<b>Sistemas próximos da câmera</b>'+discover(recent):'')+
     (scientific?'<b>Descobertas científicas</b>'+scientific:'')+(intel?'<b>Relatórios de espionagem</b>'+intel:'')+
@@ -486,18 +486,23 @@ function showDiplomacy() {
     const changes=!game.config.locked&&game.config.diplomacy&&!other.defeated?
       Object.entries(labels).filter(([key])=>key!==relation).map(([key,label])=>
         '<button class="list-button" data-dialog="relation" data-owner="'+other.id+'" data-relation="'+key+'">'+label+'</button>').join(''):'';
-    return '<div class="dip-row"><strong style="color:'+safe(other.color)+'">'+safe(other.name)+'</strong><span>'+status+'</span>'+changes+
+    return '<div class="dip-row"><strong><i class="diplomacy-color" style="background:'+safe(other.color)+'"></i>'+safe(other.name)+'</strong><span>'+status+'</span>'+changes+
       (relation==='ally'&&!other.defeated?(!isLanGame()||!other.human?'<button class="list-button" data-dialog="coord" data-owner="'+other.id+'">Comunicar</button>':'')+
       (game.config.commerce?'<button class="list-button" data-dialog="funds" data-owner="'+other.id+'">Enviar recursos</button>':''):'')+'</div>';
   }).join('');
-  dialog('<h2>Diplomacia</h2><p>'+message+'</p>'+(players||'<p>Esta galáxia tem um único participante.</p>'));
+  diplomacyDialog('Diplomacia',message,players||'<p>Esta galáxia tem um único participante.</p>');
+}
+function diplomacyDialog(title,message,body) {
+  dialog('<section class="match-menu diplomacy-menu"><header class="match-menu-heading"><h2 id="diplomacyHeading">'+safe(title)+
+    '</h2>'+(message?'<p>'+safe(message)+'</p>':'')+'</header><div class="diplomacy-content">'+body+'</div></section>');
+  $('modal').setAttribute('aria-labelledby','diplomacyHeading');
 }
 function showCoordination(owner) {
   const other=faction(owner);
   const actions=[['attack','Ataque este inimigo'],['defend','Defenda esta posição'],['base','Proteja minha base'],
     ['reinforce','Envie reforços'],['send','Envie recursos'],['rally','Concentre suas forças aqui'],
     ['joint','Prepare um ataque conjunto'],['explore','Explore esta região']];
-  dialog('<h2>Comunicação · '+safe(other.name)+'</h2><p>Depois de escolher uma ordem, indique a região ou o alvo no mapa.</p><div class="cmd-grid">'+
+  diplomacyDialog('Comunicação · '+other.name,'Depois de escolher uma ordem, indique a região ou o alvo no mapa.','<div class="cmd-grid">'+
     actions.filter(([key])=>key!=='send'||game.config.commerce).map(([key,label])=>
       '<button data-dialog="order" data-owner="'+owner+'" data-order="'+key+'">'+label+'</button>').join('')+'</div>');
 }
@@ -511,7 +516,7 @@ function sendAllyOrder(owner,type,point,label,target=null) {
   return true;
 }
 function showTransfer(owner) {
-  dialog('<h2>Enviar recursos · '+safe(faction(owner).name)+'</h2>'+
+  diplomacyDialog('Enviar recursos · '+faction(owner).name,'',
     '<label for="transferItem">Recurso</label><select id="transferItem">'+selectOptions(RES.map((r,index)=>[index,r.name+' · '+number(human().bank[index])]),0)+'</select>'+
     '<label for="transferAmount">Quantidade</label><input id="transferAmount" type="number" min="1" value="100">'+
     '<p id="transferHelp"></p><div class="cmd-grid"><button data-dialog="transfer" data-owner="'+owner+'">Enviar</button></div>');
