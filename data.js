@@ -91,7 +91,7 @@ const MAX_WARP_SPEED = 1661;
 const warpSpeedForFactor = factor => MAX_WARP_SPEED*factor/10;
 const UNITS = [
   {key:'worker',role:'Nave operária',description:'Extrai e transporta recursos. Também constrói e repara instalações.',hp:100,shield:40,speed:113,warpSpeed:warpSpeedForFactor(3),vision:385,r:10,time:12,cost:[55,40,0,0],upkeep:4,stage:1, cargo:80},
-  {key:'scout',role:'Sonda de exploração',description:'Nave veloz de reconhecimento. Descobre sistemas e escaneia planetas.',hp:80,shield:35,speed:195,warpSpeed:warpSpeedForFactor(5),vision:735,r:9,time:14,cost:[50,65,0,0],upkeep:5,stage:1,scan:1},
+  {key:'scout',role:'Sonda de exploração',description:'Nave veloz de reconhecimento. Descobre sistemas e escaneia planetas.',hp:80,shield:35,speed:195,warpSpeed:warpSpeedForFactor(4),vision:735,r:9,time:14,cost:[50,65,0,0],upkeep:5,stage:1,scan:1},
   {key:'science',role:'Nave mercante',description:'Recebe suprimentos após atracar nos Centros Comerciais da rota.',hp:115,shield:75,speed:144,warpSpeed:warpSpeedForFactor(1.5),vision:450,r:12,time:21,cost:[135,105,55,0],upkeep:7,stage:2,trade:true},
   {key:'frigate',role:'Escolta leve',description:'Defende cargueiros e instalações próximas com feixes de curto alcance.',hp:165,shield:67,speed:143,warpSpeed:warpSpeedForFactor(6),vision:495,r:12,time:17,cost:[135,80,25,0],upkeep:15,stage:1,attack:18,reach:238,fire:1.08,damage:'feixe'},
   {key:'tactical',role:'Nave tática',description:'Ataca com plasma. Algumas civilizações podem habilitar habilidades especiais nesta classe.',hp:220,shield:90,speed:157,warpSpeed:warpSpeedForFactor(7),vision:520,r:13,time:23,cost:[205,125,75,18],upkeep:23,stage:2,attack:28,reach:276,fire:1.2,damage:'plasma'},
