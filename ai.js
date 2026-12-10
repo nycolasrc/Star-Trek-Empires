@@ -231,7 +231,8 @@ function aiCooperation(player,fleet,scouts) {
   }
   const friends=game.players.filter(p=>p.id!==player.id&&!p.defeated&&ally(p.id,player.id));
   const alert=friends.map(p=>p.combatSignal).filter(signal=>signal&&game.time-signal.time<20&&
-    hostile(player.id,signal.attacker)).sort((a,b)=>b.time-a.time)[0];
+    hostile(player.id,signal.attacker)&&
+    !(game.config.victory==='zones'&&game.zones.some(zone=>dist(signal,zone)<=zone.r))).sort((a,b)=>b.time-a.time)[0];
   if(alert&&fleet.length>=2) {
     for(const ship of fleet.slice(0,Math.max(2,Math.floor(fleet.length/2)))) {
       if(!ship.current||ship.current.type==='hold') command(ship,{type:'attackMove',x:alert.x,y:alert.y});
@@ -295,28 +296,40 @@ function aiCaptureZones(player,ships,visible,scouting=false) {
   }).filter(({zone,threat,controlled})=>scouting?!controlled&&!threat&&
     (zone.claimant===null||allied(zone.claimant)):!controlled||threat||zone.contested||zone.claimant!==null);
   if(!objectives.length) return;
-  for(const ship of ships) {
+  const stationed=ship=>objectives.find(({zone})=>ship.current?.aiZone===zone.id&&dist(ship,zone)<=zone.r);
+  const ranked=ships.map(ship=>({ship,station:stationed(ship)})).sort((a,b)=>Boolean(b.station)-Boolean(a.station));
+  for(const {ship,station} of ranked) {
     const score=objective=>{
       const {zone,controlled,threat,assigned,slots}=objective;
       return dist(ship,zone)-Number(controlled)*850-Number(allied(zone.claimant))*470-
+        Number(ship.current?.aiZone===zone.id)*350-
         Number(threat&&zone.owner!==null)*250+Math.max(0,assigned-slots+1)*1750;
     };
     const available=objectives.filter(item=>item.assigned<item.slots);
-    const objective=(available.length?available:objectives).reduce((best,item)=>score(item)<score(best)?item:best);
+    const objective=station??(available.length?available:objectives).reduce((best,item)=>score(item)<score(best)?item:best);
     const {zone,threat}=objective;
     objective.assigned++;
-    if(threat&&!scouting&&hostile(player.id,threat.owner)&&dist(ship,zone)<zone.r+410) {
-      if(ship.current?.target!==threat.id) command(ship,{type:'attack',target:threat.id});
+    if(dist(ship,zone)<=zone.r) {
+      if(scouting) {
+        if(ship.current?.aiZone!==zone.id&&ship.current) finish(ship);
+        ship.autoScout=false;
+        continue;
+      }
+      if(threat&&dist(threat,zone)<=zone.r&&dist(ship,threat)>combatRange(ship)+threat.r) {
+        const point=navigablePoint(threat.x,threat.y);
+        if(dist(point,zone)<=zone.r) {
+          if(ship.current?.type!=='move'||ship.current.aiZone!==zone.id||dist(ship.current,point)>28) {
+            command(ship,{type:'move',...point,aiZone:zone.id});
+          }
+          continue;
+        }
+      }
+      if(ship.current?.type!=='hold'||ship.current.aiZone!==zone.id) command(ship,{type:'hold',aiZone:zone.id});
       continue;
     }
-    const order=scouting?'move':'attackMove';
-    if(dist(ship,zone)<=zone.r*.78) {
-      if(ship.current&&ship.current.aiZone!==zone.id) command(ship,{type:'hold',aiZone:zone.id});
-      if(scouting) ship.autoScout=false;
-      continue;
-    }
-    if(ship.current?.aiZone===zone.id) continue;
-    command(ship,{type:order,...navigablePoint(zone.x,zone.y),aiZone:zone.id});
+    if(ship.current?.aiZone===zone.id&&ship.current.type==='move') continue;
+    // Fly into the zone before engaging. Holding position still allows weapons fire.
+    command(ship,{type:'move',...navigablePoint(zone.x,zone.y),aiZone:zone.id});
   }
 }
 function updateAI(player) {
@@ -597,9 +610,14 @@ function updateAI(player) {
   const tugTargets=new Set(tugPlan.tugs.filter(ship=>ship.current?.type==='tow').map(ship=>ship.current.target));
   const rivalMother=game.config.victory==='sudden'&&visible.find(target=>target.kind==='mothership');
   const critical=rivalMother||nearThreat||visible.find(target=>!tugTargets.has(target.id));
-  if(game.config.victory==='zones'&&!nearThreat&&!emergency) {
-    aiCaptureZones(player,fleet,visible);
-    return;
+  if(game.config.victory==='zones') {
+    const inZone=point=>game.zones.some(zone=>dist(point,zone)<=zone.r);
+    const baseEmergency=emergency&&dist(player.combatSignal,base)<690&&!inZone(player.combatSignal);
+    const baseIntruder=nearThreat&&!inZone(nearThreat);
+    if(!baseIntruder&&!baseEmergency) {
+      aiCaptureZones(player,fleet,visible);
+      return;
+    }
   }
   const threshold=Math.max(2,[8,6,5,3][player.difficulty]-(player.civ===1?3:player.civ===2?-1:0));
   const cooperating=game.players.some(p=>p.id!==player.id&&ally(p.id,player.id)&&p.aiGoals.attack&&
