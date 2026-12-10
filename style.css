@@ -1225,7 +1225,7 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 #selectionInfo .selection-grid .unit-chip canvas{width:19px;height:19px}
 #commands:has(.ship-command-grid){padding:4px 7px;overflow:clip}
 #commands .ship-command-grid{
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,146px),1fr));
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,146px),1fr));
   grid-auto-rows:52px;
   gap:6px;
 }
@@ -1240,13 +1240,19 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .orders:has(.ship-command-grid) #commandBrief{height:38px;padding-block:3px}
 .orders:has(.ship-command-grid) #commandDescription{-webkit-line-clamp:1}
 @media(min-width:851px){
-  #commands .worker-command-grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));grid-auto-rows:46px}
+  #commands .worker-command-grid{grid-template-columns:repeat(auto-fit,minmax(100px,1fr));grid-auto-rows:50px}
   #commands .worker-command-grid .command-card{grid-template-columns:22px minmax(0,1fr);gap:5px;padding-inline:4px}
   #commands .worker-command-grid .command-icon{width:22px;height:22px}
   #commands .worker-command-grid .cmd-label{font-size:12px;overflow-wrap:anywhere}
 }
+@media(min-width:1600px) and (min-height:840px){
+  #commands .ship-command-grid{grid-auto-rows:60px}
+  #commands .ship-command-grid .command-card{grid-template-columns:30px minmax(0,1fr);gap:9px;padding-inline:9px}
+  #commands .ship-command-grid .command-icon{width:30px;height:30px}
+  #commands .ship-command-grid .cmd-label{font-size:14px}
+}
 @media(max-width:750px){
-  #commands .ship-command-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,112px),1fr));grid-auto-rows:48px}
+  #commands .ship-command-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,112px),1fr));grid-auto-rows:48px}
   #commands .ship-command-grid .command-card{grid-template-columns:22px minmax(0,1fr);gap:4px;padding-inline:4px}
   #commands .ship-command-grid .command-icon{width:22px;height:22px}
   #commands .ship-command-grid .cmd-label{font-size:12px;overflow-wrap:anywhere}
