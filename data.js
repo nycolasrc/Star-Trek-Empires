@@ -86,7 +86,6 @@ const FERENGI = 4;
 const BORG_SUPPORT_RADIUS = 280;
 const BORG_SUPPORT_BONUS = .05;
 const BORG_SUPPORT_LIMIT = 4;
-const WARP_NETWORK_MULTIPLIER = 1.17;
 const MAX_WARP_SPEED = 1661;
 const warpSpeedForFactor = factor => MAX_WARP_SPEED*factor/10;
 const UNITS = [
@@ -221,7 +220,7 @@ const TECH = {
   intel:{name:'Rede de inteligência',time:24,cost:[125,75,65,0],stage:2,description:'Permite reconhecimento de pesquisas, tropas e estruturas.'},
   biology:{name:'Cultivo orbital',time:23,cost:[95,90,40,0],stage:2,description:'Aumenta em 30% a extração de suprimentos e a produção dos Centros Biológicos.'},
   fleet_maneuvers:{name:'Manobras de frota',time:27,cost:[140,85,100,20],stage:3,requires:'engine',description:'As naves aceleram e giram 22% mais rápido.'},
-  warp_network:{name:'Rede de dobra profunda',time:40,cost:[240,155,185,60],stage:4,requires:'warp',description:'Encurta a preparação e aumenta em até 17% a velocidade em dobra, respeitando os limites de cada nave.'},
+  warp_network:{name:'Rede de dobra profunda',time:40,cost:[240,155,185,60],stage:4,requires:'warp',description:'Reduz o tempo de preparação para entrar em dobra.'},
   deep_mining:{name:'Perfuração profunda',time:28,cost:[145,85,95,20],stage:3,requires:'mining',description:'Eleva a extração orbital em mais 20%.'},
   bulk_cargo:{name:'Cargueiros modulares',time:35,cost:[245,185,160,55],stage:4,requires:'cargo',description:'Eleva a capacidade de carga para 70% acima do valor inicial.'},
   biosynthesis:{name:'Biossíntese em escala',time:29,cost:[100,155,75,28],stage:3,requires:'biology',description:'Eleva em mais 20% a extração de suprimentos e a produção dos Centros Biológicos.'},

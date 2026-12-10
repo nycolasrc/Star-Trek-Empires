@@ -661,8 +661,7 @@ function warpCapacity(unit) {
     const towing=unit.current?.type==='tow'&&unit.current.latched;
     return Math.floor(MAX_WARP_SPEED*(tech.tug_warp&&!towing?.2:.1));
   }
-  if(unit.kind==='mothership') return def.warpSpeed;
-  return Math.min(MAX_WARP_SPEED,def.warpSpeed*(tech.warp_network?WARP_NETWORK_MULTIPLIER:1));
+  return def.warpSpeed??0;
 }
 function warpSpeed(unit) {
   const capacity=warpCapacity(unit);
