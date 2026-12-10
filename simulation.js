@@ -655,7 +655,7 @@ function unitSpeed(unit) {
   const def=UNIT[unit.kind];
   return def.speed*(factionData.tech.engine?1.23:1)*(factionData.civ===2&&isHeavyShip(def)?.86:1);
 }
-function warpSpeed(unit) {
+function warpCapacity(unit) {
   const {tech}=faction(unit.owner),def=UNIT[unit.kind];
   if(def.tug) {
     const towing=unit.current?.type==='tow'&&unit.current.latched;
@@ -663,6 +663,10 @@ function warpSpeed(unit) {
   }
   if(unit.kind==='mothership') return def.warpSpeed;
   return Math.min(MAX_WARP_SPEED,def.warpSpeed*(tech.warp_network?WARP_NETWORK_MULTIPLIER:1));
+}
+function warpSpeed(unit) {
+  const capacity=warpCapacity(unit);
+  return Number.isFinite(unit.warpPreference)?Math.min(capacity,warpSpeedForFactor(clamp(unit.warpPreference,1,10))):capacity;
 }
 function warpUnlocked(owner) {
   const {stage,tech}=faction(owner);

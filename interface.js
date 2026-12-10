@@ -524,7 +524,7 @@ function facilityCommands(entities) {
       const detail=noSlots?(capacity>=game.config.pop?'Teto da partida atingido':'Requer vagas no hangar'):costSummary(cost);
       commandButtons.push(cmd('train:'+unit.key,safe(unitName(p.civ,unit.key)),detail,{
         disabled:!hasCost(p,cost)||!entities.some(building=>building.build>=1&&building.queue.length<8&&stationCanTrain(building,unit.key))||noSlots,
-        hot:unit.key==='worker'||unit.collector,note:(unit.collector?'Produção em '+satelliteAssemblyTime(p)+' s':unit.role)+' · Shift preenche a fila'}));
+        hot:unit.key==='worker'||unit.collector,note:unit.collector?'Produção em '+satelliteAssemblyTime(p)+' s':unit.role}));
     }
     commandButtons.push(cmd('rally','Ponto de reunião','Selecione o destino'));
   }
@@ -642,7 +642,7 @@ function commandContext(planet,entities,meteor,contact) {
     return ['COMANDOS',entity.structure?def.name:def.role,
       entity.structure?description:description+' '+shipStatsDescription(def)];
   }
-  if(entities.length>1&&entities.every(entity=>entity.structure)) return ['COMANDOS',entities.length+' instalações selecionadas','Shift + clique preenche as filas de produção.'];
+  if(entities.length>1&&entities.every(entity=>entity.structure)) return ['COMANDOS',entities.length+' instalações selecionadas',''];
   if(entities.length>1) return ['COMANDOS','Ordens da frota','Os comandos disponíveis dependem das naves selecionadas.'];
   return ['COMANDOS','Selecione uma unidade','Escolha uma nave, instalação ou planeta para ver as ordens disponíveis.'];
 }
@@ -791,6 +791,42 @@ function timedScoreboard(viewer) {
   }).join('');
   return '<ul class="mission-standings timed-standings" aria-label="Pontuação por equipe">'+rows+'</ul>';
 }
+function selectedWarpShips(entities) {
+  return entities.filter(entity=>!entity.structure&&entity.owner===human().id);
+}
+function updateWarpControl(entities) {
+  const control=$('warpControl'),slider=$('warpLimit'),value=$('warpLimitValue');
+  const ships=selectedWarpShips(entities);
+  const fleet=ships.filter(canWarp);
+  control.hidden=!fleet.length||human().defeated||Boolean(game.result);
+  if(control.hidden) return;
+  const mixed=ships.some(ship=>ship.kind!==ships[0].kind);
+  slider.hidden=value.hidden=mixed;
+  for(const button of control.querySelectorAll('[data-warp-limit]')) button.hidden=!mixed;
+  if(mixed||slider.matches(':active')) return;
+  const capacities=fleet.map(ship=>warpFactor(warpCapacity(ship)));
+  const maximum=Math.max(1,Math.round(Math.min(...capacities)*10)/10);
+  const limits=fleet.map(ship=>Math.round(warpFactor(warpSpeed(ship))*10)/10);
+  slider.max=maximum;
+  slider.disabled=maximum<=1;
+  const limit=Math.min(maximum,...limits);
+  slider.value=limit;
+  updateWarpControlLabel(limit,limits.some(other=>other!==limit));
+}
+function updateWarpControlLabel(factor,varied=false) {
+  const speed=warpSpeedForFactor(factor);
+  const label=varied?'Dobra variável':'Dobra '+formatWarpFactor(speed);
+  const cost=warpCrystalRate(speed).toLocaleString('pt-BR',{maximumFractionDigits:2});
+  $('warpLimitValue').textContent=label;
+  const hint=varied?label:label+' · até '+cost+' cristais/s por nave em cruzeiro';
+  $('warpLimit').setAttribute('aria-valuetext',hint);
+  $('warpLimit').title=$('warpLimitValue').title=hint;
+}
+function applyWarpControl(value) {
+  const ships=selectedWarpShips(selectedEntities());
+  gameAction('warpLimit',{ships:ships.map(ship=>ship.id),value},()=>setFleetWarpLimit(ships,value));
+  if(!isLanGame()) refreshHud(true);
+}
 function refreshHud(force=false) {
   if(!game||$('operation').hidden) return;
   const p=human();
@@ -835,6 +871,7 @@ function refreshHud(force=false) {
     const scuttleButton=$('scuttleButton');
     scuttleButton.hidden=scuttleCount===0;
     scuttleButton.title=scuttleCount>1?'Autodestruir '+number(scuttleCount)+' unidades (Delete)':'Autodestruir (Delete)';
+    updateWarpControl(planet||targetMeteor||ui.star||inspected?[]:entities);
     const selection=planet?planetPanel(planet,known(p.id,planet)):targetMeteor?meteorPanel(targetMeteor):
       ui.star?starPanel(ui.star):inspected?foreignEntityPanel(inspected,p.id):entitiesPanel(entities);
     const busy=updateMarkup($('selectionInfo'),selection);
@@ -1205,6 +1242,16 @@ $('commands').addEventListener('click',event=>{
   if(button) executeCommand(button.dataset.cmd,event);
 });
 $('scuttleButton').addEventListener('click',()=>scuttleSelection());
+$('warpLimit').addEventListener('input',event=>updateWarpControlLabel(event.target.valueAsNumber));
+$('warpLimit').addEventListener('change',event=>{
+  const slider=event.target;
+  const ships=selectedWarpShips(selectedEntities()).filter(canWarp);
+  const sameCapacity=ships.every(ship=>warpCapacity(ship)===warpCapacity(ships[0]));
+  applyWarpControl(sameCapacity&&slider.valueAsNumber===Number(slider.max)?'max':slider.valueAsNumber);
+});
+for(const button of $('warpControl').querySelectorAll('[data-warp-limit]')) {
+  button.addEventListener('click',()=>applyWarpControl(button.dataset.warpLimit));
+}
 for(const eventType of ['pointermove','focusin']) $('commands').addEventListener(eventType,event=>{
   const button=event.target.closest('[data-cmd]');
   if(!button||ui.commandPreview===button.dataset.cmd) return;

@@ -21,6 +21,20 @@ function configureFleetShip(unit,mode,value,append=false) {
   }
 }
 
+function setFleetWarpLimit(ships,value) {
+  const fleet=ships.filter(ship=>canWarp(ship));
+  if(!fleet.length) return false;
+  const endpoint=value==='min'||value==='max';
+  if(!endpoint&&(!Number.isFinite(value)||value<1||value>10||
+    ships.some(ship=>ship.kind!==ships[0].kind))) return false;
+  for(const ship of fleet) {
+    if(value==='max') delete ship.warpPreference;
+    else ship.warpPreference=value==='min'?1:value;
+    if(ship.warp==='cruise') ship.travelSpeed=Math.min(ship.travelSpeed||0,warpSpeed(ship)*stellarSpeedFactor(ship));
+  }
+  return true;
+}
+
 function lanPoint(point) {
   return point&&Number.isFinite(point.x)&&Number.isFinite(point.y)&&
     point.x>=0&&point.y>=0&&point.x<=game.size&&point.y<=game.size;
@@ -133,6 +147,12 @@ function applyLanAction(owner,action) {
       const order=ship&&lanShipOrder(ship,action.order);
       if(!order||action.append&&!canQueueOrder(ship)) return false;
       command(ship,order,action.append===true);return true;
+    }
+    case 'warpLimit': {
+      if(!Array.isArray(action.ships)||action.ships.length>game.units.length) return false;
+      const fleet=[...new Set(action.ships)].map(at);
+      if(fleet.some(unit=>!alive(unit)||unit.structure||unit.meteor||unit.owner!==owner)) return false;
+      return setFleetWarpLimit(fleet,action.value);
     }
     case 'moveFleet':case 'formFleet':case 'releaseFormation': {
       if(!Array.isArray(action.ships)||action.ships.length>game.config.pop||
