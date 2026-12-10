@@ -968,27 +968,20 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 @media(max-width:550px){.sound-row{grid-template-columns:minmax(0,1fr)}}
 
 .domination-field small{color:var(--sub);font:10px/1.3 var(--sans)}
-.mission-standings{display:grid;gap:2px;margin:5px 0 0;padding:4px 0 0;border-top:1px solid #294359;list-style:none}
-.mission-standing{display:grid;grid-template-columns:8px minmax(0,1fr) auto;align-items:center;gap:5px}
-.mission-standing i{width:8px;height:8px;border:1px solid #d5e4f680;border-radius:2px}
+.mission-standings{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;margin:3px 0 0;padding:0;list-style:none}
+.mission-standing{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px;padding:0 3px;min-height:15px;border:1px solid transparent;border-inline-start:3px solid var(--standing-color);border-radius:3px;background:color-mix(in srgb,var(--standing-color) 17%,#101b2b)}
+.mission-standing[aria-current="true"]{border-block-color:#93b5cb;border-inline-end-color:#93b5cb}
 .mission-standing span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mission-standing b{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
-#mission:has(.domination-standings){width:min(198px,100%);max-width:none;padding-block:5px}
-.domination-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
-.domination-heading>span{white-space:nowrap}
-.domination-standings{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;border-top:0;margin-top:4px;padding-top:0}
-.domination-standing{grid-template-columns:minmax(0,1fr) auto;gap:3px;padding:1px 4px;min-height:19px;border:1px solid transparent;border-inline-start:3px solid var(--standing-color);border-radius:3px;background:color-mix(in srgb,var(--standing-color) 17%,#101b2b)}
-.domination-standing[aria-current="true"]{border-block-color:#93b5cb;border-inline-end-color:#93b5cb}
-.domination-team{color:#b7ccde;font-size:.9em}
+.domination-heading{display:grid;gap:1px}
+.domination-team{color:#b7ccde}
 .zone-signal-actions{display:flex;gap:4px}
 .zone-signal-actions button{display:grid;justify-items:center;gap:2px;padding:4px 5px;font-size:11px}
 .zone-signal-actions button[aria-pressed="true"]{border-color:#8bd0e5;background:#20475d}
 .zone-signal-actions canvas{image-rendering:pixelated}
-#mission:has(.timed-standings){width:min(220px,100%);max-width:none}
-.timed-standings .mission-standing{grid-template-columns:8px minmax(0,1fr) auto auto}
-.timed-standings b{grid-column:4}
-.timed-standings small{font-size:inherit;color:#a6b7ce}
-.timed-standings .standings-leader{padding:0 3px;border-radius:2px;color:#ffdf9a;background:#372d23}
+.timed-standings .mission-standing{grid-template-columns:minmax(0,1fr) auto auto}
+.timed-standings b{grid-column:3}
+.standing-status{font-size:9px;color:#ffdf9a}
 
 .planet-territory{display:flex;align-items:center;gap:5px;margin-top:4px;color:#b8cfdf;font-size:10px}
 .planet-territory::before{content:"";width:7px;height:7px;border-radius:50%;border:1px solid #e1eff744;background:var(--territory-color,#546575)}
@@ -1117,13 +1110,19 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 #viewActions button.active{background:#39304e;color:#f2e6ff}
 
 #mission{
+  max-width:min(100%,140px);
+  padding:4px 6px;
+  font-size:10px;
+  line-height:1.25;
   background:#151528ee;
   border:1px solid #786398;
   border-inline-start:4px solid var(--console-blue);
-  border-radius:16px 5px 16px 5px;
+  border-radius:10px 4px 10px 4px;
 }
+#mission:has(.mission-standings){width:min(100%,108px)}
+#mission:has(.timed-standings){width:min(100%,122px)}
 #mission>b,.domination-heading>b{
-  font:600 16px/1.1 var(--console-display);
+  font:600 13px/1.1 var(--console-display);
   letter-spacing:.04em;
   text-transform:uppercase;
 }
@@ -1193,5 +1192,4 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
   #bottomHud .hud-title>span:first-child{padding:3px 5px;font-size:11px;letter-spacing:.015em}
   #bottomHud .minimap-panel .hud-title>span:first-child{flex-shrink:0;padding:1px 3px;font-size:10px}
   #bottomHud .cmd-label{font-size:12px}
-  #mission>b,.domination-heading>b{font-size:14px}
 }

@@ -720,7 +720,7 @@ function compactScoreboard(viewer,goal,unit,required,formatScore=number) {
     const label=(team.label||(teamNumber?'Equipe '+teamNumber:player.name))+(own?' (sua)':'')+
       ' · '+score+(required?' de '+number(required):'')+' '+(goal==='sudden'&&team.score===1?'nave-mãe':unit);
     const short=teamNumber?'#'+teamNumber:team.label||player.name;
-    return '<li class="mission-standing domination-standing" style="--standing-color:'+standingColor(player)+'"'+
+    return '<li class="mission-standing" style="--standing-color:'+standingColor(player)+'"'+
       (own?' aria-current="true"':'')+'><span class="visually-hidden">'+safe(label)+'</span>'+
       '<span class="domination-team" aria-hidden="true">'+safe(short)+'</span>'+
       '<b aria-hidden="true">'+score+'</b></li>';
@@ -737,11 +737,15 @@ function timedScoreboard(viewer) {
     const player=faction(team.owner);
     const teamLabel=player.team?'Equipe '+player.team:player.name;
     const label=teamLabel+(team.owner===ownTeam?' (sua)':'');
-    let status='';
-    if(!team.active) status='<small>Fora</small>';
-    else if(team.score===leadingScore) status='<small class="standings-leader">'+(tied?'Empate':'Líder')+'</small>';
-    return '<li class="mission-standing"><i aria-hidden="true" style="background:'+safe(player.color)+'"></i>'+
-      '<span title="'+safe(label)+'">'+safe(label)+'</span>'+status+'<b>'+number(team.score)+' pts</b></li>';
+    const status=!team.active?'Fora':team.score===leadingScore?(tied?'Empate':'Líder'):'';
+    const short=player.team?'#'+player.team:player.name;
+    const score=number(team.score);
+    return '<li class="mission-standing" style="--standing-color:'+standingColor(player)+'"'+
+      (team.owner===ownTeam?' aria-current="true"':'')+'><span class="visually-hidden">'+
+      safe(label+' · '+score+' pontos'+(status?' · '+status:''))+'</span>'+
+      '<span class="domination-team" aria-hidden="true">'+safe(short)+'</span>'+
+      (status?'<small class="standing-status" aria-hidden="true">'+status+'</small>':'')+
+      '<b aria-hidden="true">'+score+'</b></li>';
   }).join('');
   return '<ul class="mission-standings timed-standings" aria-label="Pontuação por equipe">'+rows+'</ul>';
 }
@@ -890,7 +894,6 @@ function refreshHud(force=false) {
   const count=game.players.filter(rival=>!rival.defeated&&opposed(p.id,rival.id)).length;
   const treaty=peaceRemaining();
   const treatyStatus=treaty===Infinity?'Tratado infinito':treaty>0?'Tratado '+clockLabel(treaty):'';
-  const treatyLabel=treatyStatus?' · '+treatyStatus:'';
   const title=game.mission?.name||{conquest:'Conquista',domination:'Dominação por planetas',economy:'Supremacia econômica',science:'Supremacia científica',sandbox:'Partida livre'}[game.config.victory]||EXTRA_MODES.find(([id])=>id===game.config.victory)?.[1];
   const goal=game.mission?.goal||game.config.victory;
   if(goal==='domination') {
@@ -920,30 +923,31 @@ function refreshHud(force=false) {
   if(goal==='timed') {
     const remaining=Math.max(0,Math.ceil(modeSetting('timeLimit',game.config.timeLimit)*60-game.time));
     const info='Pontuação: dano em combate, 1 ponto a cada 10 recursos entregues, 50 por pesquisa, 100 por estágio acima do I e 25 por planeta escaneado.';
-    updateMarkup($('mission'),'<b>'+title+'</b><br><span title="'+safe(info)+'">Tempo restante <b>'+
-      clockLabel(remaining)+'</b></span>'+treatyLabel+timedScoreboard(p));
+    updateMarkup($('mission'),'<div class="domination-heading"><b>'+safe(game.mission?.name||'Limite de tempo')+
+      '</b><span title="'+safe(info)+'">Restam <b>'+clockLabel(remaining)+'</b></span></div>'+
+      timedScoreboard(p)+(treatyStatus?'<small>'+treatyStatus+'</small>':''));
     return;
   }
   if(goal==='horde') {
     const incoming=game.meteors.filter(alive).length;
     const commanders=game.players.filter(player=>player.human);
     const surviving=commanders.filter(player=>!player.defeated).length;
-    let progress='Hordas '+game.hordeWave+'/'+hordeGoal();
+    let progress='Ondas '+game.hordeWave+'/'+hordeGoal();
     if(game.config.lan) {
-      progress+='<br>Estações de Comando ativas '+surviving+'/'+commanders.length;
-      if(p.defeated&&surviving) progress+='<br>Sua Estação de Comando foi perdida.';
+      progress+='<br>Bases '+surviving+'/'+commanders.length;
+      if(p.defeated&&surviving) progress+='<br>Sua base caiu';
     }
-    if(game.hordeWaveSize) progress+='<br>Meteoros da última horda '+number(game.hordeWaveSize);
-    if(incoming) progress+='<br>Meteoros no mapa '+number(incoming);
-    if(game.hordeWave<hordeGoal()) progress+='<br>Próxima horda em '+clockLabel(Math.max(0,Math.ceil(game.nextHorde-game.time)));
-    updateMarkup($('mission'),'<b>'+title+'</b><br>'+progress+treatyLabel);
+    if(incoming) progress+='<br>Meteoros '+number(incoming);
+    if(game.hordeWave<hordeGoal()) progress+='<br>Próxima '+clockLabel(Math.max(0,Math.ceil(game.nextHorde-game.time)));
+    updateMarkup($('mission'),'<b>'+safe(title)+'</b><br>'+progress+(treatyStatus?'<br>'+treatyStatus:''));
     return;
   }
   const science=goal==='science'?scienceStanding(p):null;
   const line=goal==='scan'?p.scanCount+'/3 escaneamentos':goal==='supply'?number(p.totalDelivered)+'/1.600 entregues':
-    goal==='economy'?number(p.totalDelivered)+'/'+number(game.economicTarget)+' entregues':science?p.scanCount+'/'+science.scans+' planetas · '+science.completed+'/'+science.required+' pesquisas':
+    goal==='economy'?number(p.totalDelivered)+'/'+number(game.economicTarget)+' entregues':science?p.scanCount+'/'+science.scans+' planetas<br>'+science.completed+'/'+science.required+' pesquisas':
     goal==='sandbox'?'Explore e expanda sua rede.':count+' '+(count===1?'potência rival':'potências rivais');
-  updateMarkup($('mission'),'<b>'+safe(title||'Objetivo')+'</b><br>'+line+treatyLabel+(game.hazardUntil>game.time?' · '+safe(game.hazard):''));
+  updateMarkup($('mission'),'<b>'+safe(title||'Objetivo')+'</b><br>'+line+
+    (treatyStatus?'<br>'+treatyStatus:'')+(game.hazardUntil>game.time?'<br>'+safe(game.hazard):''));
 }
 
 function assignGather(planet,resource,append=false,baseOnly=false) {
