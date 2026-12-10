@@ -661,13 +661,15 @@ function warpSpeed(unit) {
     const towing=unit.current?.type==='tow'&&unit.current.latched;
     return Math.floor(MAX_WARP_SPEED*(tech.tug_warp&&!towing?.2:.1));
   }
-  return Math.round(def.warpSpeed*(tech.warp_network?WARP_NETWORK_MULTIPLIER:1));
+  if(unit.kind==='mothership') return def.warpSpeed;
+  return Math.min(MAX_WARP_SPEED,def.warpSpeed*(tech.warp_network?WARP_NETWORK_MULTIPLIER:1));
 }
 function warpUnlocked(owner) {
   const {stage,tech}=faction(owner);
   return stage>=2&&Boolean(tech.warp);
 }
-const canWarp = unit => Boolean(UNIT[unit.kind]?.warpSpeed&&warpUnlocked(unit.owner));
+const canWarp = unit => Boolean(UNIT[unit.kind]?.warpSpeed&&
+  (unit.kind==='mothership'?game.config.victory==='sudden':warpUnlocked(unit.owner)));
 const warpFactor = speed => clamp(10*speed/MAX_WARP_SPEED,0,10);
 const warpCrystalRate = speed => warpFactor(speed)*.15;
 const turnDelta = (from,to) => Math.atan2(Math.sin(to-from),Math.cos(to-from));

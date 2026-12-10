@@ -86,21 +86,24 @@ const FERENGI = 4;
 const BORG_SUPPORT_RADIUS = 280;
 const BORG_SUPPORT_BONUS = .05;
 const BORG_SUPPORT_LIMIT = 4;
+const WARP_NETWORK_MULTIPLIER = 1.17;
+const MAX_WARP_SPEED = 1661;
+const warpSpeedForFactor = factor => MAX_WARP_SPEED*factor/10;
 const UNITS = [
-  {key:'worker',role:'Nave operária',description:'Extrai e transporta recursos. Também constrói e repara instalações.',hp:100,shield:40,speed:113,warpSpeed:650,vision:385,r:10,time:12,cost:[55,40,0,0],upkeep:4,stage:1, cargo:80},
+  {key:'worker',role:'Nave operária',description:'Extrai e transporta recursos. Também constrói e repara instalações.',hp:100,shield:40,speed:113,warpSpeed:warpSpeedForFactor(3),vision:385,r:10,time:12,cost:[55,40,0,0],upkeep:4,stage:1, cargo:80},
   {key:'scout',role:'Sonda de exploração',description:'Nave veloz de reconhecimento. Descobre sistemas e escaneia planetas.',hp:80,shield:35,speed:195,warpSpeed:805,vision:735,r:9,time:14,cost:[50,65,0,0],upkeep:5,stage:1,scan:1},
-  {key:'science',role:'Nave mercante',description:'Recebe suprimentos após atracar nos Centros Comerciais da rota. Voa com impulso convencional.',hp:115,shield:75,speed:144,vision:450,r:12,time:21,cost:[135,105,55,0],upkeep:7,stage:2,trade:true},
-  {key:'frigate',role:'Escolta leve',description:'Defende cargueiros e instalações próximas com feixes de curto alcance.',hp:165,shield:67,speed:143,warpSpeed:1020,vision:495,r:12,time:17,cost:[135,80,25,0],upkeep:15,stage:1,attack:18,reach:238,fire:1.08,damage:'feixe'},
-  {key:'tactical',role:'Nave tática',description:'Ataca com plasma. Algumas civilizações podem habilitar habilidades especiais nesta classe.',hp:220,shield:90,speed:157,warpSpeed:1120,vision:520,r:13,time:23,cost:[205,125,75,18],upkeep:23,stage:2,attack:28,reach:276,fire:1.2,damage:'plasma'},
-  {key:'cruiser',role:'Cruzador',description:'Nave de combate de médio porte com maior alcance e resistência.',hp:375,shield:150,speed:118,warpSpeed:1220,vision:535,r:17,time:30,cost:[320,200,145,46],upkeep:35,stage:3,attack:43,reach:315,fire:1.32,damage:'feixe'},
-  {key:'heavy',role:'Cruzador pesado',description:'Nave blindada de longo alcance armada com torpedos.',hp:600,shield:245,speed:88,warpSpeed:1320,vision:555,r:21,time:38,cost:[490,310,220,105],upkeep:52,stage:4,attack:66,reach:350,fire:1.55,damage:'torpedo'},
-  {key:'flagship',role:'Nave capitânia',description:'A unidade de combate mais resistente, com torpedos de longo alcance.',hp:845,shield:330,speed:76,warpSpeed:1420,vision:590,r:26,time:50,cost:[650,460,330,165],upkeep:72,stage:4,attack:91,reach:390,fire:1.75,damage:'torpedo'},
+  {key:'science',role:'Nave mercante',description:'Recebe suprimentos após atracar nos Centros Comerciais da rota.',hp:115,shield:75,speed:144,warpSpeed:warpSpeedForFactor(1.5),vision:450,r:12,time:21,cost:[135,105,55,0],upkeep:7,stage:2,trade:true},
+  {key:'frigate',role:'Escolta leve',description:'Defende cargueiros e instalações próximas com feixes de curto alcance.',hp:165,shield:67,speed:143,warpSpeed:warpSpeedForFactor(6),vision:495,r:12,time:17,cost:[135,80,25,0],upkeep:15,stage:1,attack:18,reach:238,fire:1.08,damage:'feixe'},
+  {key:'tactical',role:'Nave tática',description:'Ataca com plasma. Algumas civilizações podem habilitar habilidades especiais nesta classe.',hp:220,shield:90,speed:157,warpSpeed:warpSpeedForFactor(7),vision:520,r:13,time:23,cost:[205,125,75,18],upkeep:23,stage:2,attack:28,reach:276,fire:1.2,damage:'plasma'},
+  {key:'cruiser',role:'Cruzador',description:'Nave de combate de médio porte com maior alcance e resistência.',hp:375,shield:150,speed:118,warpSpeed:warpSpeedForFactor(8),vision:535,r:17,time:30,cost:[320,200,145,46],upkeep:35,stage:3,attack:43,reach:315,fire:1.32,damage:'feixe'},
+  {key:'heavy',role:'Cruzador pesado',description:'Nave blindada de longo alcance armada com torpedos.',hp:600,shield:245,speed:88,warpSpeed:warpSpeedForFactor(9),vision:555,r:21,time:38,cost:[490,310,220,105],upkeep:52,stage:4,attack:66,reach:350,fire:1.55,damage:'torpedo'},
+  {key:'flagship',role:'Nave capitânia',description:'A unidade de combate mais resistente, com torpedos de longo alcance.',hp:845,shield:330,speed:76,warpSpeed:warpSpeedForFactor(10),vision:590,r:26,time:50,cost:[650,460,330,165],upkeep:72,stage:4,attack:91,reach:390,fire:1.75,damage:'torpedo'},
   {key:'satellite',name:'Satélite Coletor',role:'Coleta energia estelar',
     description:'Produzido no Centro Biológico. Leve-o até uma estrela e ordene a órbita para captar ligas, suprimentos, cristais e raros de cada pulso.',
     hp:190,shield:50,speed:120,vision:280,r:18,time:18,cost:[120,85,38,0],upkeep:4,stage:2,collector:true},
   {key:'anchor',name:'Âncora',role:'Nave rebocadora',description:'Usa um raio trator para mover construções e entregá-las ao Porto Espacial. Dobra máxima 1 durante o reboque. Sem carga, chega a 2 com a pesquisa Propulsão de Reboque.',
     hp:245,shield:120,speed:96,warpSpeed:166,vision:505,r:16,time:26,cost:[480,300,185,45],upkeep:8,stage:1,tug:true},
-  {key:'mothership',name:'Nave-mãe',role:'Comando da civilização',description:'Nave única de Morte Súbita. Se ela for destruída, sua civilização é eliminada.',hp:1000,shield:1000,speed:125,vision:580,r:24,upkeep:0,stage:1}
+  {key:'mothership',name:'Nave-mãe',role:'Comando da civilização',description:'Nave única de Morte Súbita. Se ela for destruída, sua civilização é eliminada.',hp:1000,shield:1000,speed:125,warpSpeed:warpSpeedForFactor(3.5),vision:580,r:24,upkeep:0,stage:1}
 ];
 const SHIP_FORMATIONS = {
   line:{name:'Linha',description:'Alinha as naves lado a lado em fileiras.'},
@@ -114,8 +117,6 @@ const UNIT = Object.fromEntries(UNITS.map((unit,index)=>[unit.key,{...unit,index
 const unitName=(civ,kind)=>UNIT[kind].name??CIVS[civ].hulls[UNIT[kind].index];
 const isHeavyShip=def=>Boolean(def.attack&&def.index>=5);
 const canUseTacticalSystems=unit=>Boolean(UNIT[unit.kind].attack&&UNIT[unit.kind].index>=4);
-const WARP_NETWORK_MULTIPLIER = 1.17;
-const MAX_WARP_SPEED = Math.round(Math.max(...UNITS.map(unit=>unit.warpSpeed||0))*WARP_NETWORK_MULTIPLIER);
 const TRACTOR_RANGES = [90,140,200];
 const STARTING_CAPACITY = 10;
 const HANGAR_CAPACITY = 5;
@@ -220,7 +221,7 @@ const TECH = {
   intel:{name:'Rede de inteligência',time:24,cost:[125,75,65,0],stage:2,description:'Permite reconhecimento de pesquisas, tropas e estruturas.'},
   biology:{name:'Cultivo orbital',time:23,cost:[95,90,40,0],stage:2,description:'Aumenta em 30% a extração de suprimentos e a produção dos Centros Biológicos.'},
   fleet_maneuvers:{name:'Manobras de frota',time:27,cost:[140,85,100,20],stage:3,requires:'engine',description:'As naves aceleram e giram 22% mais rápido.'},
-  warp_network:{name:'Rede de dobra profunda',time:40,cost:[240,155,185,60],stage:4,requires:'warp',description:'Aumenta em 17% a velocidade em dobra de cada classe e encurta a preparação.'},
+  warp_network:{name:'Rede de dobra profunda',time:40,cost:[240,155,185,60],stage:4,requires:'warp',description:'Encurta a preparação e aumenta em até 17% a velocidade em dobra, respeitando os limites de cada nave.'},
   deep_mining:{name:'Perfuração profunda',time:28,cost:[145,85,95,20],stage:3,requires:'mining',description:'Eleva a extração orbital em mais 20%.'},
   bulk_cargo:{name:'Cargueiros modulares',time:35,cost:[245,185,160,55],stage:4,requires:'cargo',description:'Eleva a capacidade de carga para 70% acima do valor inicial.'},
   biosynthesis:{name:'Biossíntese em escala',time:29,cost:[100,155,75,28],stage:3,requires:'biology',description:'Eleva em mais 20% a extração de suprimentos e a produção dos Centros Biológicos.'},
