@@ -575,9 +575,41 @@ function shipCommands(ships) {
   }
   if(p.tech.assimilate&&p.civ===2&&military) actions.push(cmd('assimilate','Assimilar','Alvo com casco abaixo de 30%',{hot:true}));
   if(p.tech.intel&&p.civ===3&&scouts.length) actions.push(cmd('intel','Espionar','Instalação inimiga',{hot:true}));
-  const formations=combatShips.length>=2?'<div class="cmd-grid formation-commands" role="group" aria-label="Formação de combate">'+
-    Object.entries(SHIP_FORMATIONS).map(([style,{name}])=>cmd('formation:'+style,name,'',{pressed:ui.fleetFormation===style})).join('')+'</div>':'';
-  return '<div class="cmd-grid">'+actions.join('')+'</div>'+formations;
+  if(combatShips.length>=2) {
+    for(const [style,{name}] of Object.entries(SHIP_FORMATIONS)) {
+      actions.push(cmd('formation:'+style,name,'',{pressed:ui.fleetFormation===style}));
+    }
+  }
+  return '<div class="cmd-grid ship-command-grid">'+actions.join('')+'</div>';
+}
+
+let commandPage=0;
+function layoutShipCommands() {
+  const panel=$('commands'),grid=panel.querySelector('.ship-command-grid'),nav=$('commandPages');
+  nav.hidden=!grid||!panel.clientWidth;
+  if(nav.hidden) return;
+  const columns=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+  const {paddingTop,paddingBottom}=getComputedStyle(panel);
+  const height=panel.clientHeight-parseFloat(paddingTop)-parseFloat(paddingBottom);
+  const perPage=columns*Math.max(1,Math.floor((height+4)/34));
+  const total=Math.ceil(grid.children.length/perPage);
+  commandPage=Math.min(Math.max(0,commandPage),total-1);
+  Array.from(grid.children).forEach((card,index)=>{
+    card.hidden=Math.floor(index/perPage)!==commandPage;
+  });
+  nav.hidden=total<=1;
+  $('commandPageNumber').textContent=(commandPage+1)+'/'+total;
+  nav.firstElementChild.disabled=commandPage===0;
+  nav.lastElementChild.disabled=commandPage===total-1;
+}
+new ResizeObserver(layoutShipCommands).observe($('commands'));
+for(const button of $('commandPages').querySelectorAll('button')) {
+  button.addEventListener('click',()=>{
+    commandPage+=Number(button.dataset.pageStep);
+    layoutShipCommands();
+    ui.commandPreview=null;
+    paintCommandBrief();
+  });
 }
 function planetCommands(planet,entities) {
   const p=human();
@@ -928,10 +960,11 @@ function refreshHud(force=false) {
     const panel=$('commands'),focused=panel.contains(document.activeElement)?document.activeElement.dataset.cmd:null;
     const context=ui.selectionStamp+':'+(ui.mode?.catalog??'');
     if(ui.commandContext!==context) {
-      ui.commandContext=context;ui.commandPreview=null;panel.scrollTop=0;
+      ui.commandContext=context;ui.commandPreview=null;panel.scrollTop=0;commandPage=0;
     }
     ui.commandDefault=commandContext(planet,entities,targetMeteor,inspected);
     if(updateMarkup(panel,commands)) {
+      layoutShipCommands();
       for(const icon of panel.querySelectorAll('[data-command-icon]')) drawCommandIcon(icon,p.civ);
       if(focused) [...panel.querySelectorAll('[data-cmd]')].find(button=>button.dataset.cmd===focused)?.focus({preventScroll:true});
     }

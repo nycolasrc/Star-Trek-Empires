@@ -207,7 +207,7 @@
   </div>
   <footer id="bottomHud" class="hud-bottom" data-panel="orders">
     <section id="ordersPanel" class="hud-panel orders" aria-label="Painel de comandos">
-      <div class="hud-title"><span id="commandTitle">COMANDOS</span><button id="showSelection" class="quiet hud-panel-switch" type="button" aria-controls="inspectorPanel">Seleção ▸</button></div>
+      <div class="hud-title"><span id="commandTitle">COMANDOS</span><div id="commandPages" hidden><button type="button" class="quiet" data-page-step="-1" aria-label="Página anterior de comandos">‹</button><span id="commandPageNumber" aria-live="polite"></span><button type="button" class="quiet" data-page-step="1" aria-label="Próxima página de comandos">›</button></div><button id="showSelection" class="quiet hud-panel-switch" type="button" aria-controls="inspectorPanel">Seleção ▸</button></div>
       <div id="commandBrief"><strong id="commandName"></strong><p id="commandDescription"></p></div>
       <div id="commands"></div>
     </section>
