@@ -973,10 +973,6 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .mission-standing i{width:8px;height:8px;border:1px solid #d5e4f680;border-radius:2px}
 .mission-standing span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mission-standing b{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
-#mission:has(.colored-standings){width:min(198px,100%);max-width:none}
-.colored-standings{gap:3px}
-.colored-standing{grid-template-columns:24px minmax(0,1fr) auto;gap:7px;min-height:21px;padding:2px 5px 2px 2px;border-radius:3px;background:color-mix(in srgb,var(--standing-color) 22%,#101b2b)}
-.standing-swatch{display:block;width:24px;height:15px;border:1px solid #dceafa66;border-radius:2px;background:var(--standing-color)}
 #mission:has(.domination-standings){width:min(198px,100%);max-width:none;padding-block:5px}
 .domination-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .domination-heading>span{white-space:nowrap}

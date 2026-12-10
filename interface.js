@@ -710,48 +710,40 @@ function refreshFleetTotals(owner) {
   }
 }
 const standingColor = player => /^#(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(player.color)?player.color:'#8295ab';
-function compactScoreboard(viewer,goal,unit,required) {
+function compactScoreboard(viewer,goal,unit,required,formatScore=number) {
   const ownTeam=teamOwner(viewer);
   const rows=modeStandings(goal).map(team=>{
     const player=faction(team.owner);
     const own=team.members.includes(viewer.id)||viewer.defeated&&game.config.locked&&team.owner===ownTeam;
     const teamNumber=team.team??player.team;
+    const score=formatScore(team.score);
     const label=(team.label||(teamNumber?'Equipe '+teamNumber:player.name))+(own?' (sua)':'')+
-      ' · '+number(team.score)+(required?' de '+number(required):'')+' '+(!required&&team.score===1?'nave-mãe':unit);
+      ' · '+score+(required?' de '+number(required):'')+' '+(goal==='sudden'&&team.score===1?'nave-mãe':unit);
     const short=teamNumber?'#'+teamNumber:team.label||player.name;
     return '<li class="mission-standing domination-standing" style="--standing-color:'+standingColor(player)+'"'+
       (own?' aria-current="true"':'')+'><span class="visually-hidden">'+safe(label)+'</span>'+
       '<span class="domination-team" aria-hidden="true">'+safe(short)+'</span>'+
-      '<b aria-hidden="true">'+number(team.score)+'</b></li>';
+      '<b aria-hidden="true">'+score+'</b></li>';
   }).join('');
   return '<ul class="mission-standings domination-standings" aria-label="'+unit+' por equipe">'+rows+'</ul>';
 }
-function missionStandings(goal,viewer) {
-  const timed=goal==='timed';
-  const standings=modeStandings(goal);
-  const leadingScore=timed?standings.find(team=>team.active)?.score:null;
-  const tied=timed&&standings.filter(team=>team.active&&team.score===leadingScore).length>1;
-  if(timed) standings.sort((a,b)=>Number(b.active)-Number(a.active));
+function timedScoreboard(viewer) {
+  const standings=modeStandings('timed');
+  const leadingScore=standings.find(team=>team.active)?.score;
+  const tied=standings.filter(team=>team.active&&team.score===leadingScore).length>1;
+  standings.sort((a,b)=>Number(b.active)-Number(a.active));
   const ownTeam=teamOwner(viewer);
-  const cells=timed?0:paintGridSize(game.size)**2;
   const rows=standings.map(team=>{
     const player=faction(team.owner);
     const teamLabel=player.team?'Equipe '+player.team:player.name;
     const label=teamLabel+(team.owner===ownTeam?' (sua)':'');
-    const score=timed?number(team.score)+' pts':(Math.floor(team.score*10000/cells)/100).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
-    if(!timed) {
-      return '<li class="mission-standing colored-standing" style="--standing-color:'+standingColor(player)+'">'+
-        '<span class="standing-swatch" aria-hidden="true"></span>'+
-        '<span title="'+safe(label)+'">'+safe(label)+'</span><b>'+score+'</b></li>';
-    }
     let status='';
     if(!team.active) status='<small>Fora</small>';
     else if(team.score===leadingScore) status='<small class="standings-leader">'+(tied?'Empate':'Líder')+'</small>';
     return '<li class="mission-standing"><i aria-hidden="true" style="background:'+safe(player.color)+'"></i>'+
-      '<span title="'+safe(label)+'">'+safe(label)+'</span>'+status+'<b>'+score+'</b></li>';
+      '<span title="'+safe(label)+'">'+safe(label)+'</span>'+status+'<b>'+number(team.score)+' pts</b></li>';
   }).join('');
-  return '<ul class="mission-standings '+(timed?'timed-standings':'colored-standings')+'" aria-label="'+
-    (timed?'Pontuação por equipe':'Área pintada por equipe')+'">'+rows+'</ul>';
+  return '<ul class="mission-standings timed-standings" aria-label="Pontuação por equipe">'+rows+'</ul>';
 }
 function refreshHud(force=false) {
   if(!game||$('operation').hidden) return;
@@ -918,15 +910,18 @@ function refreshHud(force=false) {
     return;
   }
   if(goal==='paint') {
-    updateMarkup($('mission'),'<b>'+title+'</b><br>Meta <b>'+modeSetting('paintGoal',game.config.paintGoal)+
-      '%</b>'+treatyLabel+missionStandings(goal,p));
+    const cells=paintGridSize(game.size)**2;
+    const percent=score=>(Math.floor(score*10000/cells)/100).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
+    updateMarkup($('mission'),'<div class="domination-heading"><b>Pintura</b><span>Meta <b>'+
+      modeSetting('paintGoal',game.config.paintGoal)+'%</b></span></div>'+
+      compactScoreboard(p,goal,'do mapa pintado',null,percent));
     return;
   }
   if(goal==='timed') {
     const remaining=Math.max(0,Math.ceil(modeSetting('timeLimit',game.config.timeLimit)*60-game.time));
     const info='Pontuação: dano em combate, 1 ponto a cada 10 recursos entregues, 50 por pesquisa, 100 por estágio acima do I e 25 por planeta escaneado.';
     updateMarkup($('mission'),'<b>'+title+'</b><br><span title="'+safe(info)+'">Tempo restante <b>'+
-      clockLabel(remaining)+'</b></span>'+treatyLabel+missionStandings(goal,p));
+      clockLabel(remaining)+'</b></span>'+treatyLabel+timedScoreboard(p));
     return;
   }
   if(goal==='horde') {
