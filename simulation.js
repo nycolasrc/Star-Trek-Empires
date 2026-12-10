@@ -674,7 +674,10 @@ function warpUnlocked(owner) {
 const canWarp = unit => Boolean(UNIT[unit.kind]?.warpSpeed&&
   (unit.kind==='mothership'?game.config.victory==='sudden':warpUnlocked(unit.owner)));
 const warpFactor = speed => clamp(10*speed/MAX_WARP_SPEED,0,10);
-const warpCrystalRate = speed => warpFactor(speed)*.15;
+function warpCrystalRate(speed) {
+  const factor=warpFactor(speed);
+  return factor*(.30+.02*Math.max(0,factor-1));
+}
 const turnDelta = (from,to) => Math.atan2(Math.sin(to-from),Math.cos(to-from));
 function navigate(unit,goal,dt,stop=6,formation=null) {
   const destination=navigablePoint(goal.x,goal.y);
