@@ -21,8 +21,9 @@ const shipDamageDescription = def => def.attack?
 const shipBaseWarp = def => def.warpSpeed?'Dobra base '+formatWarpFactor(def.warpSpeed):'Sem dobra';
 const shipStatsDescription = def => shipBaseWarp(def)+'. '+shipDamageDescription(def);
 function selectionMetric(icon,palette,label,value='',spoken=label+(value?' '+value:'')) {
-  return '<span class="selection-metric" title="'+safe(spoken)+'"><canvas width="28" height="28" data-research-icon="'+icon+
-    '" data-research-palette="'+palette+'" aria-hidden="true"></canvas><span class="visually-hidden">'+safe(spoken)+
+  const artwork=icon==='crystals'?gem(2):'<canvas width="28" height="28" data-research-icon="'+icon+
+    '" data-research-palette="'+palette+'" aria-hidden="true"></canvas>';
+  return '<span class="selection-metric" title="'+safe(spoken)+'">'+artwork+'<span class="visually-hidden">'+safe(spoken)+
     '</span>'+(value?'<span aria-hidden="true">'+safe(value)+'</span>':'')+'</span>';
 }
 function costText(cost) {
@@ -428,12 +429,20 @@ function economicFacilitySummary(entity,player) {
   }
   return '';
 }
+function warpCrystalMetric(entities) {
+  const rate=sum(entities.filter(entity=>entity.warp==='cruise').map(entity=>warpCrystalRate(entity.travelSpeed||0)));
+  if(rate<=0) return '';
+  const amount=rate<.01?'<0,01':rate.toLocaleString('pt-BR',{maximumFractionDigits:2});
+  return selectionMetric('crystals',null,'Consumo de cristais em dobra','−'+amount+'/s',
+    'Consumo de cristais em dobra: '+amount+' por segundo');
+}
 function entitiesPanel(entities) {
   if(!entities.length) return '<div class="intro-selection"><span class="symbol">⌖</span><div><b>Nenhuma seleção</b>Selecione uma nave, estação ou planeta no mapa.</div></div>';
   const p=human();
   const e=entities[0];
   const def=defFor(e);
   const name=e.structure?def.name:unitName(p.civ,e.kind);
+  const crystalUse=warpCrystalMetric(entities);
   if(entities.length>1) {
     const merchants=entities.filter(u=>UNIT[u.kind]?.trade).length;
     const upkeep=sum(entities.map(shipUpkeep));
@@ -443,7 +452,8 @@ function entitiesPanel(entities) {
       entities.filter(entity=>entity.build>=1).length+' operacionais':
       entities.filter(u=>u.kind==='worker').length+' operárias · '+entities.filter(u=>UNIT[u.kind]?.scan).length+' sondas · '+
       entities.filter(u=>UNIT[u.kind]?.attack).length+' militares'+(merchants?' · '+merchants+' mercantes':'')+
-      (upkeep?' · '+formatSupplyRate(upkeep)+' suprimentos/min':''))+'</div></div>'+
+      (upkeep?' · '+formatSupplyRate(upkeep)+' suprimentos/min':''))+
+      (crystalUse?'<div class="metric-row">'+crystalUse+'</div>':'')+'</div></div>'+
       '<div class="unit-list">'+entities.slice(0,21).map(unit=>'<button class="unit-chip" data-unit="'+unit.id+
       '" title="'+safe((unit.structure?BUILD[unit.kind].name:unitName(p.civ,unit.kind))+' · '+defFor(unit).role)+'"><canvas width="28" height="28" data-unit-icon="'+unit.id+
       '"></canvas><span>'+Math.round(unit.hp/unit.maxHp*100)+'%</span></button>').join('')+(entities.length>21?'<span>+'+(entities.length-21)+'</span>':'')+'</div>';
@@ -486,7 +496,7 @@ function entitiesPanel(entities) {
   const hull=selectionMetric('repairShip',1,'Casco',number(e.hp)+'/'+e.maxHp);
   const shield=selectionMetric('shield',0,'Escudo',number(e.shield)+'/'+e.maxShield);
   return '<div class="planet-info"><canvas width="64" height="64" data-unit-icon="'+e.id+'" aria-hidden="true"></canvas><div><h3>'+safe(name)+'</h3><p>'+
-    '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts">'+hull+shield+damage+warp+count+patrol+income+upkeep+slowdown+support+armament+
+    '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts">'+hull+shield+damage+warp+crystalUse+count+patrol+income+upkeep+slowdown+support+armament+
     '</div>'+queue+(e.structure?economicFacilitySummary(e,p):def.collector?satelliteSummary(e,p):'')+'</div><div class="reserves"><div class="reserve">'+
     selectionMetric('repairShip',1,'Integridade do casco',Math.round(e.hp/e.maxHp*100)+'%')+statsBar(e.hp/e.maxHp)+'</div>'+
     '<div class="reserve">'+(e.kind==='worker'?selectionMetric('warehouse',2,'Carga armazenada',
