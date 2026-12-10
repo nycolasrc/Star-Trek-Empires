@@ -22,7 +22,7 @@ const REPLICA_HISTORY=240;
 const html=path.join(__dirname,'meridiano-estelar.html');
 const core=new vm.Script(['data','simulation','stellar','meteors','walls','game-modes','ai','lan-actions']
   .map(name=>fs.readFileSync(path.join(__dirname,name+'.js'),'utf8')).join('\n')+
-  '\nglobalThis.engine={createGame,generateGalaxy,generateCaptureZones,moveMapPreviewPoint,startPlacements:START_PLACEMENTS,zoneLayouts:ZONE_LAYOUTS,tick,applyLanAction,ally,visibleEntity,fogAt,known,activeScanner,scanProgress,planetAt,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
+  '\nglobalThis.engine={createGame,generateGalaxy,generateCaptureZones,moveMapPreviewPoint,startPlacements:START_PLACEMENTS,zoneLayouts:ZONE_LAYOUTS,tick,applyLanAction,ally,visibleEntity,fogAt,known,fogCellSize:FOG_SIZE,activeScanner,scanProgress,planetAt,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
 const template=vm.createContext();
 core.runInContext(template);
 const {defaults,colors,civilizations,teams,mapSizes,modeSettings,extraModes,startPlacements,zoneLayouts}=template.engine;
@@ -168,13 +168,16 @@ function packFog(cells) {
   for(let i=0;i<cells.length;i++) if(cells[i]) packed[i>>3]|=1<<(i%8);
   return packed.toString('base64');
 }
-function publishRecords(frame,key,values) {
+function publishRecords(frame,key,values,reuseValues=false) {
   const records=frame.records[key]??=new Map();
   const ids=new Set();
   for(const value of values) {
     ids.add(value.id);
+    const previous=records.get(value.id);
+    if(reuseValues&&previous?.value===value) continue;
     const encoded=JSON.stringify(value);
-    if(encoded!==records.get(value.id)?.encoded) records.set(value.id,{value,encoded,version:frame.version});
+    if(encoded!==previous?.encoded) records.set(value.id,{value,encoded,version:frame.version});
+    else if(reuseValues) previous.value=value;
   }
   for(const [id,entry] of records) {
     if(ids.has(id)) continue;
@@ -215,13 +218,77 @@ function replicaEntity(entity,owner,visibleIds,engine) {
   }
   const {id,kind,x,y,r,angle,structure,build,hp,maxHp,shield,maxShield,warp,travelSpeed,cloak,mode,openUntil,bioStation}=entity;
   const conversion=entity.conversion?.owner===owner?entity.conversion:undefined;
-  let survey;
-  if(engine.state().config.vision&&engine.ally(owner,entity.owner)&&engine.activeScanner(entity)) {
-    const planet=engine.planetAt(entity.current.planet);
-    if(planet&&engine.known(owner,planet)>0) survey={planet:planet.id,progress:engine.scanProgress(entity,planet)};
+  let survey,current,drop,cargoType;
+  if(engine.state().config.vision&&engine.ally(owner,entity.owner)) {
+    const order=entity.current;
+    if(engine.activeScanner(entity)) {
+      const planet=engine.planetAt(order.planet);
+      if(planet&&engine.known(owner,planet)>0) survey={planet:planet.id,progress:engine.scanProgress(entity,planet)};
+    } else if(order?.type==='gather') {
+      current={type:'gather',planet:order.planet,resource:order.resource,selected:order.selected};
+      drop=visibleIds.has(entity.drop)?entity.drop:undefined;
+      cargoType=entity.cargoType;
+    }
   }
   return {id,owner:entity.owner,kind,x,y,r,angle,structure,build,hp,maxHp,shield,maxShield,warp,travelSpeed,cloak,mode,openUntil,
-    bioStation:visibleIds.has(bioStation)?bioStation:undefined,wallLinks,wallGates,conversion,survey,queue:[]};
+    bioStation:visibleIds.has(bioStation)?bioStation:undefined,wallLinks,wallGates,conversion,survey,current,drop,cargoType,queue:[]};
+}
+const emptyResources=[0,0,0,0],emptyIds=[];
+const planetResourceHints=new WeakMap();
+const sameList=(a,b)=>a===b||a.length===b.length&&a.every((value,index)=>value===b[index]);
+function resourceHintsFor(planet) {
+  const previous=planetResourceHints.get(planet);
+  if(previous&&sameList(previous.original,planet.original)) return previous.hints;
+  const original=[...planet.original];
+  const hints=[0,1,2,3].filter(index=>original[index]>0).sort((a,b)=>original[b]-original[a]).slice(0,2);
+  planetResourceHints.set(planet,{original,hints});
+  return hints;
+}
+function planetForViewer(planet,level,owner,visible,visibleIds,previous) {
+  const {id,x,y,r,type,seed,rings,capacity,name,controller,original,reserves,impactAt,hazard,pulse,influence,giant,small}=planet;
+  const assigned=planet.assigned.length?planet.assigned.filter(id=>visibleIds.has(id)):emptyIds;
+  const orbiters=planet.orbiters.length?planet.orbiters.filter(id=>visibleIds.has(id)):emptyIds;
+  const resourceHints=level===2?resourceHintsFor(planet):undefined;
+  const shownPulse=visible?pulse:undefined,shownInfluence=visible?influence:undefined;
+  const shownImpact=visible?impactAt:undefined;
+  const last=previous?.value;
+  if(previous?.level===level&&last.controller===controller&&last.pulse===shownPulse&&last.influence===shownInfluence&&
+    last.impactAt===shownImpact&&last.resourceHints===resourceHints&&sameList(last.assigned,assigned)&&sameList(last.orbiters,orbiters)&&
+    (level<3||sameList(last.original,original)&&sameList(last.reserves,reserves))) return previous;
+  const value={id,x,y,r,type:level>=2?type:0,seed:level>=2?seed:0,rings:level>=2&&rings,
+    name:level>=2?name:'Sinal desconhecido',capacity,controller,resourceHints,
+    hazard:level>=2?hazard:undefined,giant:level>=2?giant:undefined,small:level>=2?small:undefined,
+    pulse:shownPulse,influence:shownInfluence,startFor:planet.startFor===owner?owner:undefined,
+    original:level>=3?[...original]:emptyResources,reserves:level>=3?[...reserves]:emptyResources,
+    assigned,orbiters,impactAt:shownImpact};
+  return {level,value};
+}
+function sharedPlanetKnowledge(replica,game,runtime,viewer,allies,allyKey) {
+  const galactic=viewer.tech.galactic_vision||allies.some(player=>player.tech.galactic_vision);
+  if(!game.config.vision&&!galactic) return null;
+  const key=runtime.knowledgeVersion+':'+allyKey+':'+galactic;
+  if(replica.knowledgeKey===key) return replica.sharedKnowledge;
+  const levels=viewer.knowledge.map(level=>Math.max(level,galactic?2:0));
+  for(const player of allies) for(let i=0;i<levels.length;i++) {
+    if(player.knowledge[i]>levels[i]) levels[i]=player.knowledge[i];
+  }
+  replica.knowledgeKey=key;
+  return replica.sharedKnowledge=levels;
+}
+function publishMemberFog(replica,runtime,viewer,allies,allyKey) {
+  const key=runtime.visionVersion+':'+allyKey;
+  if(key===replica.fogKey) return replica.visibleFog;
+  const explored=viewer.explored.slice(),visible=runtime.fog.get(viewer.id).slice();
+  for(const player of allies) {
+    const allyFog=runtime.fog.get(player.id);
+    for(let i=0;i<explored.length;i++) {
+      explored[i]|=player.explored[i];
+      visible[i]|=allyFog[i];
+    }
+  }
+  publishRecords(replica,'fog',[{id:viewer.id,explored:packFog(explored),visible:packFog(visible)}]);
+  replica.fogKey=key;
+  return replica.visibleFog=visible;
 }
 function publishMember(frame,member) {
   const {engine,version}=frame,game=engine.state(),runtime=engine.runtime(),owner=member.id;
@@ -236,46 +303,32 @@ function publishMember(frame,member) {
     publishRecords(replica,key,entities.map(entity=>replicaEntity(entity,owner,visibleIds,engine)));
   }
   publishRecords(replica,'rememberedBuildings',viewer.rememberedBuildings??[]);
-  const sharedKnowledge=game.config.vision||viewer.tech.galactic_vision?game.planets.map(planet=>engine.known(owner,planet)):null;
+  const allies=game.config.vision?game.players.filter(player=>player.id!==owner&&engine.ally(owner,player.id)):[];
+  const allyKey=allies.map(player=>player.id).join(',');
+  const sharedKnowledge=sharedPlanetKnowledge(replica,game,runtime,viewer,allies,allyKey);
+  const visibleFog=publishMemberFog(replica,runtime,viewer,allies,allyKey);
   publishRecords(replica,'players',game.players.map(player=>{
     const {id,name,civ,color,team,human,defeated}=player;
     if(id!==owner) return {id,name,civ,color,team,human,defeated,tech:{},knowledge:[]};
     const {explored,deliveries,discoveries,aiGoals,rememberedBuildings,...own}=player;
     return {...own,sharedKnowledge};
   }));
-  const planets=[];
+  const planets=[],planetViews=replica.planetViews??=new Map();
+  const fullView=game.config.visibility==='full'||viewer.tech.galactic_vision;
+  const n=game.fogCells,cellSize=engine.fogCellSize;
   for(const planet of game.planets) {
     const level=sharedKnowledge?.[planet.id]??viewer.knowledge[planet.id];
-    if(!level) continue;
-    const {id,x,y,r,type,seed,rings,capacity,name,controller,original,reserves,impactAt,hazard,pulse,influence,giant,small}=planet;
-    const visible=engine.fogAt(owner,x,y)===2;
-    const resourceHints=level===2?original.map((amount,index)=>({amount,index})).filter(resource=>resource.amount>0)
-      .sort((a,b)=>b.amount-a.amount).slice(0,2).map(resource=>resource.index):undefined;
-    planets.push({id,x,y,r,type:level>=2?type:0,seed:level>=2?seed:0,rings:level>=2&&rings,
-      name:level>=2?name:'Sinal desconhecido',capacity,controller,resourceHints,
-      hazard:level>=2?hazard:undefined,giant:level>=2?giant:undefined,small:level>=2?small:undefined,pulse:visible?pulse:undefined,influence:visible?influence:undefined,
-      ...(planet.startFor===owner?{startFor:owner}:{}),
-      original:level>=3?original:[0,0,0,0],reserves:level>=3?reserves:[0,0,0,0],
-      assigned:planet.assigned.filter(id=>visibleIds.has(id)),orbiters:planet.orbiters.filter(id=>visibleIds.has(id)),
-      impactAt:visible?impactAt:undefined});
+    if(!level) {planetViews.delete(planet.id);continue;}
+    const visible=fullView||Boolean(visibleFog[
+      Math.min(n-1,Math.floor(planet.y/cellSize))*n+Math.min(n-1,Math.floor(planet.x/cellSize))
+    ]);
+    const view=planetForViewer(planet,level,owner,visible,visibleIds,planetViews.get(planet.id));
+    planetViews.set(planet.id,view);
+    planets.push(view.value);
   }
-  publishRecords(replica,'planets',planets);
+  publishRecords(replica,'planets',planets,true);
   publishRecords(replica,'guidedMissiles',game.guidedMissiles.filter(missile=>engine.visibleEntity(owner,missile))
     .map(({id,owner,x,y,angle})=>({id,owner,x,y,angle})));
-  const fogKey=runtime.visionVersion+':'+runtime.layoutVersion+':'+JSON.stringify(game.relations);
-  if(fogKey!==replica.fogKey) {
-    replica.fogKey=fogKey;
-    const explored=viewer.explored.slice(),visible=runtime.fog.get(owner).slice();
-    for(const player of game.players) {
-      if(player.id===owner||!game.config.vision||!engine.ally(owner,player.id)) continue;
-      const allyFog=runtime.fog.get(player.id);
-      for(let i=0;i<explored.length;i++) {
-        explored[i]|=player.explored[i];
-        visible[i]|=allyFog[i];
-      }
-    }
-    publishRecords(replica,'fog',[{id:owner,explored:packFog(explored),visible:packFog(visible)}]);
-  }
   return replica;
 }
 function matchState(room,member,input) {

@@ -483,7 +483,9 @@ $('world').addEventListener('pointerup',event=>{
   }
   if(!event.shiftKey&&!drag.shift) {ui.touchSelect=false;setMode(null);setSelection([]);}
 });
-$('world').addEventListener('contextmenu',event=>event.preventDefault());
+// Pointer handlers issue game orders. Suppress the browser menu even when an
+// in-game overlay appears between pointerup and contextmenu.
+$('operation').addEventListener('contextmenu',event=>event.preventDefault(),{capture:true});
 $('world').addEventListener('dblclick',event=>{
   if(!game||ui.mode||event.shiftKey||!ui.entityClick?.repeated) return;
   const pos=mouseLocal(event),point=screenToWorld(pos.x,pos.y);
@@ -537,7 +539,6 @@ $('mini').addEventListener('pointerdown',event=>{
 $('mini').addEventListener('pointermove',event=>{
   if(game&&(event.buttons&1)&&!ui.mode) focusPoint(miniPoint(event));
 });
-$('mini').addEventListener('contextmenu',event=>event.preventDefault());
 const mapLayers=[
   ['mapPlanets','worldPlanets','planetas','mapa'],['miniPlanets','miniPlanets','planetas','minimapa'],
   ['mapStars','worldStars','estrelas','mapa'],['miniStars','miniStars','estrelas','minimapa']

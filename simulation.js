@@ -301,10 +301,15 @@ function initRuntime() {
     entities:new Map(),players:new Map(game.players.map(p=>[p.id,p])),staticGrid:new Sectors(),dynamicGrid:new Sectors(380),
     structures:new Map(), unitLists:new Map(), shipPoses:new Map(), fog:new Map(), planets:new Map(game.planets.map(p=>[p.id,p])),
     effects:[],refineryNetwork:null,fleetUpkeep:new Map(),nextAttackAlert:0,combatAlert:null,scanFlashes:new Map(),
-    patrolRadii:new WeakMap(),satelliteRadii:new WeakMap(),nextVision:0,visionVersion:0,nextIndex:0,nextLogistics:0,nextVictory:0,layoutVersion:0
+    patrolRadii:new WeakMap(),satelliteRadii:new WeakMap(),nextVision:0,visionVersion:0,knowledgeVersion:0,nextIndex:0,nextLogistics:0,nextVictory:0,layoutVersion:0
   };
   initGameMode();
-  for(const p of game.planets) runtime.staticGrid.add(p);
+  for(const planet of game.planets) {
+    planet.assigned??=[];
+    planet.orbiters??=[];
+    planet.controlled??=[];
+    runtime.staticGrid.add(planet);
+  }
   migrateSatellites();
   for(const building of game.buildings) if(building.kind==='base') building.r=BUILD.base.r;
   for(const entity of [...game.units,...game.buildings,...game.meteors]) {
@@ -486,7 +491,11 @@ function updateVision() {
         const distance=dist(entity,planet)-planet.r*.5;
         if(distance>radius||p.knowledge[planet.id]>=2) continue;
         const previous=p.knowledge[planet.id];
-        p.knowledge[planet.id]=distance<radius*.69?2:1;
+        const level=distance<radius*.69?2:1;
+        if(level!==previous) {
+          p.knowledge[planet.id]=level;
+          runtime.knowledgeVersion++;
+        }
         if(!previous) p.discoveries.push(planet.id);
       }
       if(p.human&&game.time>1) {
@@ -1790,26 +1799,46 @@ function extractionEfficiency(planet) {
 }
 const depositGrade=(planet,resource)=>.55+.45*Math.sqrt(clamp(planet.reserves[resource]/(planet.original[resource]||1),0,1));
 function updateLogistics() {
-  for(const planet of game.planets) {
+  const assigned=runtime.assignedPlanets??=new Set(game.planets.filter(planet=>planet.assigned.length||planet.orbiters.length));
+  for(const planet of assigned) {
     planet.orbiters=[];
     planet.assigned=[];
   }
+  assigned.clear();
   for(const unit of game.units) {
     if(!alive(unit)||unit.current?.type!=='gather') continue;
     const planet=planetAt(unit.current.planet);
     if(!canMinePlanet(unit.owner,planet)) continue;
     planet.assigned.push(unit.id);
     if(unit.mode==='orbit') planet.orbiters.push(unit.id);
+    assigned.add(planet);
   }
-  for(const planet of game.planets) {
+  for(const planet of assigned) {
     for(const [index,id] of planet.assigned.entries()) {
       const unit=at(id);
-      const band=Math.floor(index/planet.capacity);
-      unit.orbitBand=band;
+      unit.orbitBand=Math.floor(index/planet.capacity);
       unit.orbitSlot=index%planet.capacity;
     }
-    if(!planet.assigned.length&&game.time%4>.8) continue;
+  }
+  const influenced=runtime.influencedPlanets??=new Set(game.planets.filter(planet=>planet.controlled.length||planet.influence!=null));
+  const candidates=new Set(assigned);
+  if(game.time%4<=.8) {
+    for(const planet of influenced) candidates.add(planet);
+    const grid=runtime.staticGrid,visited=new Set();
+    for(const entity of [...game.buildings,...game.units]) {
+      if(!alive(entity)||(entity.structure?entity.build<1:!UNIT[entity.kind].attack)) continue;
+      const x=Math.floor(entity.x/grid.step),y=Math.floor(entity.y/grid.step),key=grid.key(x,y);
+      if(visited.has(key)) continue;
+      visited.add(key);
+      for(const planet of grid.box(x*grid.step-800,y*grid.step-800,(x+1)*grid.step+800,(y+1)*grid.step+800)) {
+        candidates.add(planet);
+      }
+    }
+  }
+  for(const planet of candidates) {
     updatePlanetInfluence(planet);
+    if(planet.controlled.length) influenced.add(planet);
+    else influenced.delete(planet);
   }
 }
 function updatePlanetInfluence(planet) {
@@ -2046,7 +2075,7 @@ function advanceSurveys(dt) {
     const firstSurvey=!hasOwnSurvey(player.id,planet);
     delete player.surveys[planet.id];
     player.knowledge[planet.id]=3;
-    if(firstSurvey) player.scanCount++;
+    if(firstSurvey) {player.scanCount++;runtime.knowledgeVersion++;}
     if(domination) planet.controller=player.id;
     if(player.human) runtime.scanFlashes.set(planet.id,game.time);
     if(firstSurvey&&planet.anomaly) {

@@ -853,9 +853,15 @@ function drawPlanet(ctx,p,level,thin,t,survey) {
   const type=PLANETS[p.type];
   const radius=p.r;
   const domination=game.config.victory==='domination';
+  const depleted=level>=3&&planetDepletion(p);
+  if(thin&&!domination&&radius*view.zoom<3&&!selected&&!survey&&!depleted&&!(ui.routes&&p.assigned.length)) {
+    const size=(level>=2&&p.giant?4:ownScan?3:level>=2?2.4:1.6)/view.zoom;
+    ctx.fillStyle=ownScan?'#77d9bc':level>=2?'#dac092':'#64778c';
+    ctx.fillRect(p.x-size/2,p.y-size/2,size,size);
+    return;
+  }
   const control=faction(p.influence);
   const controlledColor=domination?planetControllerColor(p,level):level>=2&&control&&!control.defeated?control.color:null;
-  const depleted=level>=3&&planetDepletion(p);
   const label=(text,color,y)=> {
     ctx.font='600 '+(11/view.zoom)+'px '+ 'system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.lineWidth=3.2/view.zoom;ctx.strokeStyle='#080f1b';ctx.strokeText(text,p.x,y);ctx.fillStyle=color;ctx.fillText(text,p.x,y);
@@ -870,12 +876,6 @@ function drawPlanet(ctx,p,level,thin,t,survey) {
       }
       if(depleted&&view.zoom>=.05) drawDepletionBadge(ctx,p.x-11/view.zoom,p.y-11/view.zoom,.66);
       if(selected||ui.routes&&p.assigned.length) label(level===1?'Sinal desconhecido':p.name,'#dfebff',p.y+12/view.zoom);
-      return;
-    }
-    if(radius*view.zoom<3&&!selected&&!survey&&!depleted&&!(ui.routes&&p.assigned.length)) {
-      const size=(level>=2&&p.giant?4:ownScan?3:level>=2?2.4:1.6)/view.zoom;
-      ctx.fillStyle=ownScan?'#77d9bc':level>=2?'#dac092':'#64778c';
-      ctx.fillRect(p.x-size/2,p.y-size/2,size,size);
       return;
     }
     const size=Math.max(4.6/view.zoom,radius*.66);
@@ -1041,11 +1041,11 @@ function drawLogistics(ctx,planets,owner) {
   ctx.setLineDash([7/view.zoom,8/view.zoom]);
   ctx.lineDashOffset=-(prefs.motion?renderTime:0)*9/view.zoom;
   for(const planet of planets) {
-    if(known(owner,planet)<3) continue;
+    if(!planet.assigned.length||known(owner,planet)<3) continue;
     for(const id of planet.assigned) {
-      const unit=at(id);
-      if(!alive(unit)||!ally(owner,unit.owner)) continue;
-      const r=unit.current.resource==='auto'?(unit.cargoType??unit.current.selected):unit.current.resource;
+      const unit=at(id),order=unit?.current;
+      if(!alive(unit)||order?.type!=='gather'||order.planet!==planet.id||!ally(owner,unit.owner)) continue;
+      const r=order.resource==='auto'?(unit.cargoType??order.selected):order.resource;
       if(r===null||r===undefined) continue;
       const drop=at(unit.drop);
       const map=ui.routeCache;
