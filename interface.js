@@ -94,7 +94,8 @@ function cmd(action,text,detail='',options={}) {
     (options.fullName?' data-full-name="'+safe(options.fullName)+'" aria-label="'+safe(options.fullName)+'"':'')+
     (options.pressed===undefined?'':' aria-pressed="'+options.pressed+'"')+
     (description?' aria-description="'+safe(description)+'" title="'+safe(description)+'"':'')+
-    '>'+icon+'<span class="cmd-copy">'+label+'</span></button>';
+    '>'+icon+'<span class="cmd-copy">'+label+
+    (options.cost?'<span class="cmd-cost">'+costSummary(options.cost)+'</span>':'')+'</span></button>';
 }
 function statsBar(value,color='#77e5a9') {
   return '<span class="bar" aria-hidden="true"><i style="width:'+Math.round(clamp(value,0,1)*100)+'%;--fill:'+color+'"></i></span>';
@@ -975,8 +976,9 @@ function refreshHud(force=false) {
         const restricted=isHordeStationRestricted(key);
         const note=restricted?'Uma por jogador na Horda':key==='post'?postOreCapacity(p)+' u brutas · '+EXTRACTION_PIPE_LIMIT+' tubos':key==='hangar'&&game.config.noHangars?'Teto populacional já liberado':def.role;
         return cmd('build:'+key,safe(def.shortName||def.name),
-          p.stage<def.stage?'Requer estágio '+def.stage:costText(def.cost),{
-            disabled:restricted||p.stage<def.stage||!hasCost(p,def.cost),hot:key==='post'||key==='hangar',note,fullName:def.shortName?def.name:null});
+          p.stage<def.stage?'Requer estágio '+def.stage:'',{
+            disabled:restricted||p.stage<def.stage||!hasCost(p,def.cost),hot:key==='post'||key==='hangar',
+            note,cost:def.cost,fullName:def.shortName?def.name:null});
       });
       commands='<div class="cmd-grid build-grid">'+cards.join('')+cmd('cancelMode','Voltar','Comandos da seleção')+'</div>';
     } else if(entities[0]?.structure) commands=facilityCommands(entities.filter(e=>e.structure&&e.kind===entities[0].kind));

@@ -291,6 +291,7 @@ dialog{width:min(600px,calc(100% - 23px));max-height:80dvh;overflow:auto;color:v
 .orders:has(.build-grid) #commandBrief{height:58px;min-height:0;overflow:hidden}
 .orders:has(.build-grid) #commands{flex:none}
 #commands .build-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+.build-grid .cmd-cost{display:block;margin-top:3px;color:#d4e3fa;font-size:10px}
 @media(max-width:1150px){
   #commands .build-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
@@ -326,6 +327,7 @@ dialog{width:min(600px,calc(100% - 23px));max-height:80dvh;overflow:auto;color:v
   #commands .cmd-grid:not(.build-grid) .command-icon{width:18px;height:18px}
   #commands .build-grid .command-card{grid-template-columns:18px minmax(0,1fr);padding:3px;gap:3px}
   #commands .build-grid .cmd-copy{display:contents}
+  #commands .build-grid .cmd-cost{grid-column:1/-1;margin-top:0}
   #commands .build-grid .command-icon{width:18px;height:18px}
   #commands .build-grid .cost-items{gap:1px 4px}
   #selectionInfo{padding:4px}
