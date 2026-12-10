@@ -16,6 +16,8 @@ const BUILD_CATALOGS={
 const clockLabel=seconds=>String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(Math.floor(seconds%60)).padStart(2,'0');
 const formatWarpFactor = speed => warpFactor(speed).toLocaleString('pt-BR',{maximumFractionDigits:1});
 const formatSupplyRate = rate => rate.toLocaleString('pt-BR',{maximumFractionDigits:1});
+const shipDamageDescription = def => def.attack?
+  'Dano base por disparo: '+number(def.attack)+'.':'Sem armamento (0 de dano).';
 function costText(cost) {
   return cost.map((amount,r)=>amount?RES[r].short+' '+number(amount):'').filter(Boolean).join(' · ');
 }
@@ -64,7 +66,10 @@ function commandHelp(action) {
   const [type,key]=action.split(':');
   if(type==='build') return [action,key==='hangar'&&game.config.noHangars?
     'O teto populacional já está liberado pela regra da partida.':BUILD[key].description];
-  if(type==='train') return [action,UNIT[key].description+' Manutenção base de '+formatSupplyRate(UNIT[key].upkeep)+' suprimentos/min.'];
+  if(type==='train') {
+    const def=UNIT[key];
+    return [action,def.description+' '+shipDamageDescription(def)+' Manutenção base de '+formatSupplyRate(def.upkeep)+' suprimentos/min.'];
+  }
   if(type==='planetSignal') return [action,PLANET_SIGNALS[key].description];
   if(type==='formation') return ['formation-'+key,SHIP_FORMATIONS[key].description];
   if(type==='mine') return key==='auto'?['mine','Distribui os recursos disponíveis entre as operárias selecionadas e prioriza o que a civilização precisa.']:
@@ -591,14 +596,16 @@ function commandContext(planet,entities,meteor,contact) {
     const def=defFor(contact);
     const enemy=opposed(human().id,contact.owner);
     if(contact.structure) return ['CONSTRUÇÃO VISÍVEL',def.name,enemy?'Selecione naves armadas para atacar a construção.':def.description];
-    return ['NAVE VISÍVEL',def.role,def.description];
+    return ['NAVE VISÍVEL',def.role,def.description+' '+shipDamageDescription(def)];
   }
   if(ui.mode?.catalog) return ['CONSTRUÇÃO',ui.mode.catalog==='military'?'Construções militares':'Construções','Escolha uma instalação e depois indique onde construí-la no mapa.'];
   if(entities.length===1) {
     const entity=entities[0],def=defFor(entity);
-    return ['COMANDOS',entity.structure?def.name:def.role,def.tug?
+    const description=def.tug?
       (entity.current?.type==='tow'?'Clique com o botão direito no destino ou em um Porto Espacial próprio.':'Clique numa construção para rebocar ou num planeta para orbitar. Alcance do raio trator de '+tractorRange(entity)+' u a partir da borda da construção.'):
-      def.description];
+      def.description;
+    return ['COMANDOS',entity.structure?def.name:def.role,
+      entity.structure?description:description+' '+shipDamageDescription(def)];
   }
   if(entities.length>1&&entities.every(entity=>entity.structure)) return ['COMANDOS',entities.length+' instalações selecionadas','Shift + clique preenche as filas de produção.'];
   if(entities.length>1) return ['COMANDOS','Ordens da frota','Os comandos disponíveis dependem das naves selecionadas.'];
