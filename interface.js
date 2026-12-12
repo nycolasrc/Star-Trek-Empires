@@ -529,7 +529,7 @@ function facilityCommands(entities) {
       const detail=noSlots?(capacity>=game.config.pop?'Teto da partida atingido':'Requer vagas no hangar'):costText(cost);
       commandButtons.push(cmd('train:'+unit.key,safe(unitName(p.civ,unit.key)),detail,{
         disabled:!hasCost(p,cost)||!entities.some(building=>building.build>=1&&building.queue.length<8&&stationCanTrain(building,unit.key))||noSlots,
-        hot:unit.key==='worker'||unit.collector,note:unit.collector?'Produção em '+satelliteAssemblyTime(p)+' s':unit.role}));
+        hot:unit.key==='worker'||unit.collector,note:unit.collector?'Produção em '+civilianProductionTime(p,unit).toLocaleString('pt-BR')+' s':unit.role}));
     }
     commandButtons.push(cmd('rally','Ponto de reunião','Selecione o destino'));
   }
@@ -975,11 +975,11 @@ function refreshHud(force=false) {
     else if(ui.mode?.catalog) {
       const cards=BUILD_CATALOGS[ui.mode.catalog].map(key=>{
         const def=BUILD[key];
-        const restricted=isHordeStationRestricted(key);
+        const restricted=isHordeStationRestricted(key),stage=constructionStage(p.id,key);
         const note=restricted?'Uma por jogador na Horda':key==='post'?postOreCapacity(p)+' u brutas · '+EXTRACTION_PIPE_LIMIT+' tubos':key==='hangar'&&game.config.noHangars?'Teto populacional já liberado':def.role;
         return cmd('build:'+key,safe(def.shortName||def.name),
-          p.stage<def.stage?'Requer estágio '+def.stage:'',{
-            disabled:restricted||p.stage<def.stage||!hasCost(p,def.cost),hot:key==='post'||key==='hangar',
+          p.stage<stage?'Requer estágio '+stage:'',{
+            disabled:restricted||p.stage<stage||!hasCost(p,def.cost),hot:key==='post'||key==='hangar',
             note,cost:def.cost,fullName:def.shortName?def.name:null});
       });
       commands='<div class="cmd-grid build-grid">'+cards.join('')+cmd('cancelMode','Voltar','Comandos da seleção')+'</div>';

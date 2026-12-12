@@ -156,7 +156,7 @@ const WATCH_VISION_UPGRADES = [
   ['watch_vision_1',800],['watch_vision_2',1050],['watch_vision_3',1360],['watch_vision_4',1740]
 ];
 const BUILD = {
-  base:{role:'Base e doca de suprimentos',description:'Produz operárias, sondas e unidades leves. Recebe suprimentos e pesquisa avanços de estágio e melhorias econômicas.',name:'Estação de Comando',hp:1700,shield:420,vision:870,r:65,artScale:1.27,meteorRadiusScale:1.34,cost:[520,260,90,0],time:42,stage:1,accept:[1],attack:28,reach:330,fire:1.4,damage:'feixe'},
+  base:{role:'Base e doca de suprimentos',description:'Produz operárias, sondas e unidades leves. Recebe suprimentos e pesquisa avanços de estágio e produção civil. Estações adicionais exigem estágio III.',name:'Estação de Comando',hp:1700,shield:420,vision:870,r:65,artScale:1.27,meteorRadiusScale:1.34,cost:[520,260,90,0],time:42,stage:3,accept:[1],attack:28,reach:330,fire:1.4,damage:'feixe'},
   post:{shortName:'Posto de Extração',role:'Armazém de minério bruto',description:'Recebe minério bruto quando há uma refinaria operacional do mesmo tipo ligada ao posto. Suprimentos entram direto no estoque.',name:'Posto Avançado de Extração',hp:345,shield:80,vision:415,r:27,cost:[105,45,0,0],time:13,stage:1,accept:[0,1,2,3]},
   refinery:{role:'Processa ligas brutas',name:'Refinaria de Ligas',hp:515,shield:110,vision:475,r:30,cost:[105,35,0,0],time:18,stage:1,accept:[],refines:0},
   refinery_crystal:{role:'Processa cristais brutos',name:'Refinaria de Cristais',hp:515,shield:110,vision:475,r:30,cost:[125,55,0,0],time:18,stage:1,accept:[],refines:2},
@@ -174,7 +174,7 @@ const BUILD = {
     hp:570,shield:185,vision:150,r:15,cost:[60,20,12,0],time:10,stage:1,accept:[]},
   wallgate:{name:'Portão Espacial',role:'Passagem de aliados',description:'Encaixe o portão no centro de um trecho de muro. Abre automaticamente para naves aliadas e fecha depois da passagem.',
     hp:620,shield:230,vision:170,r:19,artScale:1.45,cost:[115,65,38,0],time:17,stage:1,accept:[]},
-  turret:{role:'Defesa automática',description:'Defende a região e pesquisa melhorias para o alcance e o dano das plataformas.',name:'Plataforma defensiva',hp:410,shield:115,vision:450,r:24,meteorRadiusScale:1.21,cost:[135,45,20,0],time:16,stage:1,accept:[],attack:30,reach:405,fire:1.35,damage:'plasma'},
+  turret:{role:'Defesa automática',description:'Defende a região e pesquisa melhorias para o alcance e o dano das plataformas.',name:'Plataforma defensiva',hp:410,shield:115,vision:450,r:24,meteorRadiusScale:1.21,cost:[135,45,20,0],time:16,stage:2,accept:[],attack:30,reach:405,fire:1.35,damage:'plasma'},
   watch:{name:'Posto de Vigia',role:'Vigilância orbital',description:'Mantém a área ao redor visível em tempo real. Pesquise melhorias de alcance no próprio posto.',hp:245,shield:65,vision:620,upkeep:8,r:22,cost:[85,45,15,0],time:14,stage:1,accept:[]}
 };
 const MINERAL_REFINERIES = Object.keys(BUILD).filter(kind=>BUILD[kind].refines!==undefined);
@@ -192,49 +192,54 @@ const METEORS = [
   {name:'Meteoro grande',r:[38,56],speed:[76,105],damage:[270,415],hp:[185,278],planetLoss:.25}
 ];
 const TECH = {
-  age:{name:'Próximo estágio',time:37,costs:[[320,250,95,0],[560,440,240,45],[950,740,460,130]],description:'Libera unidades, construções e pesquisas do próximo estágio.'},
+  civilian_assembly:{name:'Montagem civil I',time:32,cost:[220,160,120,40],stage:3,description:'Reduz em 10% o tempo de produção de unidades sem ataque.'},
+  civilian_assembly_2:{name:'Montagem civil II',time:42,cost:[360,280,220,95],stage:4,requires:'civilian_assembly',description:'Eleva de 10% para 15% a redução total do tempo de produção de unidades sem ataque.'},
+  fortification:{name:'Reforço estrutural I',time:34,cost:[250,180,150,50],stage:3,description:'Aumenta em 15% o HP e o escudo de todas as construções, incluindo muros e portões.'},
+  fortification_2:{name:'Reforço estrutural II',time:45,cost:[420,320,290,120],stage:4,requires:'fortification',description:'Eleva de 15% para 30% o bônus total de HP e escudo das construções, incluindo muros e portões.'},
+  market_integration:{name:'Integração comercial',time:40,cost:[270,320,180,85],stage:4,requires:'market_clearance',description:'Reduz de 20% para 10% a taxa de câmbio do Centro Comercial.'},
+  age:{name:'Próximo estágio',time:37,costs:[[320,250,95,15],[560,440,240,45],[950,740,460,130]],description:'Libera unidades, construções e pesquisas do próximo estágio.'},
   mining:{name:'Mineração orbital',time:22,cost:[115,70,40,0],stage:1,description:'Aumenta a extração em 25%.'},
   cargo:{name:'Porões ampliados',time:22,cost:[135,90,30,0],stage:1,description:'Aumenta a capacidade de carga em 35%.'},
   engine:{name:'Impulso aprimorado',time:21,cost:[125,65,25,0],stage:1,description:'Aumenta a velocidade convencional em 23%.'},
-  sensor:{name:'Sensores de longo alcance',time:24,cost:[85,80,50,0],stage:2,description:'Amplia em 25% o alcance dos sensores.'},
-  warp:{name:'Propulsão de dobra',time:30,cost:[150,100,90,0],stage:2,description:'Libera a viagem em dobra. Níveis mais altos de dobra consomem mais cristais energéticos por segundo.'},
+  sensor:{name:'Sensores de longo alcance',time:24,cost:[85,80,50,10],stage:2,description:'Amplia em 25% o alcance dos sensores.'},
+  warp:{name:'Propulsão de dobra',time:30,cost:[150,100,90,10],stage:2,description:'Libera a viagem em dobra. Níveis mais altos de dobra consomem mais cristais energéticos por segundo.'},
   shields:{name:'Escudos regenerativos',time:28,cost:[135,80,65,5],stage:2,description:'Recupera escudos mais rapidamente após combate.'},
-  industry:{name:'Replicação industrial',time:30,cost:[150,90,70,0],stage:2,description:'Acelera construção e descarregamento e aumenta em 20% a velocidade do refino.'},
+  industry:{name:'Replicação industrial',time:30,cost:[150,90,70,10],stage:2,description:'Acelera construção e descarregamento e aumenta em 20% a velocidade do refino.'},
   refining_calibration:{name:'Calibração de refino',time:22,cost:[85,45,18,0],stage:1,refiningBonus:15,description:'Aumenta em 15% a velocidade de refino de ligas, cristais e raros.'},
-  refining_automation:{name:'Processamento automatizado',time:30,cost:[135,90,60,0],stage:2,requires:'refining_calibration',refiningBonus:30,description:'Eleva de 15% para 30% o bônus de velocidade de refino.'},
+  refining_automation:{name:'Processamento automatizado',time:30,cost:[135,90,60,10],stage:2,requires:'refining_calibration',refiningBonus:30,description:'Eleva de 15% para 30% o bônus de velocidade de refino.'},
   refining_high_throughput:{name:'Refino de alta vazão',time:42,cost:[230,155,135,55],stage:4,requires:'refining_automation',refiningBonus:50,description:'Eleva de 30% para 50% o bônus de velocidade de refino.'},
   warehouse_expansion:{name:'Armazéns ampliados',time:22,cost:[75,40,15,0],stage:1,oreCapacity:600,description:'Amplia de '+POST_ORE_CAPACITY+' para 600 unidades a capacidade de minério bruto de cada Posto de Extração.'},
-  warehouse_modules:{name:'Depósitos modulares',time:30,cost:[145,75,50,0],stage:2,requires:'warehouse_expansion',oreCapacity:720,description:'Amplia de 600 para 720 unidades a capacidade de minério bruto de cada Posto de Extração.'},
+  warehouse_modules:{name:'Depósitos modulares',time:30,cost:[145,75,50,10],stage:2,requires:'warehouse_expansion',oreCapacity:720,description:'Amplia de 600 para 720 unidades a capacidade de minério bruto de cada Posto de Extração.'},
   warehouse_complex:{name:'Complexo de armazenamento',time:42,cost:[250,150,120,45],stage:4,requires:'warehouse_modules',oreCapacity:960,description:'Amplia de 720 para 960 unidades a capacidade de minério bruto de cada Posto de Extração.'},
-  trade_logistics:{name:'Logística portuária',time:24,cost:[90,105,40,0],stage:2,description:'Reduz de 8 para 6 segundos o tempo de atracação das naves mercantes.'},
+  trade_logistics:{name:'Logística portuária',time:24,cost:[90,105,40,10],stage:2,description:'Reduz de 8 para 6 segundos o tempo de atracação das naves mercantes.'},
   market_clearance:{name:'Câmara de compensação',time:29,cost:[125,135,60,12],stage:3,description:'Reduz de 30% para 20% a taxa de câmbio do Centro Comercial.'},
   trade_contracts:{name:'Contratos intersetoriais',time:36,cost:[185,170,100,28],stage:4,requires:'trade_logistics',description:'Aumenta em 20% os suprimentos recebidos por trecho das rotas comerciais.'},
-  trade:{name:'Redes diplomáticas',time:27,cost:[105,155,50,0],stage:2,description:'Aumenta o retorno comercial.'},
+  trade:{name:'Redes diplomáticas',time:27,cost:[105,155,50,10],stage:2,description:'Aumenta o retorno comercial.'},
   cloak:{name:'Camuflagem tática',time:29,cost:[145,75,75,15],stage:2,description:'Permite a naves táticas e maiores passar despercebidas pelos inimigos. As armas voltam a funcionar quando a camuflagem termina.'},
   weapons:{name:'Disruptores aprimorados',time:28,cost:[160,90,80,10],stage:2,description:'Aumenta em 25% o dano das armas.'},
   armor:{name:'Blindagem avançada',time:27,cost:[150,70,70,10],stage:2,description:'Reduz em 18% o dano recebido no casco.'},
-  mobilize:{name:'Mobilização imperial',time:30,cost:[190,90,85,0],stage:2,description:'Acelera a produção de naves militares.'},
+  mobilize:{name:'Mobilização imperial',time:30,cost:[190,90,85,10],stage:2,description:'Acelera a produção de naves militares.'},
   conquest:{name:'Doutrina de conquista',time:33,cost:[210,135,110,22],stage:3,description:'Amplia a influência territorial das frotas Klingon.'},
   adapt:{name:'Adaptação distribuída',time:26,cost:[145,75,85,10],stage:2,description:'Acelera a adaptação Borg e aumenta a resistência temporária máxima.'},
   assimilate:{name:'Redes de assimilação',time:28,cost:[175,95,90,20],stage:2,description:'Libera assimilação em naves táticas e unidades maiores.'},
-  intel:{name:'Rede de inteligência',time:24,cost:[125,75,65,0],stage:2,description:'Permite reconhecimento de pesquisas, tropas e estruturas.'},
-  biology:{name:'Cultivo orbital',time:23,cost:[95,90,40,0],stage:2,description:'Aumenta em 30% a extração de suprimentos e a produção dos Centros Biológicos.'},
+  intel:{name:'Rede de inteligência',time:24,cost:[125,75,65,10],stage:2,description:'Permite reconhecimento de pesquisas, tropas e estruturas.'},
+  biology:{name:'Cultivo orbital',time:23,cost:[95,90,40,10],stage:2,description:'Aumenta em 30% a extração de suprimentos e a produção dos Centros Biológicos.'},
   fleet_maneuvers:{name:'Manobras de frota',time:27,cost:[140,85,100,20],stage:3,requires:'engine',description:'As naves aceleram e giram 22% mais rápido.'},
   warp_network:{name:'Rede de dobra profunda',time:40,cost:[240,155,185,60],stage:4,requires:'warp',description:'Reduz o tempo de preparação para entrar em dobra.'},
   deep_mining:{name:'Perfuração profunda',time:28,cost:[145,85,95,20],stage:3,requires:'mining',description:'Eleva a extração orbital em mais 20%.'},
   bulk_cargo:{name:'Cargueiros modulares',time:35,cost:[245,185,160,55],stage:4,requires:'cargo',description:'Eleva a capacidade de carga para 70% acima do valor inicial.'},
   biosynthesis:{name:'Biossíntese em escala',time:29,cost:[100,155,75,28],stage:3,requires:'biology',description:'Eleva em mais 20% a extração de suprimentos e a produção dos Centros Biológicos.'},
-  satellite_collectors:{name:'Coletores de banda larga',time:24,cost:[110,80,60,0],stage:2,description:'Aumenta em 25% os recursos que os satélites captam de cada pulso.'},
+  satellite_collectors:{name:'Coletores de banda larga',time:24,cost:[110,80,60,10],stage:2,description:'Aumenta em 25% os recursos que os satélites captam de cada pulso.'},
   satellite_armor:{name:'Blindagem orbital',time:30,cost:[155,105,90,15],stage:3,description:'Aumenta em 30% o casco e em 20% os escudos de todos os seus satélites.'},
   satellite_assembly:{name:'Montagem modular',time:36,cost:[190,140,135,30],stage:4,requires:'satellite_armor',description:'Reduz a produção de cada satélite no Centro Biológico de 18 para 12 segundos.'},
   tractor_range_3:{name:'Amplificação do Raio Trator',time:30,cost:[600,450,310,65],stage:3,description:'Aumenta o alcance do raio trator da Âncora de '+TRACTOR_RANGES[0]+' para '+TRACTOR_RANGES[1]+' u.'},
   tractor_range_4:{name:'Focalização de Longo Alcance',time:39,cost:[950,700,500,180],stage:4,requires:'tractor_range_3',description:'Aumenta o alcance do raio trator da Âncora de '+TRACTOR_RANGES[1]+' para '+TRACTOR_RANGES[2]+' u.'},
-  tug_warp:{name:'Propulsão de Reboque',time:25,cost:[125,90,60,0],stage:2,description:'Aumenta de 1 para 2 a dobra máxima da Âncora sem carga. Durante o reboque, o limite é dobra 1.'},
+  tug_warp:{name:'Propulsão de Reboque',time:25,cost:[125,90,60,10],stage:2,description:'Aumenta de 1 para 2 a dobra máxima da Âncora sem carga. Durante o reboque, o limite é dobra 1.'},
   reverse_engineering_1:{name:'Engenharia Reversa I',time:24,cost:[125,85,45,0],stage:1,description:'Reduz o tempo de conversão no Porto Espacial de 30 para 20 segundos.'},
   reverse_engineering_2:{name:'Engenharia Reversa II',time:32,cost:[170,115,75,12],stage:2,requires:'reverse_engineering_1',description:'Reduz o tempo de conversão de 20 para 15 segundos.'},
   reverse_engineering_4:{name:'Engenharia Reversa IV',time:42,cost:[230,165,120,48],stage:4,requires:'reverse_engineering_2',description:'Reduz o tempo de conversão de 15 para 10 segundos.'},
   planetary_patrol:{name:'Patrulha planetária',time:20,cost:[80,45,20,0],stage:1,description:'Libera a órbita planetária para naves de combate e para a Âncora.'},
-  orbital_logistics:{name:'Logística orbital',time:26,cost:[105,60,45,0],stage:2,requires:'planetary_patrol',description:'Reduz em 50% a manutenção de suprimentos em órbita planetária. Sondas também recebem o desconto ao orbitar instalações próprias ou aliadas.'},
+  orbital_logistics:{name:'Logística orbital',time:26,cost:[105,60,45,10],stage:2,requires:'planetary_patrol',description:'Reduz em 50% a manutenção de suprimentos em órbita planetária. Sondas também recebem o desconto ao orbitar instalações próprias ou aliadas.'},
   production_line:{name:'Linha de montagem militar',time:26,cost:[130,90,85,15],stage:2,description:'Reduz em 12% o tempo de produção de naves no estaleiro.'},
   fire_control:{name:'Ciclo de disparo avançado',time:32,cost:[185,116,105,34],stage:3,requires:'production_line',description:'As naves de combate disparam 15% mais rápido.'},
   targeting:{name:'Mira de longo alcance',time:25,cost:[125,65,75,12],stage:2,description:'Aumenta em 15% o alcance das plataformas defensivas.'},
@@ -242,11 +247,11 @@ const TECH = {
   defense_grid:{name:'Rede de defesa orbital',time:34,cost:[190,95,140,42],stage:4,requires:'targeting',description:'Aumenta em 25% o dano causado pelas plataformas defensivas.'},
   scan_calibration:{name:'Calibração de sondas',time:21,cost:[85,55,40,0],stage:1,description:scanResearchDescription('scan_calibration')},
   scan_automation:{name:'Análise automatizada',time:26,cost:[110,90,75,12],stage:2,requires:'scan_calibration',description:scanResearchDescription('scan_automation')},
-  stellar_mapping:{name:'Cartografia estelar',time:32,cost:[110,105,128,30],stage:3,requires:'scan_automation',description:scanResearchDescription('stellar_mapping')+' Amplia a órbita de leitura.'},
-  deep_space_survey:{name:'Sondagem de espaço profundo',time:38,cost:[270,235,255,70],stage:4,requires:'stellar_mapping',description:scanResearchDescription('deep_space_survey')},
+  stellar_mapping:{name:'Cartografia estelar',time:32,cost:[300,260,300,90],stage:3,requires:'scan_automation',description:scanResearchDescription('stellar_mapping')+' Amplia a órbita de leitura.'},
+  deep_space_survey:{name:'Sondagem de espaço profundo',time:38,cost:[600,500,550,220],stage:4,requires:'stellar_mapping',description:scanResearchDescription('deep_space_survey')},
   watch_orbit:{name:'Vigilância orbital I',time:22,cost:[75,55,35,0],stage:1,description:'Postos construídos ou rebocados para perto de um planeta conhecido entram em órbita automaticamente. Reduz a manutenção de suprimentos do posto em 25%.'},
   watch_orbit_3:{name:'Vigilância orbital III',time:36,cost:[145,100,95,20],stage:3,requires:'watch_orbit',description:'Eleva para 50% a redução na manutenção de suprimentos do Posto de Vigia.'},
-  galactic_vision:{name:'Visão Galáctica',time:60,cost:[350,250,550,160],stage:4,description:'Revela todo o mapa e mantém a visão atualizada em tempo real. Planetas ainda exigem escaneamento para liberar a extração.'},
+  galactic_vision:{name:'Visão Galáctica',time:60,cost:[650,1000,800,1000],stage:4,description:'Revela todo o mapa e mantém a visão atualizada em tempo real. Planetas ainda exigem escaneamento para liberar a extração.'},
   ...Object.fromEntries(WATCH_VISION_UPGRADES.map(([key,radius],index)=>[key,{
     name:'Vigilância '+['I','II','III','IV'][index],stage:index+1,time:20+index*10,
     cost:[[65,45,30,0],[100,70,65,5],[150,100,115,20],[220,140,175,55]][index],
@@ -256,24 +261,26 @@ const TECH = {
 };
 const REFINING_TECHS = ['refining_calibration','refining_automation','refining_high_throughput'];
 const POST_STORAGE_TECHS = ['warehouse_expansion','warehouse_modules','warehouse_complex'];
+const REFINERY_UPGRADES = [...REFINING_TECHS,'mining','cargo','industry','deep_mining','bulk_cargo'];
+const EXTRACTION_TECHS = [...REFINERY_UPGRADES,...POST_STORAGE_TECHS];
 const ECONOMIC_RESEARCH = new Set(['mining','cargo','industry','trade','deep_mining','bulk_cargo','biology','biosynthesis']);
 const RESEARCH_FACILITIES = {
   watch:[...WATCH_VISION_UPGRADES.map(([key])=>key),'watch_orbit','watch_orbit_3'],
-  base:['age','mining','cargo','industry','planetary_patrol','orbital_logistics','galactic_vision'],
-  post:POST_STORAGE_TECHS,
-  refinery:[...REFINING_TECHS,'mining','cargo','industry','deep_mining','bulk_cargo'],
+  base:['age','civilian_assembly','civilian_assembly_2','planetary_patrol','orbital_logistics','galactic_vision'],
+  post:[...POST_STORAGE_TECHS,...REFINERY_UPGRADES],
+  refinery:EXTRACTION_TECHS,
   bio:['biology','satellite_collectors','biosynthesis','satellite_armor','satellite_assembly'],
-  market:['trade_logistics','market_clearance','trade_contracts'],
+  market:['trade_logistics','market_clearance','market_integration','trade_contracts'],
   spaceport:['reverse_engineering_1','tug_warp','reverse_engineering_2','tractor_range_3','tractor_range_4','reverse_engineering_4'],
   shipyard:['production_line','fire_control'],
-  lab:['scan_calibration','engine','sensor','warp','scan_automation','fleet_maneuvers','stellar_mapping','deep_space_survey','warp_network'],
+  lab:['fortification','fortification_2','scan_calibration','engine','sensor','warp','scan_automation','fleet_maneuvers','stellar_mapping','deep_space_survey','warp_network'],
   turret:['targeting','guided_missiles','defense_grid']
 };
 function facilityTechnologies(kind,civ) {
   const shared=RESEARCH_FACILITIES[BUILD[kind]?.refines===undefined?kind:'refinery']||[];
   if(kind!=='base'&&kind!=='lab') return shared;
   const economic=kind==='base';
-  const factionTechnologies=CIVS[civ].tech.filter(key=>ECONOMIC_RESEARCH.has(key)===economic);
+  const factionTechnologies=CIVS[civ].tech.filter(key=>!EXTRACTION_TECHS.includes(key)&&ECONOMIC_RESEARCH.has(key)===economic);
   return [...new Set([...shared,...factionTechnologies])];
 }
 const DIFFICULTIES = ['Recruta','Normal','Veterana','Almirante'];

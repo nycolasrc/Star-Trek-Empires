@@ -1,6 +1,6 @@
 function aiConstruction(player,kind,origin,workers) {
   const available=workers.filter(unit=>!['build','repair'].includes(unit.current?.type));
-  if(!available.length||player.stage<BUILD[kind].stage||!hasCost(player,BUILD[kind].cost)) return false;
+  if(!available.length||player.stage<constructionStage(player.id,kind)||!hasCost(player,BUILD[kind].cost)) return false;
   const ordered=available.sort((a,b)=>(a.mode==='delivery')-(b.mode==='delivery')||dist(a,origin)-dist(b,origin));
   if(kind==='bio') {
     for(const base of buildingsOf(player.id).filter(b=>b.kind==='base'&&b.build>=1&&alive(b))) {
@@ -579,8 +579,8 @@ function updateAI(player) {
     } else if(building.kind==='base'&&workers.length>=5) {
       facilityTechnologies('base',player.civ).some(key=>key!=='age'&&enqueue(building,'tech',key));
     } else if(building.kind==='post'&&(science||oreStock(building)>storagePressure)) {
-      POST_STORAGE_TECHS.some(key=>enqueue(building,'tech',key));
-    } else if(BUILD[building.kind].refines!==undefined) [...REFINING_TECHS,'industry','deep_mining','bulk_cargo'].some(key=>enqueue(building,'tech',key));
+      RESEARCH_FACILITIES.post.some(key=>enqueue(building,'tech',key));
+    } else if(BUILD[building.kind].refines!==undefined) EXTRACTION_TECHS.some(key=>enqueue(building,'tech',key));
     else if(building.kind==='turret'||building.kind==='bio'||building.kind==='spaceport'||building.kind==='market'||building.kind==='watch') {
       if(building.kind==='bio'&&!lowSupplies&&orbitalEconomy.orbits.length>0&&
         satelliteOrders<Math.min(1+player.difficulty,orbitalEconomy.orbits.length+orbitalEconomy.collectors.length)&&

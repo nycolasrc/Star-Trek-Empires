@@ -192,7 +192,7 @@ function generateGalaxy(config, slots) {
 }
 
 function researchCatalog(civ,stage) {
-  return [...new Set(Object.keys(BUILD).filter(kind=>BUILD[kind].stage<=stage).flatMap(kind=>facilityTechnologies(kind,civ)))]
+  return [...new Set(Object.keys(BUILD).filter(kind=>kind==='base'||BUILD[kind].stage<=stage).flatMap(kind=>facilityTechnologies(kind,civ)))]
     .filter(key=>key!=='age'&&TECH[key].stage<=stage);
 }
 function startingResearchCatalog(civ,stage,config) {
@@ -408,11 +408,21 @@ function rebuildSectors() {
   }
 }
 const reindex = () => { runtime.nextIndex=0; };
+function applyFortification(building) {
+  const tech=faction(building.owner).tech,def=BUILD[building.kind];
+  const factor=tech.fortification_2?1.30:tech.fortification?1.15:1;
+  const hp=Math.round(def.hp*factor),shield=Math.round(def.shield*factor);
+  building.hp*=hp/building.maxHp;
+  building.shield*=shield/building.maxShield;
+  building.maxHp=hp;
+  building.maxShield=shield;
+}
 function addBuilding(owner,kind,x,y,complete=false) {
   const def=BUILD[kind];
   const entity={id:game.nextId++,owner,kind,x,y,r:def.r,structure:true,maxHp:def.hp,maxShield:def.shield,
     hp:complete?def.hp:Math.round(def.hp*.12),shield:complete?def.shield:0,build:complete?1:0,queue:[],rally:null,
     attackAt:0,lastHit:-100,rank:1, energy:100};
+  applyFortification(entity);
   game.buildings.push(entity);
   runtime.entities.set(entity.id,entity);
   runtime.layoutVersion++;
@@ -998,7 +1008,7 @@ function costFor(player,type,key) {
   }
   if(type==='build') return BUILD[key].cost;
   const cost=key==='age'?TECH.age.costs[player.stage-1]:TECH[key].cost;
-  const scale=player.civ===1?1.15:1;
+  const scale=player.civ===1&&key!=='galactic_vision'?1.15:1;
   return cost.map(value=>Math.round(value*scale));
 }
 const hasCost = (player,cost) => cost.every((value,index)=>player.bank[index]>=value);
@@ -1018,6 +1028,10 @@ function queuedResearch(owner,key) {
   return candidates.filter(building=>alive(building)&&building.owner===owner)
     .find(building=>building.queue.some(task=>task.type==='tech'&&task.key===key));
 }
+function civilianProductionTime(player,def) {
+  const seconds=def.collector?satelliteAssemblyTime(player):def.time;
+  return seconds*(player.tech.civilian_assembly_2 ? .85 : player.tech.civilian_assembly ? .90 : 1);
+}
 function enqueue(building,type,key) {
   if(!alive(building)||building.build<1||building.queue.length>=8) return false;
   const p=faction(building.owner);
@@ -1035,7 +1049,7 @@ function enqueue(building,type,key) {
     completeProduction(building,{type,key});
     return true;
   }
-  let duration=type==='unit'&&def.collector?satelliteAssemblyTime(p):def.time;
+  let duration=type==='unit'&&!def.attack?civilianProductionTime(p,def):def.time;
   if(type==='tech'&&p.civ===0) duration/=1.2;
   if(type==='unit'&&def.attack&&p.civ===1) duration/=(p.tech.mobilize?1.35:1.15);
   if(type==='unit'&&isHeavyShip(def)&&p.civ===3) duration*=1.16;
@@ -1064,6 +1078,11 @@ function cancelQueue(building,index) {
 function cancelQueueTasks(building,tasks) {
   for(const task of tasks) cancelQueue(building,building.queue.indexOf(task));
   return tasks.length>0;
+}
+function constructionStage(owner,kind) {
+  // A replacement must remain possible before the player can research stage III.
+  if(kind==='base'&&!game.buildings.some(b=>b.owner===owner&&b.kind==='base'&&alive(b))) return 1;
+  return BUILD[kind].stage;
 }
 function isHordeStationRestricted(kind) {
   return kind==='base'&&game.config.victory==='horde';
@@ -1221,6 +1240,7 @@ function updateConversion(building) {
   const former=building.owner;
   cancelQueueTasks(building,[...building.queue]);
   building.owner=job.owner;
+  applyFortification(building);
   building.rally=null;
   building.conversion=null;
   runtime.layoutVersion++;
@@ -1353,7 +1373,7 @@ function placeBuilding(owner,kind,position,builders,append=false) {
   if(!position) return false;
   const p=faction(owner);
   const available=append&&!game.config.instantProduction?builders.filter(canQueueOrder):builders;
-  if(!available.length||p.stage<BUILD[kind].stage||!placementAllowed(owner,kind,position)||!hasCost(p,BUILD[kind].cost)) return false;
+  if(!available.length||p.stage<constructionStage(owner,kind)||!placementAllowed(owner,kind,position)||!hasCost(p,BUILD[kind].cost)) return false;
   pay(p,BUILD[kind].cost);
   const split=kind==='wall'?wallLinkToSplit(owner,position):null;
   const neighbors=kind==='wall'?(split?[split.node,split.other]:wallNeighbors(owner,position)):null;
@@ -1727,7 +1747,7 @@ function tradeTrip(unit,order,dt) {
 }
 function marketQuote(resource,buy,player) {
   const price=game.marketPrices[resource];
-  const fee=player.tech.market_clearance?20:MARKET_FEE;
+  const fee=player.tech.market_integration?10:player.tech.market_clearance?20:MARKET_FEE;
   return buy?Math.ceil(price*(100+fee)/100):Math.floor(price*(100-fee)/100);
 }
 function marketExchange(player,center,resource,buy) {
@@ -2358,6 +2378,11 @@ function completeProduction(building,task) {
     notifyPlayer(p.id,'Estágio tecnológico '+p.stage+' alcançado.','scan');
   } else {
     p.tech[task.key]=true;
+    if(task.key==='fortification'||task.key==='fortification_2') {
+      for(const structure of game.buildings) {
+        if(structure.owner===p.id&&alive(structure)) applyFortification(structure);
+      }
+    }
     if(task.key==='watch_orbit') {
       for(const watch of buildingsOf(p.id)) {
         if(watch.kind==='watch'&&!watch.watchOrbitPending&&alive(watch)) startWatchOrbit(watch);
