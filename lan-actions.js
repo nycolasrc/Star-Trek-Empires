@@ -21,6 +21,15 @@ function configureFleetShip(unit,mode,value,append=false) {
   }
 }
 
+function discardCargo(ships) {
+  const loaded=ships.filter(ship=>ship.kind==='worker'&&ship.cargo>0);
+  for(const worker of loaded) {
+    if(['gather','unload'].includes(worker.current?.type)) finish(worker);
+    Object.assign(worker,{cargo:0,cargoType:null,cargoPlanet:null,drop:null,tripStart:null,unloadAt:null,routeCheck:0});
+  }
+  return loaded.length>0;
+}
+
 function setFleetCloak(ships,enabled) {
   let changed=false;
   for(const ship of ships) {
@@ -156,10 +165,11 @@ function applyLanAction(owner,action) {
       if(!order||action.append&&!canQueueOrder(ship)) return false;
       command(ship,order,action.append===true);return true;
     }
-    case 'fleetCloak':case 'warpLimit': {
+    case 'discard':case 'fleetCloak':case 'warpLimit': {
       if(!Array.isArray(action.ships)||action.ships.length>game.units.length) return false;
       const fleet=[...new Set(action.ships)].map(at);
       if(fleet.some(unit=>!alive(unit)||unit.structure||unit.meteor||unit.owner!==owner)) return false;
+      if(action.type==='discard') return discardCargo(fleet);
       if(action.type==='fleetCloak') return typeof action.value==='boolean'&&setFleetCloak(fleet,action.value);
       return setFleetWarpLimit(fleet,action.value);
     }
@@ -215,6 +225,14 @@ function applyLanAction(owner,action) {
       const other=faction(action.to);
       if(!other||other===p||other.defeated||game.config.locked||!game.config.diplomacy||
         !['ally','enemy','neutral'].includes(action.relation)) return false;
+      if(game.relations[keyFor(owner,other.id)]===action.relation) return false;
+      if(action.relation==='ally'&&!other.human) {
+        if(action.pay!==true||!hasMarket(p)||!hasCost(p,ALLIANCE_PRICE)) return false;
+        pay(p,ALLIANCE_PRICE);
+        ALLIANCE_PRICE.forEach((amount,index)=>other.bank[index]+=amount);
+        notifyPlayer(owner,other.name+' recebeu os recursos e aceitou a aliança.');
+      }
+      if(other.standingOrders?.sender===owner) other.standingOrders=null;
       game.relations[keyFor(owner,other.id)]=action.relation;
       runtime.layoutVersion++;updateVision();return true;
     }
@@ -223,7 +241,7 @@ function applyLanAction(owner,action) {
       if(!other||other.human||other.defeated||!ally(owner,other.id)||!lanPoint(action.point)||
         !['attack','defend','base','reinforce','send','rally','joint','explore'].includes(action.order)||
         action.order==='send'&&!game.config.commerce) return false;
-      const target=at(action.target);
+      const target=action.order==='attack'?at(action.target):null;
       if(action.order==='attack'&&(!alive(target)||target.meteor||!opposed(owner,target.owner)||!visibleEntity(owner,target))) return false;
       other.standingOrders={id:game.time+game.nextId++,sender:owner,type:action.order,x:action.point.x,y:action.point.y,
         target:target?.id,startAt:game.time+8,ends:game.time+63};

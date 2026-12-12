@@ -1,4 +1,4 @@
-const EXTRA_MODES = [['timed','Limite de Tempo'],['horde','Horda'],['paint','Pintura Galáctica'],['zones','Dominação por zonas'],['sudden','Morte Súbita']];
+const EXTRA_MODES = [['timed','Limite de Tempo'],['horde','Horda'],['paint','Pintura Galáctica'],['zones','Dominação por zonas'],['sudden','Nave-mãe']];
 const MODE_SETTINGS = {
   timeLimit:{mode:'timed',label:'Limite de tempo (min)',min:1,max:180},
   hordeInterval:{mode:'horde',label:'Intervalo entre hordas (minutos)',min:0,max:15},

@@ -671,6 +671,7 @@ function warpCapacity(unit) {
     const towing=unit.current?.type==='tow'&&unit.current.latched;
     return Math.floor(MAX_WARP_SPEED*(tech.tug_warp&&!towing?.2:.1));
   }
+  if(tech.combat_warp&&def.attack&&def.index>=3&&def.index<=7) return warpSpeedForFactor(Math.round(warpFactor(def.warpSpeed))+2);
   return def.warpSpeed??0;
 }
 function warpSpeed(unit) {
@@ -957,6 +958,7 @@ function shipUpkeep(unit) {
 function watchUpkeep(building) {
   if(building.kind!=='watch'||building.build<1) return 0;
   const {tech}=faction(building.owner);
+  if(!building.watchOrbit) return BUILD.watch.upkeep;
   return BUILD.watch.upkeep*(tech.watch_orbit_3?.5:tech.watch_orbit?.75:1);
 }
 const fleetUpkeep = owner => runtime.fleetUpkeep.get(owner)||0;
@@ -1017,7 +1019,7 @@ function costFor(player,type,key) {
 const hasCost = (player,cost) => cost.every((value,index)=>player.bank[index]>=value);
 const pay = (player,cost) => cost.forEach((value,index)=>{player.bank[index]-=value;});
 const stationCanTrain = (building,key) => key==='mothership'?false:UNIT[key].tug?building.kind==='spaceport':UNIT[key].collector?building.kind==='bio':UNIT[key].trade?building.kind==='market':
-  building.kind==='base'?UNIT[key].index<=3:building.kind==='shipyard'&&UNIT[key].index>=3;
+  building.kind==='base'?UNIT[key].index<3:building.kind==='shipyard'&&UNIT[key].index>=3;
 const canSetRally=building=>building.structure&&['base','shipyard','market','bio','spaceport'].includes(building.kind);
 function availableTech(building,key) {
   if(!alive(building)||building.build<1||!TECH[key]) return false;
@@ -1724,10 +1726,9 @@ function compatibleDock(dock,owner,resource) {
   return alive(dock)&&dock.structure&&dock.build>=1&&(dock.kind==='post'?owner===dock.owner:ally(owner,dock.owner))&&BUILD[dock.kind].accept.includes(resource)&&
     (resource===1||connectedRefiners(dock,resource)>0);
 }
-const supplyEfficiency = tech => (tech.biology?1.30:1)*(tech.biosynthesis?1.20:1);
+const supplyEfficiency = tech => (tech.biology?1.50:1)*(tech.biosynthesis?1.35:1);
 function bioSupplyRate(player) {
-  const centers=buildingsOf(player.id).filter(b=>b.kind==='bio'&&alive(b)&&b.build>=1&&(b.bioStation===undefined||bioStation(b))).length;
-  return BIO_SUPPLIES_PER_MINUTE*supplyEfficiency(player.tech)/(1+Math.max(0,centers-1)*BIO_DIMINISHING_RETURN);
+  return BIO_SUPPLIES_PER_MINUTE*supplyEfficiency(player.tech);
 }
 function freePipePost(posts,connections,owner,point) {
   let best=null,distance=REFINERY_PIPE_RANGE;
@@ -2257,7 +2258,7 @@ function advanceSurveys(dt) {
       player.reports.push({planet:planet.id,note:'Anomalia catalogada · 95 minerais raros recuperados'});
     }
     notifyPlayer(player.id,planet.name+(domination?' dominado':' escaneado')+
-      (firstSurvey&&planet.anomaly?' · anomalia científica catalogada':'')+'.','scan','survey');
+      (firstSurvey&&planet.anomaly?' · anomalia científica catalogada':'')+'.','survey','survey');
     for(const unit of orbiters) finish(unit);
     if(domination) {
       updateVictory();

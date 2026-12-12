@@ -1,7 +1,7 @@
 const ui = {
   selected:new Set(),planet:null,meteor:null,star:null,inspectedEntity:null,orbitEdit:null,mode:null,paused:false,routes:false,
   selectionStamp:0,commandsKey:'',selectionKey:'',quick:null,drag:null,pointer:null,keys:new Set(),waypoints:[],
-  miniDirty:true,miniPlanets:false,worldPlanets:true,miniStars:true,worldStars:true,routeCache:new Map(),lastGroup:null,noticeIndex:0,drawer:null,holdPanel:false,
+  miniDirty:true,miniTeams:true,miniPlanets:false,worldPlanets:true,miniStars:true,worldStars:true,routeCache:new Map(),lastGroup:null,noticeIndex:0,drawer:null,holdPanel:false,
   commandPreview:null,commandDefault:null,commandContext:null,fleetFormation:null,touches:new Map(),touchSelect:false,touchQueue:false
 };
 const touchLayout=matchMedia('(pointer:coarse) and (hover:none) and (max-width:1024px)');
@@ -44,7 +44,7 @@ const COMMAND_HELP = {
   intercept:['attack','Envia as naves armadas selecionadas para destruir o meteoro antes do impacto.'],
   orbitStructure:['hold','Ajuste o raio da órbita desta instalação para as naves selecionadas.'],
   orbitStar:['train:satellite','Envia os satélites selecionados para captar os pulsos desta estrela.'],
-  patrolOrbit:['hold','Envia as naves de combate e as Âncoras selecionadas para a órbita do planeta.'],
+  patrolOrbit:['hold','Envia as naves de combate e as naves de reboque selecionadas para a órbita do planeta.'],
   adjustOrbit:['hold','Altera o raio da patrulha das naves armadas selecionadas.'],
   hold:['hold','Mantém a posição e ataca apenas os inimigos ao alcance.'],
   warp:['warp','Alterna a dobra automática em viagens longas. Níveis maiores consomem mais cristais por segundo.'],
@@ -59,13 +59,14 @@ const COMMAND_HELP = {
   repair:['repair','Envia operárias para restaurar o casco do alvo aliado usando ligas metálicas.'],
   autoRepairStructures:['repair','Procura construções prontas e danificadas, próprias ou aliadas, e repara o casco usando ligas. Clique novamente para desligar.'],
   autoRepairShips:['repairShip','Procura naves danificadas, próprias ou aliadas, e repara o casco usando ligas. Clique novamente para desligar.'],
-  trade:['trade','Escolha um Centro Comercial próprio e depois o destino. Quanto mais distantes os Centros, mais suprimentos a Nova recebe em cada chegada.'],
+  trade:['trade','Escolha um Centro Comercial próprio e depois o destino. Quanto mais distantes os Centros, mais suprimentos a nave mercante recebe em cada chegada.'],
   openMarket:['trade','Compra e venda de ligas, cristais e raros em lotes de '+MARKET_LOT+'.'],
   cloak:['cloak','Oculta as naves dos inimigos enquanto houver energia. Desative a camuflagem para liberar os disparos.'],
   assimilate:['assimilate','Tenta capturar uma nave inimiga com até 30% de casco.'],
   intel:['intel','Envia uma sonda para obter dados de uma instalação inimiga.'],
   rally:['rally','Define para onde as novas naves desta instalação serão enviadas.'],
   openResearch:['research','Abre a árvore de pesquisa e mostra o que é liberado a cada estágio.'],
+  discard:['redirect','Descarta toda a carga das operárias selecionadas sem creditá-la ao estoque. Interrompe a coleta e a entrega atuais.'],
   redirect:['redirect','Alterna a busca por outro planeta com o mesmo recurso após o esgotamento.'],
   planetBack:['back','Retorna aos comandos da frota ou estação selecionada.'],
   cancelMode:['back','Fecha o catálogo e retorna às ordens das naves selecionadas.']
@@ -94,7 +95,7 @@ function cmd(action,text,detail='',options={}) {
     (options.fullName?' data-full-name="'+safe(options.fullName)+'" aria-label="'+safe(options.fullName)+'"':'')+
     (options.pressed===undefined?'':' aria-pressed="'+options.pressed+'"')+
     (description?' aria-description="'+safe(description)+'" title="'+safe(description)+'"':'')+
-    '>'+icon+'<span class="cmd-copy">'+label+
+    '>'+icon+(options.badge?'<span class="warp-badge">'+options.badge+'</span>':'')+'<span class="cmd-copy">'+label+
     (options.cost?'<span class="cmd-cost">'+costSummary(options.cost)+'</span>':'')+'</span></button>';
 }
 function statsBar(value,color='#77e5a9') {
@@ -525,7 +526,7 @@ function facilityCommands(entities) {
       const detail=noSlots?(capacity>=game.config.pop?'Teto da partida atingido':'Requer vagas no hangar'):costText(cost);
       commandButtons.push(cmd('train:'+unit.key,safe(unitName(p.civ,unit.key)),detail,{
         disabled:!hasCost(p,cost)||!entities.some(building=>building.build>=1&&building.queue.length<8&&stationCanTrain(building,unit.key))||noSlots,
-        hot:unit.key==='worker'||unit.collector,note:unit.collector?'Produção em '+civilianProductionTime(p,unit).toLocaleString('pt-BR')+' s':unit.role}));
+        cost,hot:unit.key==='worker'||unit.collector,note:unit.collector?'Produção em '+civilianProductionTime(p,unit).toLocaleString('pt-BR')+' s':unit.role}));
     }
     commandButtons.push(cmd('rally','Ponto de reunião','Selecione o destino'));
   }
@@ -551,7 +552,12 @@ function shipCommands(ships) {
   const actions=[];
   if(workers.length) actions.push(cmd('buildMenu','Construções','Abrir catálogo',{hot:true}),
     cmd('militaryBuildMenu','Construções militares','Abrir catálogo',{hot:true}));
-  if(warpFleet.length) actions.push(cmd('warp','Dobra',warpFleet.some(ship=>ship.autoWarp)?'Ativa':'Desativada'));
+  if(workers.some(worker=>worker.cargo>0)) actions.unshift(cmd('discard','Descarregar no espaço'));
+  if(warpFleet.length) {
+    const on=warpFleet.filter(ship=>ship.autoWarp).length;
+    const state=on===0?false:on===warpFleet.length?true:'mixed';
+    actions.push(cmd('warp','Dobra',on+' de '+warpFleet.length+' com dobra automática',{pressed:state,badge:state==='mixed'?'ON/OFF':on?'ON':'OFF'}));
+  }
   actions.push(cmd('followShip',following?'Parar acompanhamento':'Acompanhar objeto',
     ships.length>1&&!following?'Segue a primeira nave selecionada':'',{pressed:following}));
   if(workers.length) {
@@ -1068,7 +1074,7 @@ function refreshHud(force=false) {
   if(goal==='zones'||goal==='sudden') {
     const zones=goal==='zones',required=zones?game.zones.length:0;
     const heading=zones?'<b>Zonas</b><span>Meta <b>'+required+'</b></span>':
-      '<b>Morte Súbita</b>'+(p.defeated?'<span>Nave-mãe perdida</span>':'');
+      '<b>Nave-mãe</b>'+(p.defeated?'<span>Nave-mãe perdida</span>':'');
     updateMarkup($('mission'),'<div class="domination-heading">'+heading+'</div>'+
       compactScoreboard(p,goal,zones?'zonas':'naves-mãe',required)+(treatyStatus?'<small>'+treatyStatus+'</small>':''));
     return;
@@ -1272,6 +1278,11 @@ function executeCommand(action,event) {
       break;
     }
     case 'planetBack':closeOrbitSettings();ui.planet=null;ui.meteor=null;ui.star=null;ui.inspectedEntity=null;ui.miniDirty=true;break;
+    case 'discard':{
+      const loaded=ships.filter(ship=>ship.kind==='worker'&&ship.cargo>0);
+      gameAction('discard',{ships:loaded.map(ship=>ship.id)},()=>discardCargo(loaded));
+      break;
+    }
     case 'warp':{
       const fleet=ships.filter(canWarp);
       if(!fleet.length) break;

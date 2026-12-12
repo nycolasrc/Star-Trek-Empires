@@ -309,7 +309,7 @@ function paintWorker(ctx,civ,fleetColor,compact=false) {
     fill(light,17,y-1,4,5);
   }
   for(const y of [14,42]) {
-    // Work booms with cross-braces, striped housings and wider clamp faces.
+    // Work booms and clamp faces.
     fill(outline,14,y-3,44,13);
     fill(mid,16,y-2,39,11);
     fill(light,17,y-1,37,1);
@@ -318,15 +318,9 @@ function paintWorker(ctx,civ,fleetColor,compact=false) {
     fill(light,18,y-5,5,1);
     fill(shadow,19,y+7,5,4);
     fill(metal,24,y+1,18,6);
-    for(const x of [25,33,41]) fill(edge,x,y,1,8);
-    for(const x of [26,34]) for(let step=0;step<6;step++) {
-      fill(light,x+step,y+1+step,1,1);
-      fill(mid,x+step,y+6-step,1,1);
-    }
+    fill(mid,25,y+2,16,4);
     fill(shadow,43,y,9,8);
-    for(let stripe=0;stripe<3;stripe++) for(let step=0;step<5;step++) {
-      fill('#edc069',43+stripe*2+Math.floor(step/2),y+1+step,1,1);
-    }
+    fill('#edc069',45,y+2,5,4);
     fill(outline,55,y-3,6,14);
     fill(accent,57,y-2,3,12);
     fill(light,57,y-2,2,1);
@@ -338,7 +332,7 @@ function paintWorker(ctx,civ,fleetColor,compact=false) {
   fill(light,17,25,25,2);
   fill(shadow,19,27,13,11);
   fill(mid,20,28,11,9);
-  for(const x of [22,24,26]) fill(shadow,x,30,1,5);
+
   fill(light,34,26,10,12);
   fill(mid,44,28,5,8);
   fill('#23475c',39,27,7,10);
@@ -532,7 +526,7 @@ const RESEARCH_ICON_FAMILIES = {
   sensor:['sensor'],
   targeting:['targeting'],
   watch:WATCH_VISION_UPGRADES.map(([key])=>key),
-  warp:['warp','tug_warp','warp_network'],
+  warp:['warp','tug_warp','warp_network','combat_warp'],
   shield:['fortification','fortification_2','shields'],
   factory:['civilian_assembly','civilian_assembly_2','industry','production_line','mobilize','satellite_assembly'],
   refining:['refining_calibration','refining_automation','refining_high_throughput'],

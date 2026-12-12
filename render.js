@@ -1592,11 +1592,14 @@ function miniLayout() {
   const d=Math.max(1,Math.min(w-10,h-10));
   return {w,h,d,x:(w-d)/2,y:(h-d)/2};
 }
+function miniColor(owner) {
+  return ui.miniTeams?MINI_CONTACT_COLORS[relationTo(human().id,owner)]:faction(owner).color;
+}
 const MINI_CONTACT_COLORS={own:'#bbf5ff',ally:'#77c9a9',enemy:'#ff8994',neutral:'#bdacd3'};
 function drawPaintedTerritory(ctx,x,y,size,opacity,bounds=null) {
   if(game.config.victory!=='paint'||!game.territory.length) return;
   const n=paintGridSize(game.size),step=size/n;
-  const colors=new Map(game.players.map(player=>[player.id,player.color]));
+  const colors=new Map(game.players.map(player=>[player.id,ctx===miniCtx?miniColor(player.id):player.color]));
   ctx.save();
   ctx.globalAlpha=opacity;
   for(const cell of game.territory) {
@@ -1655,7 +1658,7 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
   ctx.globalAlpha=.6;
   for(const building of rememberedBuildings(p)) {
     const size=building.kind==='base'?5:3;
-    ctx.strokeStyle=MINI_CONTACT_COLORS[relationTo(p.id,building.owner)];
+    ctx.strokeStyle=miniColor(building.owner);
     ctx.lineWidth=1;
     ctx.strokeRect(m.x+building.x*scale-size/2,m.y+building.y*scale-size/2,size,size);
   }
@@ -1670,10 +1673,10 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
     const priority=mother?6:target?5:selected?4:station?3:relation==='enemy'||relation==='own'?2:1;
     const key=Math.floor(x/3)+':'+Math.floor(y/3);
     if((contacts.get(key)?.priority||0)>=priority) continue;
-    contacts.set(key,{x,y,target,selected,station,mother,relation,priority});
+    contacts.set(key,{x,y,target,selected,station,mother,relation,priority,owner:entity.owner});
   }
-  for(const {x,y,target,selected,station,mother,relation} of [...contacts.values()].sort((a,b)=>a.priority-b.priority)) {
-    const color=MINI_CONTACT_COLORS[relation];
+  for(const {x,y,target,selected,station,mother,relation,owner} of [...contacts.values()].sort((a,b)=>a.priority-b.priority)) {
+    const color=miniColor(owner);
     ctx.fillStyle=color;
     if(mother) {
       ctx.beginPath();ctx.moveTo(x,y-4);ctx.lineTo(x+4,y);ctx.lineTo(x,y+4);ctx.lineTo(x-4,y);ctx.closePath();
@@ -1705,7 +1708,7 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
   if(ui.miniPlanets&&game.config.victory==='domination') {
     const territories=new Map();
     for(const planet of game.planets) {
-      const color=planetControllerColor(planet,known(p.id,planet)),progress=surveys.get(planet.id)?.progress;
+      const color=planetControllerColor(planet,known(p.id,planet))&&miniColor(planet.controller),progress=surveys.get(planet.id)?.progress;
       if(!color&&progress===undefined) continue;
       const x=m.x+planet.x*scale,y=m.y+planet.y*scale;
       const key=Math.floor(x/3)+':'+Math.floor(y/3);

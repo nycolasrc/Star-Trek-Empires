@@ -4,7 +4,7 @@ const source=['data','simulation','stellar','meteors','walls','lan-actions'].map
 new Function('assert',source+'\n('+check.toString()+')();')(assert);
 
 function check() {
-  const p={id:1,civ:0,stage:4,tech:{warp:true},bank:[500,500,50000,0],battle:{structuresBuilt:0},supplyCoverage:1,explored:[1,1,1,1]};
+  const p={id:1,civ:0,stage:4,tech:{warp:true,combat_warp:true},bank:[500,500,50000,0],battle:{structuresBuilt:0},supplyCoverage:1,explored:[1,1,1,1]};
   game={players:[p],time:0,fogCells:2,stars:[],units:[],buildings:[],nextId:1,config:{peace:-1},size:16000,relations:{[keyFor(1,2)]:'ally'},rng:31};
   runtime={players:new Map([[1,p]]),entities:new Map(),layoutVersion:0,staticGrid:{near:()=>[]},unitLists:new Map([[1,game.units]])};
   const build=(kind,x,y)=>addBuilding(1,kind,x,y,true);
@@ -95,7 +95,7 @@ function check() {
     advanceTowing(dt);
   }
   assert(dist(boxed,exit)<=3);
-  const fleet=range(10,i=>addUnit(1,'flagship',500,4000+i*3));
+  const fleet=range(10,i=>addUnit(1,'frigate',500,4000+i*3));
   fleet.forEach((ship,i)=>setFleetWarpLimit([ship],i+1));
   moveFleet(fleet,{x:14500,y:4000},'move');
   const times=[];

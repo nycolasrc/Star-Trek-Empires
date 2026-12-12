@@ -27,6 +27,7 @@ function check() {
   assert.equal(constructionStage(1,'turret'),2);
   assert.equal(constructionStage(1,'base'),1);
   const base=make('base'),lab=make('lab'),market=make('market'),wall=make('wall');
+  assert(!stationCanTrain(base,'frigate'));
   assert.equal(constructionStage(1,'base'),3);
   wall.hp/=2;
   const research=(b,key)=>{
@@ -50,7 +51,7 @@ function check() {
       assert.equal(b.maxShield,Math.round(BUILD[kind].shield*defense));
     }
     research(base,stage===3?'civilian_assembly':'civilian_assembly_2');
-    for(const [kind,key] of [['base','worker'],['base','scout'],['market','science'],['bio','satellite'],['spaceport','anchor'],['base','frigate']]) {
+    for(const [kind,key] of [['base','worker'],['base','scout'],['market','science'],['bio','satellite'],['spaceport','anchor'],['shipyard','frigate']]) {
       const station=make(kind);
       assert(enqueue(station,'unit',key),key);
       assert.equal(station.queue.pop().total,UNIT[key].time*(key==='frigate'?1:factor));

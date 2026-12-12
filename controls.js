@@ -83,7 +83,7 @@ function openOrbitSettings(body,append=false) {
   const fleet=selectedShips().filter(ship=>canOrbit(ship,body));
   if(!fleet.length) {
     const message=body.structure?'Escolha uma construção própria ou aliada e selecione suas naves.':
-      human().tech.planetary_patrol?'Selecione naves de combate ou uma Âncora para orbitar o planeta.':
+      human().tech.planetary_patrol?'Selecione naves de combate ou uma nave de reboque para orbitar o planeta.':
       'Pesquise '+TECH.planetary_patrol.name+' na Estação de Comando.';
     toast(message,'warn');return;
   }
@@ -221,7 +221,7 @@ function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlan
     const request=ui.mode.ally;
     const enemy=targeted&&opposed(p.id,targeted.owner)?targeted:null;
     if(request.type==='attack'&&!enemy) {toast('Escolha uma nave ou instalação inimiga visível.','warn');return false;}
-    return sendAllyOrder(request.owner,request.type,point,request.label,enemy);
+    return sendAllyOrder(request.owner,request.type,point,request.label,request.type==='attack'?enemy:null);
   }
   const meteor=(!explicit||explicit==='attackMove')?clickedMeteor(point):null;
   if(meteor&&ships.length) return interceptMeteor(ships,meteor,append);
@@ -535,6 +535,14 @@ $('mini').addEventListener('pointerdown',event=>{
 });
 $('mini').addEventListener('pointermove',event=>{
   if(game&&(event.buttons&1)&&!ui.mode) focusPoint(miniPoint(event));
+});
+$('miniTeams').addEventListener('click',()=>{
+  ui.miniTeams=!ui.miniTeams;
+  ui.miniDirty=true;
+  $('miniTeams').setAttribute('aria-pressed',String(ui.miniTeams));
+  $('miniTeams').title=ui.miniTeams?'Usar cores das frotas':'Usar cores de equipe';
+  document.querySelector('.mini-key-own').textContent=ui.miniTeams?'Sua frota':'Cores das frotas';
+  for(const el of document.querySelectorAll('.mini-key-ally,.mini-key-enemy')) el.hidden=!ui.miniTeams;
 });
 const mapLayers=[
   ['mapPlanets','worldPlanets','planetas','mapa'],['miniPlanets','miniPlanets','planetas','minimapa'],

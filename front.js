@@ -87,13 +87,23 @@ function fields(settings=lobby,prefix='opt-') {
   const zoneLayoutField='<div class="field" data-victory-field="zones"'+(settings.victory==='zones'?'':' hidden')+
     '><label for="'+prefix+'zoneLayout">Disposição das zonas</label><select id="'+prefix+'zoneLayout" data-key="zoneLayout">'+
     selectOptions(ZONE_LAYOUTS,settings.zoneLayout)+'</select></div>';
-  const suddenHelp='<div class="field" data-victory-field="sudden"'+(settings.victory==='sudden'?'':' hidden')+
-    '><small>Proteja a Nave-mãe. Sua civilização é eliminada se ela for destruída.</small></div>';
   return options.map(([key,label,items])=>'<div class="field"><label for="'+prefix+key+'">'+label+'</label><select id="'+prefix+key+
-    '" data-key="'+key+'">'+selectOptions(items,key==='startPlacement'?initialPlacement(settings):settings[key])+'</select></div>'+(key==='victory'?goalField+modeFields+zoneLayoutField+suddenHelp:'')).join('')+
+    '" data-key="'+key+'">'+selectOptions(items,key==='startPlacement'?initialPlacement(settings):settings[key])+'</select></div>'+(key==='victory'?goalField+modeFields+zoneLayoutField:'')).join('')+
     '<div class="field"><label for="'+prefix+'seed">Semente procedural</label><input id="'+prefix+'seed" data-key="seed" maxlength="48" value="'+
     safe(settings.seed)+'" placeholder="Automática"></div>';
 }
+const VICTORY_HELP={
+  conquest:'Elimine a capacidade de combate dos seus rivais para conquistar a galáxia.',
+  domination:'Escaneie planetas e controle a porcentagem definida na meta. Os rivais podem retomar planetas.',
+  economy:'Entregue recursos até alcançar a meta econômica da galáxia.',
+  science:'Alcance o estágio máximo, conclua as pesquisas disponíveis e escaneie seis planetas, ou todos se houver menos de seis.',
+  timed:'Ao fim do tempo, vence a maior pontuação em combate, economia, pesquisa e exploração.',
+  horde:'Proteja a Estação de Comando e sobreviva a todas as hordas de meteoros.',
+  paint:'Conduza naves pelo mapa para pintar setores e atingir a meta territorial.',
+  zones:'Mantenha naves nas zonas até capturá-las. Controle todas ao mesmo tempo para vencer.',
+  sudden:'Proteja sua nave-mãe. Perdê-la elimina sua civilização da partida.',
+  sandbox:'Explore e desenvolva sua civilização livremente, sem meta de vitória.'
+};
 function lobbyRules(settings,prefix='opt-') {
   return '<div class="toggles">'+[['locked','Equipes bloqueadas'],['diplomacy','Diplomacia em partida'],['vision','Visão compartilhada'],
     ['sharedWin','Vitória compartilhada'],['commerce','Comércio entre aliados'],['events','Eventos aleatórios'],['meteors','Meteoros'],['stars','Estrelas'],
@@ -103,7 +113,8 @@ function lobbyRules(settings,prefix='opt-') {
     ['cheats','Cheats','Ativa o botão de +'+number(CHEAT_RESOURCE_AMOUNT)+' de cada recurso na barra superior.'],
     ['maxResearch','Pesquisas no máximo','Todos começam no estágio máximo configurado, com as pesquisas disponíveis já concluídas. Com o mapa oculto, a Visão Galáctica ainda precisa ser pesquisada.']].map(([key,label,description])=>
     '<label'+(description?' title="'+safe(description)+'"':'')+'><input type="checkbox" id="'+prefix+key+'" data-key="'+key+'"'+
-    (description?' aria-description="'+safe(description)+'"':'')+(settings[key]?' checked':'')+'><span>'+label+'</span></label>').join('')+'</div>';
+    (description?' aria-description="'+safe(description)+'"':'')+(settings[key]?' checked':'')+'><span>'+label+'</span></label>').join('')+'</div>'+
+    '<p class="mode-help" aria-live="polite">'+VICTORY_HELP[settings.victory]+'</p>';
 }
 function renderLobby() {
   renderSlots();
@@ -136,14 +147,14 @@ function showLibrary(page) {
         'As refinarias processam ligas, cristais e raros com aproveitamento de 80%, 70% e 60%, respectivamente. Refinarias do mesmo recurso podem operar em paralelo.',
         'Pesquise mineração, carga e armazenamento no Posto de Extração. Pesquise refino e Replicação industrial em qualquer refinaria. Os três níveis de velocidade de refino (I, II e IV) valem para toda a rede de refinarias.',
         'Os depósitos rendem menos à medida que se esgotam. As operárias também perdem eficiência quando passam do número de vagas na órbita. Procure novos planetas antes que sua produção caia.',
-        'Suprimentos entram no estoque quando são descarregados. O primeiro Centro Biológico cultiva '+BIO_SUPPLIES_PER_MINUTE+' por minuto, e centros adicionais têm retorno decrescente.',
+        'Suprimentos entram no estoque quando são descarregados. Cada Centro Biológico cultiva '+BIO_SUPPLIES_PER_MINUTE+' suprimentos por minuto.',
         'A barra superior mostra o saldo estimado de suprimentos por minuto. A viagem em dobra aumenta a manutenção em 50%. A pesquisa Logística orbital reduz pela metade o consumo em órbita planetária e o consumo de sondas em órbita de construções próprias ou aliadas.',
         'Sem suprimentos, apenas as operárias continuam em serviço. As demais naves retomam suas ordens após o reabastecimento.',
         'Use Rotas ou L para acompanhar as operárias e Extração ociosa ou I para selecioná-las.']],
-      ['Comércio',['A partir do estágio II, construa um Centro Comercial para treinar a Nova, a nave mercante de cada civilização.',
+      ['Comércio',['A partir do estágio II, construa um Centro Comercial para treinar a nave mercante.',
         'Abra Comprar e vender para trocar suprimentos por ligas, cristais ou raros em lotes de '+MARKET_LOT+'. A cotação é compartilhada. Cada compra aumenta o preço em '+MARKET_PRICE_STEP+' e cada venda reduz em '+MARKET_PRICE_STEP+', com taxa inicial de '+MARKET_FEE+'%. Câmara de compensação reduz a taxa para 20% e Integração comercial para 10%.',
-        'Com a Nova selecionada, use Definir rota comercial para marcar a origem própria e o destino. O clique direito em um Centro Comercial também usa a origem própria mais próxima.',
-        'O destino pode ser próprio ou aliado, a pelo menos '+TRADE_MIN_DISTANCE+' u. A Nova passa '+TRADE_DOCK_TIME+' s em cada doca, e rotas mais longas pagam mais por trecho, com ganhos decrescentes.']],
+        'Com a nave mercante selecionada, use Definir rota comercial para marcar a origem própria e o destino. O clique direito em um Centro Comercial também usa a origem própria mais próxima.',
+        'O destino pode ser próprio ou aliado, a pelo menos '+TRADE_MIN_DISTANCE+' u. A nave mercante passa '+TRADE_DOCK_TIME+' s em cada doca, e rotas mais longas pagam mais por trecho, com ganhos decrescentes.']],
       ['Exploração',['Sondas e naves científicas descobrem planetas. Clique com o botão direito em um planeta para enviar as sondas selecionadas e revelar suas reservas. Sem melhorias, uma sonda em órbita leva 2 min em um planeta pequeno, 5 min em um comum e 10 min em um gigante. A segunda acelera a leitura em 10%, e cada sonda extra dá um bônus menor. O progresso aparece no painel e no planeta.','Use Somente explorar para revelar regiões sem escanear. Escanear automaticamente dá prioridade a planetas já descobertos que ainda não tiveram suas reservas reveladas.','O botão Sondas ociosas seleciona sondas e naves científicas sem ordens e com a automação desligada.','No mapa, o marcador âmbar indica um planeta pendente e o verde indica um planeta escaneado. Acompanhe as descobertas no Registro.']],
       ['Estrelas',['As anãs vermelhas, laranjas e amarelas e as gigantes azuis aparecem na carta galáctica e no minimapa. Selecione uma estrela para ver o alcance e o tempo até o próximo pulso.',
         'A onda se expande da estrela até o círculo tracejado. Quando alcança uma nave, causa dano ao casco e ao escudo e reduz a velocidade por alguns segundos. Contorne a região ou atravesse entre pulsos.',
@@ -152,13 +163,13 @@ function showLibrary(page) {
       ['Combate e manutenção',['F ordena avanço com ataque. X interrompe ordens. M inicia movimento, P pausa.',
         'Selecione suas naves ou construções e use Autodestruir ou pressione Delete (Del).',
         'Construa estaleiros para produzir navios pesados. Operárias podem reparar estruturas aliadas.','Selecione naves armadas e clique com o botão direito no meteoro para interceptá-lo. Pequenos, médios e grandes destroem respectivamente 5%, 12% e 25% das reservas restantes de um planeta.','Pesquise Patrulha planetária na Estação de Comando, no estágio I, para enviar naves de combate e Âncoras à órbita de um planeta. Com as naves selecionadas, clique com o botão direito em uma construção própria ou aliada para orbitar, exceto muros e portões. Ajuste o raio e confira a prévia no mapa.','Pesquise Propulsão de dobra a partir do estágio II. Camuflagem, assimilação e espionagem exigem pesquisas próprias.']],
-      ['Equipes e vitórias',['O painel Diplomacia contém trocas, pedidos de ajuda e alianças, quando habilitadas.','Conquista elimina as forças rivais. A meta de entregas da Supremacia econômica varia conforme o mapa e as reservas. A Supremacia científica exige alcançar o estágio máximo, concluir as pesquisas disponíveis e escanear planetas. O painel da partida mostra as metas.','Em Dominação por planetas, conclua o escaneamento para assumir o controle. O planeta inicial já escaneado entra no placar. Para retomar um planeta, escaneie-o novamente. O total soma os seus planetas aos dos aliados atuais. A opção Vitória compartilhada concede o resultado vitorioso aos aliados quando a meta da sala é atingida.','A Estação de Comando pesquisa estágios e economia. Construa o Instituto de Pesquisa a partir do estágio I para pesquisar escaneamento, sensores e propulsão. Clique em um quadrado da fila para cancelar a tarefa.','Esc abre o menu com opções de salvamento local e exportação.']]
+      ['Equipes e vitórias',['Em Diplomacia, use Comunicar para pedir ajuda à IA aliada. Para enviar recursos ou pagar uma aliança com a IA, tenha um Centro Comercial pronto. Desmarque Equipes bloqueadas para alterar relações durante a partida.','Conquista elimina as forças rivais. A meta de entregas da Supremacia econômica varia conforme o mapa e as reservas. A Supremacia científica exige alcançar o estágio máximo, concluir as pesquisas disponíveis e escanear planetas. O painel da partida mostra as metas.','Em Dominação por planetas, conclua o escaneamento para assumir o controle. O planeta inicial já escaneado entra no placar. Para retomar um planeta, escaneie-o novamente. O total soma os seus planetas aos dos aliados atuais. A opção Vitória compartilhada concede o resultado vitorioso aos aliados quando a meta da sala é atingida.','A Estação de Comando pesquisa estágios e economia. Construa o Instituto de Pesquisa a partir do estágio I para pesquisar escaneamento, sensores e propulsão. Clique em um quadrado da fila para cancelar a tarefa.','Esc abre o menu com opções de salvamento local e exportação.']]
     ];
     contents=cards.map(([title,items])=>'<article class="pane"><h3>'+title+'</h3><ul>'+items.map(item=>'<li>'+item+'</li>').join('')+'</ul></article>').join('');
   } else if(page==='civs') {
     contents=CIVS.map((c,i)=>'<article class="pane"><canvas class="civ-icon" data-civ-icon="'+i+'" width="64" height="64"></canvas>'+
       '<div class="overline" style="color:'+c.theme+'">'+c.people+'</div><h3>'+c.name+'</h3><p>'+c.note+'</p><p>'+c.detail+'</p><ul>'+
-      c.hulls.slice(1).map(name=>'<li>'+name+'</li>').join('')+'</ul><p>'+c.tech.map(t=>TECH[t].name).join(' · ')+'</p></article>').join('');
+      c.hulls.map(name=>'<li>'+name+'</li>').join('')+'</ul><p>'+c.tech.map(t=>TECH[t].name).join(' · ')+'</p></article>').join('');
   } else if(page==='tech') {
     contents=Object.entries(TECH).map(([key,tech])=>{
       const costs=tech.costs?tech.costs.map((cost,index)=>'<p>Estágio '+ROMAN_STAGES[index+1]+' · '+costText(cost)+'</p>').join(''):
@@ -258,6 +269,7 @@ $('lobby').addEventListener('change',event=>{
   if(!el.dataset.key) return;
   const key=el.dataset.key;
   lobby[key]=el.type==='checkbox'?el.checked:typeof lobby[key]==='number'?Number(el.value):el.value;
+  if(key==='victory') $('rules').querySelector('.mode-help').textContent=VICTORY_HELP[lobby.victory];
   if(key==='victory') for(const field of $('options').querySelectorAll('[data-victory-field]')) field.hidden=field.dataset.victoryField!==lobby.victory;
   if(Object.hasOwn(MODE_SETTINGS,key)) el.value=lobby[key]=modeSetting(key,el.valueAsNumber);
   if(key==='hordeInterval'||key==='hordeSeconds') {

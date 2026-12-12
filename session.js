@@ -376,15 +376,18 @@ $('modal').addEventListener('click',async event=>{
       }
       break;
     }
+    case 'diplomacy':showDiplomacy();break;
     case 'transfer':{
       const to=faction(Number(button.dataset.owner));
       const item=$('transferItem');
       const amount=Number($('transferAmount').value);
       const resource=Number(item.value);
-      if(!Number.isInteger(amount)||!gameAction('transfer',{to:to?.id,resource,quantity:amount},()=>transferResources(human(),to,resource,amount))) {
+      if(!hasMarket(human())||!Number.isSafeInteger(amount)||amount<=0||human().bank[resource]<amount||!gameAction('transfer',{to:to?.id,resource,quantity:amount},()=>transferResources(human(),to,resource,amount))) {
         $('transferHelp').textContent='Informe um valor inteiro disponível no seu estoque.';break;
       }
-      showDiplomacy();break;
+      if(isLanGame()) $('modal').close();
+      else {showDiplomacy();toast(number(amount)+' '+RES[resource].name.toLowerCase()+' enviados a '+to.name+'.');}
+      break;
     }
     case 'funds':showTransfer(Number(button.dataset.owner));break;
     case 'exchange':{
@@ -400,11 +403,14 @@ $('modal').addEventListener('click',async event=>{
       const owner=Number(button.dataset.owner);
       if(game.config.locked||!game.config.diplomacy) break;
       const relation=button.dataset.relation;
-      gameAction('relation',{to:owner,relation},()=>{
-        game.relations[keyFor(human().id,owner)]=relation;
-        runtime.layoutVersion++;updateVision();
-      });
-      showDiplomacy();break;
+      const pay=button.dataset.pay==='yes';
+      if(relation==='ally'&&!faction(owner).human&&!pay) {showAlliance(owner);break;}
+      const data={to:owner,relation,pay};
+      const ok=gameAction('relation',data,()=>applyLanAction(human().id,{type:'relation',...data}));
+      if(!ok&&pay) {showAlliance(owner);break;}
+      if(isLanGame()) $('modal').close();
+      else showDiplomacy();
+      break;
     }
     case 'coord':showCoordination(Number(button.dataset.owner));break;
     case 'order':{
@@ -478,7 +484,7 @@ $('drawer').addEventListener('click',event=>{
 function showDiplomacy() {
   const p=human();
   const message=game.config.locked?'As relações estão bloqueadas nesta partida.':game.config.diplomacy?
-    'Você pode declarar aliança, neutralidade ou hostilidade.':'Mudanças diplomáticas foram desativadas na configuração.';
+    'Alianças com a IA exigem pagamento. Neutralidade e hostilidade são gratuitas.':'Mudanças diplomáticas foram desativadas na configuração.';
   const players=game.players.filter(other=>other.id!==p.id).map(other=>{
     const relation=game.relations[keyFor(p.id,other.id)];
     const labels={ally:'Aliado',enemy:'Rival',neutral:'Neutro'};
@@ -488,9 +494,9 @@ function showDiplomacy() {
         '<button class="list-button" data-dialog="relation" data-owner="'+other.id+'" data-relation="'+key+'">'+label+'</button>').join(''):'';
     return '<div class="dip-row"><strong><i class="diplomacy-color" style="background:'+safe(other.color)+'"></i>'+safe(other.name)+'</strong><span>'+status+'</span>'+changes+
       (relation==='ally'&&!other.defeated?(!isLanGame()||!other.human?'<button class="list-button" data-dialog="coord" data-owner="'+other.id+'">Comunicar</button>':'')+
-      (game.config.commerce?'<button class="list-button" data-dialog="funds" data-owner="'+other.id+'">Enviar recursos</button>':''):'')+'</div>';
+      (game.config.commerce?'<button class="list-button" '+(hasMarket(p)?'':'disabled ')+ 'data-dialog="funds" data-owner="'+other.id+'">Enviar recursos</button>':''):'')+'</div>';
   }).join('');
-  diplomacyDialog('Diplomacia',message,players||'<p>Esta galáxia tem um único participante.</p>');
+  diplomacyDialog('Diplomacia',message+(!hasMarket(p)?' Construa um Centro Comercial para enviar recursos ou pagar uma aliança.':''),players||'<p>Esta galáxia tem um único participante.</p>');
 }
 function diplomacyDialog(title,message,body) {
   dialog('<section class="match-menu diplomacy-menu"><header class="match-menu-heading"><h2 id="diplomacyHeading">'+safe(title)+
@@ -502,7 +508,7 @@ function showCoordination(owner) {
   const actions=[['attack','Ataque este inimigo'],['defend','Defenda esta posição'],['base','Proteja minha base'],
     ['reinforce','Envie reforços'],['send','Envie recursos'],['rally','Concentre suas forças aqui'],
     ['joint','Prepare um ataque conjunto'],['explore','Explore esta região']];
-  diplomacyDialog('Comunicação · '+other.name,'Depois de escolher uma ordem, indique a região ou o alvo no mapa.','<div class="cmd-grid">'+
+  diplomacyDialog('Comunicação · '+other.name,'Indique o alvo no mapa. Pedidos de recursos e proteção da base são imediatos.','<div class="cmd-grid">'+diplomacyBack+
     actions.filter(([key])=>key!=='send'||game.config.commerce).map(([key,label])=>
       '<button data-dialog="order" data-owner="'+owner+'" data-order="'+key+'">'+label+'</button>').join('')+'</div>');
 }
@@ -510,16 +516,40 @@ function sendAllyOrder(owner,type,point,label,target=null) {
   const player=faction(owner);
   if(!player||!ally(human().id,owner)) return false;
   if(isLanGame()) return submitLanAction({type:'coordinate',to:owner,order:type,point:{x:point.x,y:point.y},target:target?.id});
-  player.standingOrders={id:game.time+game.nextId++,sender:human().id,type,x:point.x,y:point.y,target:target?.id,
-    startAt:game.time+8,ends:game.time+63};
+  if(!applyLanAction(human().id,{type:'coordinate',to:owner,order:type,point:{x:point.x,y:point.y},target:target?.id})) return false;
   notifyPlayer(human().id,player.name+' recebeu a ordem · '+label+'.');
   return true;
 }
+const diplomacyBack='<button data-dialog="diplomacy">Voltar</button>';
+function showAlliance(owner) {
+  const p=human(),other=faction(owner);
+  const ready=hasMarket(p)&&hasCost(p,ALLIANCE_PRICE);
+  diplomacyDialog('Aliança com '+other.name,'Este pagamento único será transferido para a outra civilização.',
+    ALLIANCE_PRICE.map((amount,i)=>'<div class="offer-row">'+gem(i)+safe(RES[i].name)+'<b>'+amount+'</b><span>Estoque '+number(p.bank[i])+'</span></div>').join('')+
+    '<p>'+(!hasMarket(p)?'Construa um Centro Comercial.':ready?'A aliança começará após o pagamento.':'Estoque insuficiente para esta proposta.')+'</p>'+
+    '<div class="cmd-grid">'+diplomacyBack+'<button data-dialog="relation" data-relation="ally" data-pay="yes" data-owner="'+owner+'" '+(ready?'':'disabled')+'>Pagar e formar aliança</button></div>');
+}
 function showTransfer(owner) {
-  diplomacyDialog('Enviar recursos · '+faction(owner).name,'',
-    '<label for="transferItem">Recurso</label><select id="transferItem">'+selectOptions(RES.map((r,index)=>[index,r.name+' · '+number(human().bank[index])]),0)+'</select>'+
-    '<label for="transferAmount">Quantidade</label><input id="transferAmount" type="number" min="1" value="100">'+
-    '<p id="transferHelp"></p><div class="cmd-grid"><button data-dialog="transfer" data-owner="'+owner+'">Enviar</button></div>');
+  const p=human();
+  diplomacyDialog('Enviar recursos · '+faction(owner).name,'Selecione o recurso e a quantidade para seu aliado.',
+    '<label for="transferItem">Recurso</label><select id="transferItem">'+selectOptions(RES.map((r,i)=>[i,r.name+' · '+number(p.bank[i])+' disponíveis']),0)+'</select>'+
+    '<label for="transferAmount">Quantidade</label><input id="transferAmount" type="number" min="1" step="1">'+
+    '<div class="transfer-presets">'+[25,50,75,100].map(n=>'<button data-percent="'+n+'">'+n+'%</button>').join('')+'</div>'+
+    '<p id="transferHelp" aria-live="polite"></p><div class="cmd-grid">'+diplomacyBack+'<button id="confirmTransfer" data-dialog="transfer" data-owner="'+owner+'">Enviar</button></div>');
+  const item=$('transferItem'),input=$('transferAmount');
+  function refresh(percent) {
+    const index=Number(item.value),stock=Math.floor(human().bank[index]);
+    input.max=stock;
+    if(percent!==undefined) input.value=percent?Math.floor(stock*percent/100):Math.min(100,stock);
+    const n=input.valueAsNumber;
+    const valid=Number.isSafeInteger(n)&&n>0&&n<=stock&&hasMarket(human());
+    $('confirmTransfer').disabled=!valid;
+    $('transferHelp').innerHTML=gem(index)+' Estoque atual '+number(stock)+(valid?' · Após o envio '+number(stock-n):' · Informe uma quantidade disponível.');
+  }
+  item.onchange=()=>refresh(0);
+  input.oninput=()=>refresh();
+  for(const button of document.querySelectorAll('[data-percent]')) button.onclick=()=>refresh(Number(button.dataset.percent));
+  refresh(0);
 }
 $('diplomacy').addEventListener('click',showDiplomacy);
 
@@ -533,7 +563,7 @@ function toast(text,type='info') {
   if($('operation').hidden) return;
   const notice=document.createElement('div');
   notice.className='notice';
-  if(type==='warn'||type==='meteor'||type==='shortage') notice.classList.add(type);
+  if(type==='survey'||type==='warn'||type==='meteor'||type==='shortage') notice.classList.add(type);
   notice.textContent=text;
   addNotice(notice,5200);
 }
