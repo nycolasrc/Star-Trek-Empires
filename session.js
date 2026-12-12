@@ -377,19 +377,6 @@ $('modal').addEventListener('click',async event=>{
       break;
     }
     case 'diplomacy':showDiplomacy();break;
-    case 'transfer':{
-      const to=faction(Number(button.dataset.owner));
-      const item=$('transferItem');
-      const amount=Number($('transferAmount').value);
-      const resource=Number(item.value);
-      if(!hasMarket(human())||!Number.isSafeInteger(amount)||amount<=0||human().bank[resource]<amount||!gameAction('transfer',{to:to?.id,resource,quantity:amount},()=>transferResources(human(),to,resource,amount))) {
-        $('transferHelp').textContent='Informe um valor inteiro disponível no seu estoque.';break;
-      }
-      if(isLanGame()) $('modal').close();
-      else {showDiplomacy();toast(number(amount)+' '+RES[resource].name.toLowerCase()+' enviados a '+to.name+'.');}
-      break;
-    }
-    case 'funds':showTransfer(Number(button.dataset.owner));break;
     case 'exchange':{
       const id=Number(button.dataset.center),resource=Number(button.dataset.resource);
       const direction=button.dataset.direction;
@@ -482,21 +469,83 @@ $('drawer').addEventListener('click',event=>{
   }
 });
 function showDiplomacy() {
-  const p=human();
-  const message=game.config.locked?'As relações estão bloqueadas nesta partida.':game.config.diplomacy?
-    'Alianças com a IA exigem pagamento. Neutralidade e hostilidade são gratuitas.':'Mudanças diplomáticas foram desativadas na configuração.';
-  const players=game.players.filter(other=>other.id!==p.id).map(other=>{
+  const p=human(),draft=new Map();
+  const others=game.players.filter(other=>other.id!==p.id);
+  const editable=!game.config.locked&&game.config.diplomacy;
+  const labels={ally:'Aliado',enemy:'Rival',neutral:'Neutro'};
+  const rows=others.map(other=>{
     const relation=game.relations[keyFor(p.id,other.id)];
-    const labels={ally:'Aliado',enemy:'Rival',neutral:'Neutro'};
-    const status=other.defeated?'Derrotado':labels[relation];
-    const changes=!game.config.locked&&game.config.diplomacy&&!other.defeated?
-      Object.entries(labels).filter(([key])=>key!==relation).map(([key,label])=>
-        '<button class="list-button" data-dialog="relation" data-owner="'+other.id+'" data-relation="'+key+'">'+label+'</button>').join(''):'';
-    return '<div class="dip-row"><strong><i class="diplomacy-color" style="background:'+safe(other.color)+'"></i>'+safe(other.name)+'</strong><span>'+status+'</span>'+changes+
-      (relation==='ally'&&!other.defeated?(!isLanGame()||!other.human?'<button class="list-button" data-dialog="coord" data-owner="'+other.id+'">Comunicar</button>':'')+
-      (game.config.commerce?'<button class="list-button" '+(hasMarket(p)?'':'disabled ')+ 'data-dialog="funds" data-owner="'+other.id+'">Enviar recursos</button>':''):'')+'</div>';
+    const friend=relation==='ally'&&!other.defeated;
+    const changes=editable&&!other.defeated?Object.entries(labels).filter(([key])=>key!==relation)
+      .map(([key,label])=>'<button data-dialog="relation" data-owner="'+other.id+'" data-relation="'+key+'">'+label+'</button>').join(''):'';
+    const contact=friend&&!other.human?'<button data-dialog="coord" data-owner="'+other.id+'">Comunicar</button>':'';
+    const canSend=friend&&game.config.commerce;
+    if(canSend) draft.set(other.id,EMPTY_RES());
+    const resources=canSend?RES.map((r,i)=>{
+      const label=safe(r.name+' para '+other.name);
+      return '<div class="tribute-cell"><button class="tribute-add" data-resource="'+i+'" aria-label="Adicionar 100 de '+label+'" title="Adicionar 100 de '+label+'">'+
+        gem(i)+'<b>0</b></button><button class="tribute-minus" data-resource="'+i+'" aria-label="Retirar 100 de '+label+'" title="Retirar 100">−</button></div>';
+    }).join(''):'<span class="tribute-empty">'+(other.defeated?'Civilização eliminada':!game.config.commerce?'Comércio desativado':'Somente aliados')+'</span>';
+    return '<div class="tribute-row" data-recipient="'+other.id+'"><div class="tribute-player"><strong style="border-color:'+safe(other.color)+'">'+safe(other.name)+'</strong>'+
+      '<small>'+safe(CIVS[other.civ].name)+' · '+(other.defeated?'Derrotado':labels[relation])+'</small></div>'+
+      '<div class="tribute-actions">'+contact+changes+'</div><div class="tribute-resources">'+resources+'</div></div>';
   }).join('');
-  diplomacyDialog('Diplomacia',message+(!hasMarket(p)?' Construa um Centro Comercial para enviar recursos ou pagar uma aliança.':''),players||'<p>Esta galáxia tem um único participante.</p>');
+  const stock=RES.map((r,i)=>'<div>'+gem(i)+'<span>'+r.short+'</span><b data-stock="'+i+'"></b></div>').join('');
+  diplomacyDialog('Diplomacia',editable?'Alianças com a IA exigem pagamento.':'As relações estão bloqueadas nesta partida.',
+    '<div id="tributePanel"><div class="tribute-stock">'+stock+'</div>'+
+    '<p id="tributeHint"></p><div class="tribute-list">'+(rows||'Você está sozinho nesta partida.')+'</div>'+
+    '<div class="tribute-footer"><div id="tributeTotal" aria-live="polite"></div><button data-dialog="close">Cancelar</button>'+
+    '<button id="clearTribute">Limpar</button><button id="confirmTransfer">Confirmar envio</button></div></div>');
+  const panel=$('tributePanel'),confirm=$('confirmTransfer'),clear=$('clearTribute');
+  function refresh() {
+    const sender=human(),market=hasMarket(sender);
+    const totals=RES.map((_,i)=>sum([...draft.values()].map(amounts=>amounts[i])));
+    const total=sum(totals),remaining=sender.bank.map((value,i)=>Math.floor(value)-totals[i]);
+    const short=remaining.some(v=>v<0);
+    const hint=!game.config.commerce?'Comércio entre aliados desativado.':!draft.size?'Forme uma aliança para enviar recursos.':
+      !market?'Construa um Centro Comercial para enviar recursos.':short?'Estoque insuficiente. Reduza as quantidades selecionadas.':
+      'Clique no ícone para adicionar 100. Use − para retirar 100. O saldo acima já desconta a seleção.';
+    $('tributeHint').textContent=hint;
+    panel.querySelectorAll('[data-stock]').forEach(el=>{
+      const left=remaining[el.dataset.stock];
+      el.textContent=number(left);
+      el.classList.toggle('short',left<0);
+    });
+    for(const el of panel.querySelectorAll('[data-resource]')) {
+      const id=Number(el.closest('[data-recipient]').dataset.recipient),i=Number(el.dataset.resource);
+      const value=draft.get(id)[i],amount=el.querySelector('b');
+      if(amount) {
+        amount.textContent=number(value);
+        el.disabled=!market||remaining[i]<100;
+        el.closest('.tribute-cell').classList.toggle('selected',value>0);
+      } else el.disabled=!value;
+    }
+    const summary=total?costSummary(totals):'Nenhum recurso selecionado';
+    updateMarkup($('tributeTotal'),summary);
+    clear.disabled=!total;
+    confirm.disabled=!total||short||!market;
+    for(const button of panel.querySelectorAll('.tribute-actions button')) button.disabled=total>0;
+  }
+  panel.onclick=event=>{
+    const button=event.target.closest('[data-resource]');
+    if(!button||button.disabled) return;
+    const id=Number(button.closest('[data-recipient]').dataset.recipient);
+    draft.get(id)[button.dataset.resource]+=button.classList.contains('tribute-add')?100:-100;
+    refresh();
+  };
+  clear.onclick=()=>{for(const amounts of draft.values()) amounts.fill(0);refresh();};
+  confirm.onclick=()=>{
+    refresh();
+    if(confirm.disabled) return;
+    const deliveries=[...draft].filter(([,amounts])=>sum(amounts)>0).map(([to,amounts])=>({to,amounts}));
+    if(!gameAction('tribute',{deliveries},()=>sendTribute(human(),deliveries))) {
+      $('tributeHint').textContent='Envio indisponível. Confira o estoque e as alianças.';
+      return;
+    }
+    $('modal').close();
+  };
+  panel.closest('.diplomacy-menu').refreshStock=refresh;
+  refresh();
 }
 function diplomacyDialog(title,message,body) {
   dialog('<section class="match-menu diplomacy-menu"><header class="match-menu-heading"><h2 id="diplomacyHeading">'+safe(title)+
@@ -522,34 +571,17 @@ function sendAllyOrder(owner,type,point,label,target=null) {
 }
 const diplomacyBack='<button data-dialog="diplomacy">Voltar</button>';
 function showAlliance(owner) {
-  const p=human(),other=faction(owner);
-  const ready=hasMarket(p)&&hasCost(p,ALLIANCE_PRICE);
-  diplomacyDialog('Aliança com '+other.name,'Este pagamento único será transferido para a outra civilização.',
-    ALLIANCE_PRICE.map((amount,i)=>'<div class="offer-row">'+gem(i)+safe(RES[i].name)+'<b>'+amount+'</b><span>Estoque '+number(p.bank[i])+'</span></div>').join('')+
-    '<p>'+(!hasMarket(p)?'Construa um Centro Comercial.':ready?'A aliança começará após o pagamento.':'Estoque insuficiente para esta proposta.')+'</p>'+
-    '<div class="cmd-grid">'+diplomacyBack+'<button data-dialog="relation" data-relation="ally" data-pay="yes" data-owner="'+owner+'" '+(ready?'':'disabled')+'>Pagar e formar aliança</button></div>');
-}
-function showTransfer(owner) {
-  const p=human();
-  diplomacyDialog('Enviar recursos · '+faction(owner).name,'Selecione o recurso e a quantidade para seu aliado.',
-    '<label for="transferItem">Recurso</label><select id="transferItem">'+selectOptions(RES.map((r,i)=>[i,r.name+' · '+number(p.bank[i])+' disponíveis']),0)+'</select>'+
-    '<label for="transferAmount">Quantidade</label><input id="transferAmount" type="number" min="1" step="1">'+
-    '<div class="transfer-presets">'+[25,50,75,100].map(n=>'<button data-percent="'+n+'">'+n+'%</button>').join('')+'</div>'+
-    '<p id="transferHelp" aria-live="polite"></p><div class="cmd-grid">'+diplomacyBack+'<button id="confirmTransfer" data-dialog="transfer" data-owner="'+owner+'">Enviar</button></div>');
-  const item=$('transferItem'),input=$('transferAmount');
-  function refresh(percent) {
-    const index=Number(item.value),stock=Math.floor(human().bank[index]);
-    input.max=stock;
-    if(percent!==undefined) input.value=percent?Math.floor(stock*percent/100):Math.min(100,stock);
-    const n=input.valueAsNumber;
-    const valid=Number.isSafeInteger(n)&&n>0&&n<=stock&&hasMarket(human());
-    $('confirmTransfer').disabled=!valid;
-    $('transferHelp').innerHTML=gem(index)+' Estoque atual '+number(stock)+(valid?' · Após o envio '+number(stock-n):' · Informe uma quantidade disponível.');
-  }
-  item.onchange=()=>refresh(0);
-  input.oninput=()=>refresh();
-  for(const button of document.querySelectorAll('[data-percent]')) button.onclick=()=>refresh(Number(button.dataset.percent));
-  refresh(0);
+  diplomacyDialog('Aliança com '+faction(owner).name,'Este pagamento único será transferido para a outra civilização.',
+    ALLIANCE_PRICE.map((amount,i)=>'<div class="offer-row">'+gem(i)+safe(RES[i].name)+'<b>'+amount+'</b><span data-stock></span></div>').join('')+
+    '<p data-status></p><div class="cmd-grid">'+diplomacyBack+'<button data-dialog="relation" data-relation="ally" data-pay="yes" data-owner="'+owner+'">Pagar e formar aliança</button></div>');
+  const menu=$('modal').querySelector('.diplomacy-menu');
+  menu.refreshStock=()=>{
+    const p=human(),market=hasMarket(p),ready=market&&hasCost(p,ALLIANCE_PRICE);
+    menu.querySelectorAll('[data-stock]').forEach((el,i)=>el.textContent='Estoque '+number(p.bank[i]));
+    menu.querySelector('[data-status]').textContent=!market?'Construa um Centro Comercial.':ready?'A aliança começará após o pagamento.':'Estoque insuficiente para esta proposta.';
+    menu.querySelector('[data-pay]').disabled=!ready;
+  };
+  menu.refreshStock();
 }
 $('diplomacy').addEventListener('click',showDiplomacy);
 
@@ -598,22 +630,59 @@ function showPlanetSignalNotice(signal) {
   addNotice(notice,9000);
 }
 let previousFrame=performance.now(), accumulator=0, hudElapsed=0;
+let backgroundTimer=null, simulationGame=null;
+const activeDiplomacy=()=> $('modal').open && $('modal').querySelector('.diplomacy-menu');
+function advanceMatch(elapsed) {
+  if(simulationGame!==game) {
+    simulationGame=game;
+    accumulator=0;
+  }
+  if(!game||$('operation').hidden||isLanGame()||ui.paused||game.result||
+    ($('modal').open&&!activeDiplomacy()&&!marketBook())) return false;
+  accumulator+=elapsed*game.config.speed;
+  // Recover throttled timers in batches so input stays responsive after a long absence.
+  const deadline=performance.now()+24;
+  while(accumulator>=SIMULATION_STEP&&!game.result) {
+    tick(SIMULATION_STEP);
+    accumulator-=SIMULATION_STEP;
+    if(performance.now()>=deadline) break;
+  }
+  return true;
+}
+function backgroundStep() {
+  const now=performance.now();
+  advanceMatch(Math.max(0,now-previousFrame)/1000);
+  previousFrame=now;
+}
+function syncVisibility() {
+  if(document.hidden && backgroundTimer===null) {
+    previousFrame=performance.now();
+    backgroundTimer=setInterval(backgroundStep,150);
+  } else if(!document.hidden && backgroundTimer!==null) {
+    clearInterval(backgroundTimer);
+    backgroundTimer=null;
+    backgroundStep();
+  }
+}
+document.addEventListener('visibilitychange',syncVisibility);
+syncVisibility();
 function frame(now) {
+  if(backgroundTimer!==null) {
+    requestAnimationFrame(frame);
+    return;
+  }
   const elapsed=clamp((now-previousFrame)/1000,0,.088);
   previousFrame=now;renderTime+=elapsed;
   if(game&&!$('operation').hidden) {
     const networked=isLanGame();
-    const running=!networked&&!ui.paused&&(!$('modal').open||marketBook())&&!game.result;
-    if(running) {
-      accumulator+=elapsed*game.config.speed;
-      while(accumulator>=SIMULATION_STEP&&!game.result) {tick(SIMULATION_STEP);accumulator-=SIMULATION_STEP;}
-    }
-    shipBlend=networked?clamp((now-lan.lastFrame)/105,0,1):running?accumulator/SIMULATION_STEP:1;
+    const running=advanceMatch(elapsed);
+    const diplomacy=activeDiplomacy();
+    shipBlend=networked?clamp((now-lan.lastFrame)/105,0,1):running?Math.min(1,accumulator/SIMULATION_STEP):1;
     updateCamera(elapsed);
     ui.waypoints=ui.waypoints.filter(waypoint=>renderTime-waypoint.time<.80);
     drawWorld();
     hudElapsed+=elapsed;
-    if(hudElapsed>.20) {hudElapsed=0;refreshHud();refreshMarket();if($('researchPanel').open) refreshResearch();}
+    if(hudElapsed>.20) {hudElapsed=0;refreshHud();refreshMarket();if(diplomacy) diplomacy.refreshStock?.();if($('researchPanel').open) refreshResearch();}
   } else if(currentPage!=='home') {
     const staticReady=!prefs.motion&&landingBase&&landingW===$('galaxy').clientWidth&&landingH===$('galaxy').clientHeight;
     if(!staticReady) drawLanding();

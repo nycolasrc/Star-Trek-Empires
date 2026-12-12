@@ -193,6 +193,34 @@ function aiTrainCombat(player,yard,fleet,buildings,defending) {
 }
 const hasMarket=player=>game.buildings.some(b=>b.owner===player.id&&tradeCenter(b));
 const ALLIANCE_PRICE=[250,200,100,40];
+// Validate the complete order before moving any resources.
+function sendTribute(from,deliveries) {
+  if(!from||from.defeated||!game.config.commerce||!hasMarket(from)||
+    !Array.isArray(deliveries)||!deliveries.length||deliveries.length>=game.players.length) return false;
+  const totals=EMPTY_RES(),seen=new Set();
+  for(const entry of deliveries) {
+    if(!entry||!Number.isInteger(entry.to)||seen.has(entry.to)) return false;
+    const other=faction(entry.to),amounts=entry.amounts;
+    if(!other||other===from||other.defeated||!ally(from.id,other.id)||
+      !Array.isArray(amounts)||amounts.length!==RES.length||!amounts.some(Boolean)) return false;
+    seen.add(entry.to);
+    for(let i=0;i<RES.length;i++) {
+      const n=amounts[i];
+      if(!Number.isSafeInteger(n)||n<0||n%100!==0||!Number.isSafeInteger(totals[i]+n)) return false;
+      totals[i]+=n;
+    }
+  }
+  if(!hasCost(from,totals)) return false;
+  pay(from,totals);
+  for(const {to,amounts} of deliveries) {
+    const other=faction(to);
+    amounts.forEach((n,i)=>other.bank[i]+=n);
+    const summary=amounts.map((n,i)=>n?number(n)+' '+RES[i].short.toLowerCase():'').filter(Boolean).join(', ');
+    notifyPlayer(to,from.name+' enviou '+summary+'.');
+  }
+  notifyPlayer(from.id,'Envio concluído · '+number(sum(totals))+' unidades.');
+  return true;
+}
 function transferResources(from,to,r,quantity) {
   if(!from||!to||from.defeated||to.defeated||!hasMarket(from)||!Number.isSafeInteger(quantity)||!Number.isInteger(r)) return false;
   if(!RES[r]||!ally(from.id,to.id)||from.id===to.id||!game.config.commerce||quantity<=0||from.bank[r]<quantity) return false;

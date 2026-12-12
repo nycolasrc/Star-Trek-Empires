@@ -1304,9 +1304,6 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .mode-help{margin:9px 0 0;padding:9px 12px;border-left:3px solid #efb277;background:#211e34;color:#ede6fd;font-size:13px;line-height:1.4}
 .offer-row{display:grid;grid-template-columns:22px 1fr 55px 125px;gap:5px;align-items:center;padding:8px;background:#27233a}
 .offer-row span:last-child{color:#d0c2e5}
-.transfer-presets{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.transfer-presets button{min-height:34px}
-#transferHelp{display:flex;gap:8px;align-items:center}
 #commands .cmd-grid:has([data-cmd^="train:"]){grid-template-columns:repeat(auto-fit,minmax(min(100%,148px),1fr));gap:4px}
 #commands .cmd-grid:has([data-cmd^="train:"]) .command-card{padding:3px 5px;min-height:41px;grid-template-columns:22px minmax(0,1fr);gap:4px}
 #commands .cmd-grid:has([data-cmd^="train:"]) .command-icon{width:22px;height:22px}
@@ -1314,3 +1311,46 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .orders:has([data-cmd^="train:"]) #commandBrief{height:36px;padding-block:3px}
 .orders:has([data-cmd^="train:"]) #commandDescription{-webkit-line-clamp:1}
 #commands [data-cmd="warp"] .cmd-copy{padding-top:6px}
+
+#modal:has(#tributePanel){width:min(990px,calc(100vw - 18px));max-height:94dvh}
+#tributePanel{display:grid;gap:12px;min-width:0;font-variant-numeric:tabular-nums}
+.tribute-stock,.tribute-resources{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.tribute-stock>div{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:1px 9px;padding:9px 12px;border-radius:6px;background:#302943}
+.tribute-stock .gem{grid-row:span 2;font-size:24px}
+.tribute-stock span:not(.gem){font-size:12px;color:#cabedf}
+.tribute-stock b{font:600 22px var(--console-display);color:#fff0dc}
+.tribute-stock b.short{color:#ff8891}
+#tributeHint{font-size:13px;color:#cbc6df}
+.tribute-list{display:grid;gap:6px;max-height:42dvh;overflow:auto}
+.tribute-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(352px,2fr);align-items:center;gap:10px;background:#211e34;padding:10px;border:1px solid #494160;border-radius:8px}
+.tribute-player{display:grid;gap:5px;overflow-wrap:anywhere}
+.tribute-player strong{border-left:4px solid;padding-left:8px;color:#fff0dc}
+.tribute-player small,.tribute-empty{font-size:12px;color:#bcb3ce}
+.tribute-actions,.tribute-footer{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+#tributePanel button{background:#302a47;border:1px solid #62537d;color:#e8e3f9;padding:7px;border-radius:6px;cursor:pointer}
+#tributePanel button:disabled{opacity:.48;cursor:default}
+#tributePanel button:hover:not(:disabled){border-color:#ffcc91;background:#473758}
+.tribute-empty{grid-column:1/-1;text-align:center}
+.tribute-cell{display:grid;grid-template-columns:minmax(0,1fr) 25px;gap:2px}
+#tributePanel .tribute-add{display:grid;justify-items:center;align-content:center;gap:5px;min-height:58px;padding:3px;font-size:13px}
+.tribute-add .gem{font-size:21px;pointer-events:none}
+#tributePanel .tribute-minus{font-size:17px;padding:0}
+#tributePanel .selected .tribute-add{background:#174249;border-color:#67d6c0;color:#caffee;opacity:1}
+.tribute-footer{padding-top:12px;border-top:1px solid #504563}
+#tributeTotal{flex:1;color:#ccc3e1;font-size:13px}
+#tributeTotal .cost-items{gap:8px 15px;font-weight:bold}
+#tributeTotal .gem{font-size:16px}
+#tributePanel .tribute-footer button{min-height:40px;padding-inline:14px}
+#tributePanel #confirmTransfer{background:#f7bf85;color:#211b31;font-weight:700;border-color:#f7bf85}
+@media(max-width:800px){
+  .tribute-row{grid-template-columns:1fr 1fr}
+  .tribute-resources,#tributeTotal{grid-column:1/-1}
+  #tributeTotal{flex-basis:100%;padding-bottom:6px}
+  .tribute-stock>div{display:flex;flex-direction:column;padding:6px 1px}
+  .tribute-stock span:not(.gem){font-size:10px}
+  .tribute-stock .gem{font-size:16px}
+  .tribute-stock b{font-size:17px}
+  .tribute-cell{grid-template-columns:1fr}
+  #tributePanel .tribute-minus{height:28px}
+  #tributePanel .tribute-footer button{flex:1;padding-inline:5px}
+}

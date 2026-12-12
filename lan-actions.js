@@ -216,11 +216,7 @@ function applyLanAction(owner,action) {
     }
     case 'exchange':
       return building&&typeof action.buy==='boolean'&&marketExchange(p,building,action.resource,action.buy);
-    case 'transfer': {
-      const other=faction(action.to);
-      return Number.isInteger(action.quantity)&&Number.isInteger(action.resource)&&
-        action.resource>=0&&action.resource<RES.length&&transferResources(p,other,action.resource,action.quantity);
-    }
+    case 'tribute':return sendTribute(p,action.deliveries);
     case 'relation': {
       const other=faction(action.to);
       if(!other||other===p||other.defeated||game.config.locked||!game.config.diplomacy||
