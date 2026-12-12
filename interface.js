@@ -535,6 +535,12 @@ function facilityCommands(entities) {
   }
   return commandButtons.length?'<div class="cmd-grid">'+commandButtons.join('')+'</div>':'';
 }
+function cloakSelection(ships) {
+  const fleet=ships.filter(canUseTacticalSystems);
+  const active=fleet.filter(ship=>ship.cloak).length;
+  const enable=fleet.some(ship=>!ship.cloak&&cloakReady(ship));
+  return {fleet,active,enable};
+}
 function shipCommands(ships) {
   const p=human();
   const workers=ships.filter(u=>u.kind==='worker'),scouts=ships.filter(u=>UNIT[u.kind].scan);
@@ -569,10 +575,12 @@ function shipCommands(ships) {
     }
   }
   if(ships.some(ship=>UNIT[ship.kind].trade)) actions.push(cmd('trade','Definir rota comercial','Origem e destino',{hot:true}));
-  const cloakFleet=ships.filter(canUseTacticalSystems);
-  if(p.tech.cloak&&cloakFleet.length) {
-    const active=cloakFleet.every(ship=>ship.cloak);
-    actions.push(cmd('cloak','Camuflagem',active?'Ativa · Desativar':'Ativar',{hot:true,pressed:active}));
+  const {fleet,active,enable}=cloakSelection(ships);
+  if(p.tech.cloak&&fleet.length) {
+    const label='Camuflagem'+(fleet.length>1?' '+active+'/'+fleet.length:'');
+    const detail=enable?'Camuflar naves disponíveis':active?'Desativar camuflagem':'Aguardando energia, suprimentos ou recarga';
+    actions.unshift(cmd('cloak',label,detail,{hot:true,disabled:!enable&&!active,
+      pressed:active===fleet.length?true:active?'mixed':false}));
   }
   if(p.tech.assimilate&&p.civ===2&&military) actions.push(cmd('assimilate','Assimilar','Alvo com casco abaixo de 30%',{hot:true}));
   if(p.tech.intel&&p.civ===3&&scouts.length) actions.push(cmd('intel','Espionar','Instalação inimiga',{hot:true}));
@@ -1296,9 +1304,8 @@ function executeCommand(action,event) {
       break;
     }
     case 'cloak':{
-      const fleet=ships.filter(canUseTacticalSystems);
-      const enable=!fleet.every(unit=>unit.cloak);
-      for(const ship of fleet) orderFleetMode(ship,'cloak',enable);
+      const {fleet,enable}=cloakSelection(ships);
+      gameAction('fleetCloak',{ships:fleet.map(ship=>ship.id),value:enable},()=>setFleetCloak(fleet,enable));
       break;
     }
     case 'trade':case 'repair':case 'intel':case 'assimilate':case 'attackMove':case 'move':case 'rally':{

@@ -21,6 +21,14 @@ function configureFleetShip(unit,mode,value,append=false) {
   }
 }
 
+function setFleetCloak(ships,enabled) {
+  let changed=false;
+  for(const ship of ships) {
+    if(ship.cloak!==enabled&&turnCloak(ship,enabled)) changed=true;
+  }
+  return changed;
+}
+
 function setFleetWarpLimit(ships,value) {
   const fleet=ships.filter(ship=>canWarp(ship));
   if(!fleet.length) return false;
@@ -148,10 +156,11 @@ function applyLanAction(owner,action) {
       if(!order||action.append&&!canQueueOrder(ship)) return false;
       command(ship,order,action.append===true);return true;
     }
-    case 'warpLimit': {
+    case 'fleetCloak':case 'warpLimit': {
       if(!Array.isArray(action.ships)||action.ships.length>game.units.length) return false;
       const fleet=[...new Set(action.ships)].map(at);
       if(fleet.some(unit=>!alive(unit)||unit.structure||unit.meteor||unit.owner!==owner)) return false;
+      if(action.type==='fleetCloak') return typeof action.value==='boolean'&&setFleetCloak(fleet,action.value);
       return setFleetWarpLimit(fleet,action.value);
     }
     case 'moveFleet':case 'formFleet':case 'releaseFormation': {

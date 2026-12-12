@@ -2444,11 +2444,12 @@ function acquire(entity,rangeLimit) {
   }
   return best;
 }
+const cloakReady=unit=>shipOperational(unit)&&unit.energy>=15&&game.time>=unit.uncloakAt;
 function turnCloak(unit,enabled=!unit.cloak) {
   const p=faction(unit.owner);
   if(!p.tech.cloak||!canUseTacticalSystems(unit)) return false;
   if(unit.cloak===enabled) return true;
-  if(enabled&&(!shipOperational(unit)||unit.energy<15||game.time<unit.uncloakAt)) return false;
+  if(enabled&&!cloakReady(unit)) return false;
   unit.cloak=enabled;
   if(!enabled) unit.uncloakAt=game.time+1.6;
   return true;
