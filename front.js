@@ -4,7 +4,7 @@ const storage = {
   set(key,value) { try {localStorage.setItem(key,value);return true;} catch {return false;} }
 };
 const animateByDefault=!matchMedia('(prefers-reduced-motion: reduce)').matches;
-let prefs={sound:true,motion:animateByDefault,planetMotion:true,theme:true};
+let prefs={sound:true,motion:animateByDefault,planetMotion:true,theme:true,mouseBack:true,mouseForward:true};
 try {Object.assign(prefs,JSON.parse(storage.get('meridiano-prefs')||'{}'));} catch {}
 let lobby={...DEFAULTS};
 const newLobbySeed=()=>Math.random().toString(36).slice(2,12).toUpperCase();
@@ -138,7 +138,7 @@ function showLibrary(page) {
   let contents='';
   if(page==='guide') {
     const cards=[
-      ['Seleção e ordens',['Clique nas unidades ou arraste para selecionar um grupo. Shift acrescenta unidades e cria filas de ordens.','Clique direito para mover, atacar, construir ou atribuir coleta conforme o alvo.','Ao posicionar uma construção, segure Shift e clique em vários pontos para criar uma fila. Clique sem Shift para posicionar a última ou pressione Esc para sair.','Ctrl + 1–9 grava um grupo acima do painel inferior. Atribuir uma nave a outro número move a nave para aquele grupo. Clique no grupo ou pressione seu número para selecionar. Duas vezes centraliza a câmera.']],
+      ['Seleção e ordens',['Com uma operária selecionada, Q abre Construções e E abre Construções militares.','Os botões laterais do mouse percorrem as operárias ociosas. Mouse 4 volta uma e Mouse 5 avança uma. Desative cada atalho em Configurações para usar a navegação do navegador.','Clique nas unidades ou arraste para selecionar um grupo. Shift acrescenta unidades e cria filas de ordens.','Clique direito para mover, atacar, construir ou atribuir coleta conforme o alvo.','Ao posicionar uma construção, segure Shift e clique em vários pontos para criar uma fila. Clique sem Shift para posicionar a última ou pressione Esc para sair.','Ctrl + 1–9 grava um grupo acima do painel inferior. Atribuir uma nave a outro número move a nave para aquele grupo. Clique no grupo ou pressione seu número para selecionar. Duas vezes centraliza a câmera.']],
       ['Mineração orbital',['Selecione operárias, clique com o botão direito em um planeta escaneado e escolha um recurso.',
         'Com várias operárias, a Extração automática divide os recursos disponíveis entre elas.',
         'Use uma sonda sua para liberar a extração, inclusive em planetas mapeados por aliados ou inimigos. Os planetas que você escanear ficam reservados às suas operárias.',
@@ -185,7 +185,9 @@ function showLibrary(page) {
   } else if(page==='settings') {
     contents='<article class="pane"><h3>Preferências</h3><div class="toggles">'+[['sound','Efeitos sonoros'],['motion','Animações do fundo e da câmera'],
       ['planetMotion','Rotação de planetas e estrelas'],
-      ['theme','Cores da civilização no painel']].map(([key,label])=>'<label><input type="checkbox" data-pref="'+key+'"'+(prefs[key]?' checked':'')+'>'+label+'</label>').join('')+'</div></article>'+soundSettingsMarkup();
+      ['theme','Cores da civilização no painel'],
+      ['mouseBack','Mouse 4 (voltar) · Operária ociosa anterior'],
+      ['mouseForward','Mouse 5 (avançar) · Próxima operária ociosa']].map(([key,label])=>'<label><input type="checkbox" data-pref="'+key+'"'+(prefs[key]?' checked':'')+'>'+label+'</label>').join('')+'</div></article>'+soundSettingsMarkup();
   } else if(page==='campaign') {
     contents=CAMPAIGNS.map((mission,i)=>'<article class="pane mission-card"><h3>'+mission.name+'</h3><p>'+mission.desc+
       '</p><button class="secondary" data-mission="'+i+'">Jogar operação <span aria-hidden="true">→</span></button></article>').join('');

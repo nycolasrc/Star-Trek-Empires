@@ -550,8 +550,8 @@ function shipCommands(ships) {
   const warpFleet=ships.filter(canWarp);
   const following=ships.some(ship=>ship.id===ui.followShip);
   const actions=[];
-  if(workers.length) actions.push(cmd('buildMenu','Construções','Abrir catálogo',{hot:true}),
-    cmd('militaryBuildMenu','Construções militares','Abrir catálogo',{hot:true}));
+  if(workers.length) actions.push(cmd('buildMenu','Construções','Q · Abrir catálogo',{hot:true}),
+    cmd('militaryBuildMenu','Construções militares','E · Abrir catálogo',{hot:true}));
   if(workers.some(worker=>worker.cargo>0)) actions.unshift(cmd('discard','Descarregar no espaço'));
   if(warpFleet.length) {
     const on=warpFleet.filter(ship=>ship.autoWarp).length;

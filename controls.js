@@ -510,7 +510,7 @@ function miniPoint(event) {
   return {x:clamp((position.x-layout.x)/layout.d,0,1)*game.size,y:clamp((position.y-layout.y)/layout.d,0,1)*game.size};
 }
 $('mini').addEventListener('pointerdown',event=>{
-  if(!game) return;
+  if(!game||event.button>2) return;
   const point=miniPoint(event);
   const meteor=clickedMeteor(point,6*game.size/miniLayout().d);
   if(meteor&&!ui.mode) {
@@ -569,6 +569,28 @@ function selectIdleShips(ships,emptyMessage) {
   if(point.x<28||point.y<28||point.x>worldWidth-28||point.y>worldHeight-28) focusPoint(ships[0]);
 }
 function selectIdle() {selectIdleShips(idleWorkers(human().id),'Nenhuma nave de extração ociosa.');}
+function cycleIdleWorker(direction) {
+  const workers=idleWorkers(human().id);
+  if(!workers.length) {toast('Nenhuma operária ociosa.');return;}
+  const index=ui.selected.size===1?workers.findIndex(worker=>ui.selected.has(worker.id)):-1;
+  const next=index<0?(direction>0?0:workers.length-1):(index+direction+workers.length)%workers.length;
+  const worker=workers[next];
+  setMode(null);
+  setSelection([worker]);
+  focusPoint(worker);
+}
+function idleMouseShortcut(event) {
+  if(event.button!==3&&event.button!==4) return;
+  if(!game||$('operation').hidden||$('modal').open||$('researchPanel').open) return;
+  const back=event.button===3;
+  if(!(back?prefs.mouseBack:prefs.mouseForward)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if(event.type==='mousedown') cycleIdleWorker(back?-1:1);
+}
+for(const type of ['mousedown','mouseup','auxclick']) {
+  window.addEventListener(type,idleMouseShortcut,true);
+}
 function togglePause() {if(!isLanGame()) {ui.paused=!ui.paused;refreshHud(true);}}
 function toggleRoutes() {ui.routes=!ui.routes;refreshHud(true);}
 function focusBase() {focusPoint(firstBase()||human());}
@@ -694,6 +716,12 @@ document.addEventListener('keydown',event=>{
     const index=code.slice(-1);
     if(event.ctrlKey) saveControlGroup(index);
     else recallGroup(index,event.shiftKey);
+    return;
+  }
+  if((code==='KeyQ'||code==='KeyE')&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&
+    !document.activeElement.isContentEditable&&selectedWorkers().length) {
+    event.preventDefault();
+    executeCommand(code==='KeyQ'?'buildMenu':'militaryBuildMenu',event);
     return;
   }
   const actions={KeyI:selectIdle,KeyL:toggleRoutes,KeyP:togglePause,
