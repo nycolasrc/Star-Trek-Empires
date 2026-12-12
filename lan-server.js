@@ -210,8 +210,8 @@ function replicaEntity(entity,owner,visibleIds,engine) {
   if(entity.owner===owner) {
     const {nav,...own}=entity;
     const order=own.current;
-    if(order?.path) {
-      const {path,pathIndex,...current}=order;
+    if(order?.type==='tow'||order?.path) {
+      const {path,pathIndex,approach,pickup,checkedLayout,tugGoal,retryAt,stalled,approachWait,...current}=order;
       own.current=current;
     }
     return {...own,wallLinks,wallGates};

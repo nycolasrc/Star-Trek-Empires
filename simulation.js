@@ -1182,6 +1182,8 @@ function latchTow(unit,target) {
     delete target.watchOrbit;
     target.watchOrbitPending=true;
   }
+  delete unit.current.approach;
+  delete unit.current.approachWait;
   unit.current.latched=true;
   unit.mode='tow';
   unit.nav=null;
@@ -1251,17 +1253,98 @@ function updateConversion(building) {
   notifyPlayer(job.owner,BUILD[building.kind].name+' convertida no Porto Espacial.','info');
   notifyPlayer(former,BUILD[building.kind].name+' foi convertida no Porto Espacial.','warn');
 }
+// Plan both the approach and the loaded trip. Test the entire swept segment,
+// since a free endpoint alone does not guarantee room for the cargo.
+function towCourse(unit,target,loaded) {
+  const radius=loaded?target.r+5:Math.max(18,unit.r+3);
+  const circles=[...(game.planets||[]),...game.stars,...game.buildings.filter(b=>b!==target&&alive(b))];
+  const walls=wallSegments().filter(s=>!wallPassable(s,unit)&&s.link.node!==target&&s.link.other!==target&&s.gate!==target);
+  const edge=loaded?radius:12;
+  function clear(a,b) {
+    if(b.x<edge||b.y<edge||b.x>game.size-edge||b.y>game.size-edge) return false;
+    const dx=b.x-a.x,dy=b.y-a.y,length=dx*dx+dy*dy||1;
+    for(const c of circles) {
+      const r=c.r+radius;
+      if(c.x<Math.min(a.x,b.x)-r||c.x>Math.max(a.x,b.x)+r||
+         c.y<Math.min(a.y,b.y)-r||c.y>Math.max(a.y,b.y)+r) continue;
+      const x=c.x-a.x,y=c.y-a.y,t=clamp((x*dx+y*dy)/length,0,1);
+      if((x-t*dx)**2+(y-t*dy)**2<r*r) {
+        if(!loaded&&t===0&&dist(b,c)>dist(a,c)) continue;
+        return false;
+      }
+    }
+    return walls.every(segment=>wallHitTime(segment,a,b,radius)===null);
+  }
+  return clear;
+}
+
+function planTowPath(start,destination,clear,step=32,reach=0) {
+  const goal={x:destination.x,y:destination.y};
+  if(clear(start,goal)) return [goal];
+  // Bounded A* with a direct shortcut as soon as the destination is visible.
+  const open=[{x:start.x,y:start.y,cost:0,score:0}],costs=new Map();
+  const key=p=>p.x+':'+p.y;
+  costs.set(key(start),0);
+  for(let n=0;open.length&&n<3500;n++) {
+    const node=open.pop();
+    if(node.cost!==costs.get(key(node))) continue;
+    const close=reach>0&&dist(node,goal)<=reach;
+    if(node.parent&&(close||clear(node,goal))) {
+      const path=close?[{x:node.x,y:node.y}]:[goal];
+      for(let p=node;p.parent;p=p.parent) {
+        if(!clear(p.parent,path[0])) path.unshift({x:p.x,y:p.y});
+      }
+      return path;
+    }
+    for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) {
+      if(!i&&!j) continue;
+      const next={x:node.x+i*step,y:node.y+j*step};
+      const cost=node.cost+step*Math.hypot(i,j),id=key(next);
+      if(cost>=(costs.get(id)??Infinity)||!clear(node,next)) continue;
+      costs.set(id,cost);
+      const score=cost+1.15*dist(next,goal);
+      let lo=0,hi=open.length;
+      while(lo<hi) {
+        const mid=(lo+hi)>>1;
+        if(open[mid].score>score) lo=mid+1;
+        else hi=mid;
+      }
+      open.splice(lo,0,{...next,cost,score,parent:node});
+    }
+  }
+  return null;
+}
+
+function retryTow(unit,order) {
+  delete order.path;
+  delete order.tugGoal;
+  order.stalled=order.approachWait=0;
+  order.retryAt=game.time+(order.retryAt===undefined ? .15 : 2);
+  unit.nav=null;
+  unit.travelSpeed=0;
+  cancelWarp(unit);
+}
+
 function towStructure(unit,order,dt) {
   const target=at(order.target),port=at(order.port);
   if(!canTow(unit,target)||order.port!==undefined&&(!validSpaceport(port,unit.owner)||target===port)) {finish(unit);return;}
   if(!order.latched&&!latchTow(unit,target)) {
-    // Steer inside the latch radius even if navigation shifts the destination.
+    if(game.time<order.retryAt) return;
+    if(!order.approach||!order.pickup||dist(order.pickup,target)>10||
+      order.checkedLayout!==runtime.layoutVersion&&!towCourse(unit,target,false)(unit,order.approach[0])) {
+      unit.nav=null;
+      order.pickup={x:target.x,y:target.y};
+      order.approach=planTowPath(unit,target,towCourse(unit,target,false),32,target.r+tractorRange(unit)-4);
+      if(!order.approach) {retryTow(unit,order);return;}
+    }
+    order.checkedLayout=runtime.layoutVersion;
     const previous={x:unit.x,y:unit.y};
-    navigate(unit,target,dt,Math.max(5,target.r+tractorRange(unit)-16));
+    const arrived=navigate(unit,order.approach[0],dt,3);
+    if(arrived&&order.approach.length>1) order.approach.shift();
     order.approachWait=dist(unit,previous)<.001?(order.approachWait||0)+dt:0;
-    if(order.approachWait>2) {
-      notifyPlayer(unit.owner,'Não foi possível alcançar a construção para reboque.','warn');
-      finish(unit);
+    if(order.approachWait>1) {
+      delete order.approach;
+      retryTow(unit,order);
     }
     return;
   }
@@ -1271,20 +1354,30 @@ function towStructure(unit,order,dt) {
 function advanceTow(unit,target,partners,dt) {
   const order=unit.current,port=at(order.port);
   if(!port&&order.x===undefined) return;
+  if(game.time<order.retryAt) return;
   if(!order.path) {
     const destination=port?towDock(target,port):order;
     if(!destination||!structureFits(target,destination)) {
-      notifyPlayer(unit.owner,'Escolha um destino livre para o reboque.','warn');
-      stopTowDestination(partners,order);return;
+      if(order.retryAt===undefined) notifyPlayer(unit.owner,'Destino ocupado. Aguardando espaço para o reboque.','warn');
+      retryTow(unit,order);return;
     }
-    const obstacles=game.buildings.filter(building=>building!==target&&alive(building));
-    order.path=routePath(target,{x:destination.x,y:destination.y},target.r+8,obstacles);
+    const clear=towCourse(unit,target,true);
+    order.path=planTowPath(target,destination,clear,order.retryAt===undefined?32:16);
+    if(!order.path) {retryTow(unit,order);return;}
+    order.checkedLayout=runtime.layoutVersion;
     order.pathIndex=0;
   }
   const before={x:unit.x,y:unit.y};
   const waypoint=order.path[order.pathIndex];
   // At map edges or near a planet the tug may need to shorten its offset.
-  order.tugGoal??=navigablePoint(waypoint.x+unit.x-target.x,waypoint.y+unit.y-target.y);
+  if((!order.tugGoal||order.checkedLayout!==runtime.layoutVersion)&&!towCourse(unit,target,true)(target,waypoint)) {
+    retryTow(unit,order);
+    return;
+  }
+  if(!order.tugGoal) {
+    const offset=navigablePoint(waypoint.x+unit.x-target.x,waypoint.y+unit.y-target.y);
+    order.tugGoal=towCourse(unit,target,false)(unit,offset)?offset:waypoint;
+  }
   const goal=order.tugGoal;
   const arrived=navigate(unit,goal,dt,3);
   keepShipOutsideWalls(unit,before);
@@ -1303,11 +1396,8 @@ function advanceTow(unit,target,partners,dt) {
   const reached=inTractorRange(unit,next)&&relocateStructure(target,next);
   const progress=dist(origin,target);
   order.stalled=progress<.001&&dist(before,unit)<.001?(order.stalled||0)+dt:0;
-  if(order.stalled>2) {
-    notifyPlayer(unit.owner,'Trajeto de reboque bloqueado. Escolha outro destino.','warn');
-    for(const partner of partners) finish(partner);
-    return;
-  }
+  order.checkedLayout=runtime.layoutVersion;
+  if(order.stalled>1) {retryTow(unit,order);return;}
   for(const partner of partners) {
     if(partner===unit) continue;
     const previous={x:partner.x,y:partner.y};
@@ -1318,8 +1408,9 @@ function advanceTow(unit,target,partners,dt) {
     keepShipOutsideWalls(partner,previous);
   }
   if(!reached) {
-    notifyPlayer(unit.owner,'Reboque interrompido por um obstáculo.','warn');
-    for(const partner of partners) finish(partner);
+    unit.x=before.x+target.x-origin.x;
+    unit.y=before.y+target.y-origin.y;
+    retryTow(unit,order);
     return;
   }
   if(!port&&target.kind==='watch'&&faction(target.owner).tech.watch_orbit) {

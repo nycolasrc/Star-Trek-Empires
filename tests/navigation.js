@@ -1,6 +1,6 @@
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
-const source=['data','simulation','stellar','walls','lan-actions'].map(name=>fs.readFileSync(name+'.js','utf8')).join('\n');
+const source=['data','simulation','stellar','meteors','walls','lan-actions'].map(name=>fs.readFileSync(name+'.js','utf8')).join('\n');
 new Function('assert',source+'\n('+check.toString()+')();')(assert);
 
 function check() {
@@ -55,6 +55,46 @@ function check() {
     assert(dist(site,goal)<=3,kind);
     configureFleetShip(anchor,'releaseTow');
   }
+  // Detour on approach, then move a wide load through staggered obstacles.
+  const cargo=build('shipyard',1100,12000),pilot=addUnit(1,'anchor',400,12000);
+  const obstacles=[build('base',760,12000),build('base',1400,12000),
+    build('market',1490,11890),build('base',1590,12100)];
+  const wall=build('wall',1900,11900),end=build('wall',1900,12100);
+  wall.wallLinks=[end.id];
+  const goal={x:2700,y:12000};
+  command(pilot,{type:'tow',target:cargo.id,...goal});
+  let changed=false,detour=false;
+  for(let i=0;i<1300&&pilot.current?.x;i++) {
+    game.time+=dt;
+    if(cargo.x>2000&&!changed) {
+      obstacles.push(build('base',2300,12000));
+      changed=true;
+    }
+    towStructure(pilot,pilot.current,dt);
+    advanceTowing(dt);
+    if(!pilot.current?.latched) assert(dist(pilot,obstacles[0])>obstacles[0].r+pilot.r);
+    for(const obstacle of obstacles) assert(dist(cargo,obstacle)>=cargo.r+obstacle.r+5);
+    if(Math.abs(cargo.y-goal.y)>100) detour=true;
+    assert(distanceToWall(wall,end,cargo)>=cargo.r);
+  }
+  assert(changed&&detour&&dist(cargo,goal)<=3,JSON.stringify([cargo.x,cargo.y,pilot.current]));
+  configureFleetShip(pilot,'releaseTow');
+  // A temporary enclosure must not cancel the order or sever the beam.
+  const boxed=build('post',4000,12000),rescuer=addUnit(1,'anchor',4010,12000);
+  const ring=range(8,i=>build('hangar',boxed.x+105*Math.cos(i*TAU/8),boxed.y+105*Math.sin(i*TAU/8)));
+  const exit={x:4800,y:12000};
+  command(rescuer,{type:'tow',target:boxed.id,...exit});
+  for(let i=0;i<600&&rescuer.current?.x;i++) {
+    if(i===55) {
+      assert(rescuer.current.latched&&boxed.x===4000);
+      ring[0].hp=0;
+      runtime.layoutVersion++;
+    }
+    game.time+=dt;
+    towStructure(rescuer,rescuer.current,dt);
+    advanceTowing(dt);
+  }
+  assert(dist(boxed,exit)<=3);
   const fleet=range(10,i=>addUnit(1,'flagship',500,4000+i*3));
   fleet.forEach((ship,i)=>setFleetWarpLimit([ship],i+1));
   moveFleet(fleet,{x:14500,y:4000},'move');
