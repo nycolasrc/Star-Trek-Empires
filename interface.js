@@ -470,7 +470,7 @@ function entitiesPanel(entities) {
   const count=e.kind==='worker'?'<div>'+selectionMetric('warehouse',2,'Carga',number(e.cargo)+'/'+cargoCapacity(e),
     'Carga '+number(e.cargo)+' de '+cargoCapacity(e)+(RES[e.cargoType]?' · '+RES[e.cargoType].short:''))+
     statsBar(e.cargo/cargoCapacity(e),'#f1c786')+'</div>':'';
-  const patrol=e.current?.type==='patrol'?'<span>Raio orbital '+number(e.current.radius)+' u</span>':'';
+  const patrol=!def.collector&&e.current?.type==='patrol'?'<span>Raio orbital '+number(e.current.radius)+' u</span>':'';
   const surveying=e.current?.type==='scan'?planetAt(e.current.planet):null;
   const survey=surveying?surveyProgress(e.owner,surveying,unitsOf(e.owner).filter(unit=>alive(unit)&&surveyingPlanet(unit,surveying))):'';
   const warpInFlight=e.warp==='cruise'||e.warp==='decel';
@@ -502,16 +502,12 @@ function entitiesPanel(entities) {
   const shield=selectionMetric('shield',0,'Escudo',number(e.shield)+'/'+number(e.maxShield));
   const hullBar=statsBar(e.hp/e.maxHp);
   const shieldBar=statsBar(e.shield/Math.max(1,e.maxShield),'#8bbbf5');
-  const health=e.structure?hull+shield:'<div>'+hull+hullBar+'</div><div>'+shield+shieldBar+'</div>';
-  const structureBars=e.structure?'<div class="reserves"><div class="reserve">'+
-    selectionMetric('repairShip',1,'Integridade do casco',Math.round(e.hp/e.maxHp*100)+'%')+hullBar+'</div>'+
-    '<div class="reserve">'+selectionMetric('shield',0,'Integridade do escudo',
-      Math.round(e.shield/Math.max(1,e.maxShield)*100)+'%')+shieldBar+'</div></div>':'';
+  const health='<div>'+hull+hullBar+'</div><div>'+shield+shieldBar+'</div>';
   const extra=patrol+income+slowdown+support+armament;
   const wideMetrics=Math.max(e.maxHp,e.maxShield)>=1000?' ship-selection-wide-metrics':'';
-  return '<div class="planet-info'+(e.structure?'':' ship-selection'+wideMetrics)+'"><canvas width="64" height="64" data-unit-icon="'+e.id+'" aria-hidden="true"></canvas><div><h3>'+safe(name)+'</h3><p title="'+safe(def.role+' · '+mode)+'">'+
+  return '<div class="planet-info'+(e.structure?' structure-selection':' ship-selection'+wideMetrics)+'"><canvas width="64" height="64" data-unit-icon="'+e.id+'" aria-hidden="true"></canvas><div><h3>'+safe(name)+'</h3><p title="'+safe(def.role+' · '+mode)+'">'+
     '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts">'+health+damage+warp+crystalUse+upkeep+count+
-    '</div>'+queue+(e.structure?economicFacilitySummary(e,p):def.collector?satelliteSummary(e,p):'')+'</div>'+structureBars+
+    '</div>'+queue+(e.structure?economicFacilitySummary(e,p):def.collector?satelliteSummary(e,p):'')+'</div>'+
     (extra?'<div class="metric-row selection-details">'+extra+'</div>':'')+survey+'</div>';
 }
 function facilityCommands(entities) {
@@ -580,13 +576,15 @@ function shipCommands(ships) {
   }
   if(p.tech.assimilate&&p.civ===2&&military) actions.push(cmd('assimilate','Assimilar','Alvo com casco abaixo de 30%',{hot:true}));
   if(p.tech.intel&&p.civ===3&&scouts.length) actions.push(cmd('intel','Espionar','Instalação inimiga',{hot:true}));
+  const formations=[];
   if(combatShips.length>=2) {
     for(const [style,{name}] of Object.entries(SHIP_FORMATIONS)) {
-      actions.push(cmd('formation:'+style,name,'',{pressed:ui.fleetFormation===style}));
+      formations.push(cmd('formation:'+style,name,'',{fullName:name,pressed:ui.fleetFormation===style}));
     }
   }
   const workerGrid=workers.length===ships.length?' worker-command-grid':'';
-  return '<div class="cmd-grid ship-command-grid'+workerGrid+'">'+actions.join('')+'</div>';
+  return '<div class="cmd-grid ship-command-grid'+workerGrid+'">'+actions.join('')+'</div>'+
+    (formations.length?'<div class="formation-strip" role="group" aria-label="Formações">'+formations.join('')+'</div>':'');
 }
 
 let commandPage=0,selectionPage=0,selectionPageStamp=-1;
@@ -598,7 +596,9 @@ function layoutHudPages(panel,selector,nav,page) {
   const columns=gridTemplateColumns.split(' ').length;
   const gap=parseFloat(rowGap);
   const height=panel.getBoundingClientRect().bottom-grid.getBoundingClientRect().top-parseFloat(getComputedStyle(panel).paddingBottom);
-  const perPage=columns*Math.max(1,Math.floor((height+gap+.01)/(parseFloat(gridAutoRows)+gap)));
+  const strip=panel.querySelector('.formation-strip');
+  const reserved=strip?strip.offsetHeight+4:0;
+  const perPage=columns*Math.max(1,Math.floor((height-reserved+gap+.01)/(parseFloat(gridAutoRows)+gap)));
   const total=Math.ceil(grid.children.length/perPage);
   page=Math.min(Math.max(0,page),total-1);
   Array.from(grid.children).forEach((card,index)=>{
@@ -614,7 +614,16 @@ function layoutHudPages(panel,selector,nav,page) {
 function layoutShipCommands() {
   commandPage=layoutHudPages($('commands'),'.ship-command-grid',$('commandPages'),commandPage);
 }
+function fitSelection() {
+  const panel=$('selectionInfo'),card=panel.querySelector('.structure-selection,.ship-selection');
+  if(!card||!panel.clientHeight) return;
+  card.style.zoom='';
+  const style=getComputedStyle(panel);
+  const height=panel.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom);
+  if(height>0&&card.offsetHeight>height) card.style.zoom=Math.max(.5,(height-2)/card.offsetHeight);
+}
 function layoutSelectionGroup() {
+  fitSelection();
   if(selectionPageStamp!==ui.selectionStamp) {
     selectionPageStamp=ui.selectionStamp;
     selectionPage=0;
@@ -983,7 +992,7 @@ function refreshHud(force=false) {
             note,cost:def.cost,fullName:def.shortName?def.name:null});
       });
       commands='<div class="cmd-grid build-grid">'+cards.join('')+cmd('cancelMode','Voltar','Comandos da seleção')+'</div>';
-    } else if(entities[0]?.structure) commands=facilityCommands(entities.filter(e=>e.structure&&e.kind===entities[0].kind));
+    } else if(entities.length&&entities.every(e=>e.structure)) commands=facilityCommands(entities.filter(e=>e.structure&&e.kind===entities[0].kind));
     else if(entities.length) commands=shipCommands(entities.filter(entity=>!entity.structure));
     const panel=$('commands'),focused=panel.contains(document.activeElement)?document.activeElement.dataset.cmd:null;
     const context=ui.selectionStamp+':'+(ui.mode?.catalog??'');

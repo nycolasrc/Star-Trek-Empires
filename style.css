@@ -1260,3 +1260,34 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
   #bottomHud .minimap-panel .hud-title>span:first-child{flex-shrink:0;padding:1px 3px;font-size:10px}
   #bottomHud .cmd-label{font-size:12px}
 }
+
+/* Keep the formation controls together below the fleet orders. */
+#commands:has(.formation-strip){display:flex;flex-direction:column;gap:4px}
+#commands:has(.formation-strip) .ship-command-grid{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:40px;gap:3px}
+#commands:has(.formation-strip) .ship-command-grid .command-card{padding:2px 4px;gap:3px;grid-template-columns:22px minmax(0,1fr)}
+#commands:has(.formation-strip) .ship-command-grid .cmd-label{font-size:12px;overflow-wrap:anywhere}
+#commands:has(.formation-strip) .command-icon{width:22px;height:22px}
+#commands .formation-strip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;flex:none}
+#commands .formation-strip .command-card{display:grid;grid-template-columns:1fr;place-items:center;padding:2px;min-height:0;height:32px}
+#commands .formation-strip .command-icon{width:26px;height:26px}
+#commands .formation-strip .cmd-copy{display:none}
+#selectionInfo:has(.structure-selection,.ship-selection){padding:4px 7px;flex:1;overflow:clip}
+#selectionInfo .structure-selection{grid-template-columns:42px minmax(0,1fr);gap:6px}
+#selectionInfo .structure-selection>[data-unit-icon]{width:42px;height:42px}
+#selectionInfo .structure-selection:has(.selection-metric) h3{font-size:16px}
+#selectionInfo .structure-selection:has(.selection-metric) p{font-size:12px}
+#selectionInfo .structure-selection .facts{margin-top:3px}
+#selectionInfo .facility-economy{margin-top:4px;gap:2px 6px;line-height:1.2}
+#selectionInfo .pipe-summary>span:first-child{padding:1px 4px}
+#bottomHud #commands .formation-strip button{background:#231e37;border:1px solid #62517e;border-radius:7px;cursor:pointer}
+#bottomHud #commands .formation-strip button:is(:hover,:focus-visible,[aria-pressed="true"]){background:#453660;border-color:var(--console-peach)}
+@media(max-height:700px),(max-width:960px){
+  .orders:has(.formation-strip) #commandBrief{display:none}
+}
+@media(max-width:600px) and (min-height:701px){
+  #commands:has(.formation-strip) .ship-command-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px) and (max-height:700px){
+  #commands:has(.formation-strip) .ship-command-grid .command-card{grid-template-columns:minmax(0,1fr);text-align:center}
+  #commands:has(.formation-strip) .ship-command-grid .command-icon{display:none}
+}

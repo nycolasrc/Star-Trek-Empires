@@ -402,11 +402,7 @@ $('world').addEventListener('pointerup',event=>{
     const start=screenToWorld(drag.startX,drag.startY);
     const x0=Math.min(start.x,point.x),x1=Math.max(start.x,point.x);
     const y0=Math.min(start.y,point.y),y1=Math.max(start.y,point.y);
-    const matches=runtime.dynamicGrid.box(x0-465,y0-465,x1+465,y1+465).filter(unit=>{
-      if(!alive(unit)||unit.owner!==human().id||unit.structure) return false;
-      const {x,y}=renderShipPose(unit);
-      return x>=x0&&x<=x1&&y>=y0&&y<=y1;
-    });
+    const matches=ownedInRect(x0,y0,x1,y1);
     if(drag.touch) {ui.touchSelect=false;setMode(null);$('bottomHud').dataset.panel='orders';}
     setSelection(matches,{append:appendOrder});return;
   }
@@ -486,18 +482,19 @@ $('world').addEventListener('pointerup',event=>{
 // Pointer handlers issue game orders. Suppress the browser menu even when an
 // in-game overlay appears between pointerup and contextmenu.
 $('operation').addEventListener('contextmenu',event=>event.preventDefault(),{capture:true});
+function ownedInRect(x0,y0,x1,y1) {
+  return [...game.units,...game.buildings].filter(entity=>{
+    if(!alive(entity)||entity.owner!==human().id) return false;
+    const {x,y}=entity.structure?entity:renderShipPose(entity);
+    return x>=x0&&x<=x1&&y>=y0&&y<=y1;
+  });
+}
 $('world').addEventListener('dblclick',event=>{
   if(!game||ui.mode||event.shiftKey||!ui.entityClick?.repeated) return;
   const pos=mouseLocal(event),point=screenToWorld(pos.x,pos.y);
   const entity=clickedEntities(point)[0];
   if(entity?.id!==ui.entityClick.id) return;
-  if(entity.structure) {
-    setSelection(buildingsOf(entity.owner).filter(building=>alive(building)&&building.kind===entity.kind));
-    return;
-  }
-  const [x0,y0,x1,y1]=viewBounds();
-  const matches=runtime.dynamicGrid.box(x0,y0,x1,y1).filter(u=>alive(u)&&!u.structure&&u.kind===entity.kind&&u.owner===entity.owner&&
-    u.x>=x0&&u.x<=x1&&u.y>=y0&&u.y<=y1);
+  const matches=ownedInRect(...viewBounds()).filter(other=>other.kind===entity.kind);
   setSelection(matches);
 });
 $('world').addEventListener('wheel',event=>{

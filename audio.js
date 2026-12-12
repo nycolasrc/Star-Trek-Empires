@@ -131,7 +131,7 @@ function playSound(type) {
   if(buffer) {
     const source=audioContext.createBufferSource(),gain=audioContext.createGain();
     source.buffer=buffer;
-    gain.gain.value=.55;
+    gain.gain.value=type==='survey' ? .4 : .55;
     source.connect(gain).connect(audioOutput);
     source.start(time,0,Math.min(buffer.duration,6));
     return true;
@@ -143,7 +143,7 @@ function playSound(type) {
     oscillator.type=wave;
     oscillator.frequency.setValueAtTime(pitch,start);
     if(sweep!==1) oscillator.frequency.exponentialRampToValueAtTime(pitch*sweep,stop);
-    gain.gain.setValueAtTime(.001,start);gain.gain.linearRampToValueAtTime(volume,start+.028);
+    gain.gain.setValueAtTime(.001,start);gain.gain.linearRampToValueAtTime(type==='survey' ? volume*.73 : volume,start+.028);
     gain.gain.exponentialRampToValueAtTime(.001,stop);
     oscillator.connect(gain);gain.connect(audioOutput);
     oscillator.start(start);oscillator.stop(stop);

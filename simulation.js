@@ -420,7 +420,7 @@ function applyFortification(building) {
 function addBuilding(owner,kind,x,y,complete=false) {
   const def=BUILD[kind];
   const entity={id:game.nextId++,owner,kind,x,y,r:def.r,structure:true,maxHp:def.hp,maxShield:def.shield,
-    hp:complete?def.hp:Math.round(def.hp*.12),shield:complete?def.shield:0,build:complete?1:0,queue:[],rally:null,
+    hp:complete?def.hp:def.hp*.12,shield:complete?def.shield:0,build:complete?1:0,queue:[],rally:null,
     attackAt:0,lastHit:-100,rank:1, energy:100};
   applyFortification(entity);
   game.buildings.push(entity);
@@ -892,6 +892,9 @@ function updateFlightFormations(dt) {
   for(const [id,ships] of groups) {
     const pending=waiting.has(id);
     if(ships.length===1&&!pending) continue;
+    // Only synchronize jumps when the selected cruise speeds match.
+    if(!pending&&ships.some(ship=>warpSpeed(ship)!==warpSpeed(ships[0]))&&
+      ships.some(ship=>ship.warp!=='idle'||dist(ship,ship.current)>920&&ship.autoWarp&&canWarp(ship))) continue;
     if(ships[0].current.formationStyle) {
       if(pending) {
         for(const ship of ships) cancelWarp(ship);
@@ -1252,7 +1255,14 @@ function towStructure(unit,order,dt) {
   const target=at(order.target),port=at(order.port);
   if(!canTow(unit,target)||order.port!==undefined&&(!validSpaceport(port,unit.owner)||target===port)) {finish(unit);return;}
   if(!order.latched&&!latchTow(unit,target)) {
-    navigate(unit,target,dt,target.r+tractorRange(unit));
+    // Steer inside the latch radius even if navigation shifts the destination.
+    const previous={x:unit.x,y:unit.y};
+    navigate(unit,target,dt,Math.max(5,target.r+tractorRange(unit)-16));
+    order.approachWait=dist(unit,previous)<.001?(order.approachWait||0)+dt:0;
+    if(order.approachWait>2) {
+      notifyPlayer(unit.owner,'Não foi possível alcançar a construção para reboque.','warn');
+      finish(unit);
+    }
     return;
   }
   if(!inTractorRange(unit,target)) {finish(unit);return;}
@@ -1260,7 +1270,6 @@ function towStructure(unit,order,dt) {
 }
 function advanceTow(unit,target,partners,dt) {
   const order=unit.current,port=at(order.port);
-  const dx=unit.x-target.x,dy=unit.y-target.y;
   if(!port&&order.x===undefined) return;
   if(!order.path) {
     const destination=port?towDock(target,port):order;
@@ -1274,13 +1283,31 @@ function advanceTow(unit,target,partners,dt) {
   }
   const before={x:unit.x,y:unit.y};
   const waypoint=order.path[order.pathIndex];
-  const goal={x:waypoint.x+dx,y:waypoint.y+dy};
+  // At map edges or near a planet the tug may need to shorten its offset.
+  order.tugGoal??=navigablePoint(waypoint.x+unit.x-target.x,waypoint.y+unit.y-target.y);
+  const goal=order.tugGoal;
   const arrived=navigate(unit,goal,dt,3);
   keepShipOutsideWalls(unit,before);
   const origin={x:target.x,y:target.y};
-  const reached=relocateStructure(target,{x:target.x+unit.x-before.x,y:target.y+unit.y-before.y});
-  unit.x=target.x+dx;
-  unit.y=target.y+dy;
+  const distance=dist(target,waypoint);
+  const step=Math.min(distance,dist(before,unit));
+  const fraction=distance?step/distance:1;
+  const next={r:target.r,x:target.x+(waypoint.x-target.x)*fraction,y:target.y+(waypoint.y-target.y)*fraction};
+  // The structure follows its own clearance path, not the tug's detours.
+  if(!inTractorRange(unit,next)) {
+    unit.x=before.x;
+    unit.y=before.y;
+    unit.nav=null;
+    order.tugGoal=waypoint;
+  }
+  const reached=inTractorRange(unit,next)&&relocateStructure(target,next);
+  const progress=dist(origin,target);
+  order.stalled=progress<.001&&dist(before,unit)<.001?(order.stalled||0)+dt:0;
+  if(order.stalled>2) {
+    notifyPlayer(unit.owner,'Trajeto de reboque bloqueado. Escolha outro destino.','warn');
+    for(const partner of partners) finish(partner);
+    return;
+  }
   for(const partner of partners) {
     if(partner===unit) continue;
     const previous={x:partner.x,y:partner.y};
@@ -1292,7 +1319,8 @@ function advanceTow(unit,target,partners,dt) {
   }
   if(!reached) {
     notifyPlayer(unit.owner,'Reboque interrompido por um obstáculo.','warn');
-    stopTowDestination(partners,order);return;
+    for(const partner of partners) finish(partner);
+    return;
   }
   if(!port&&target.kind==='watch'&&faction(target.owner).tech.watch_orbit) {
     const planet=nearbyWatchPlanet(target.owner,order);
@@ -1301,7 +1329,17 @@ function advanceTow(unit,target,partners,dt) {
       return;
     }
   }
-  if(!arrived||++order.pathIndex<order.path.length) return;
+  if(dist(target,waypoint)>3) {
+    if(arrived) {
+      // Reposition the tug before continuing with a shortened beam.
+      unit.nav=null;
+      order.tugGoal=waypoint;
+    }
+    return;
+  }
+  unit.nav=null;
+  delete order.tugGoal;
+  if(++order.pathIndex<order.path.length) return;
   if(port&&target.owner!==unit.owner&&dist(port,target)<=conversionRadius(port,target)) {
     startConversion(target,port);
     for(const partner of partners) if(partner.current?.type==='tow') finish(partner);
@@ -1384,6 +1422,7 @@ function placeBuilding(owner,kind,position,builders,append=false) {
     gateSlot.node.wallGates??={};
     gateSlot.node.wallGates[gateSlot.other.id]=building.id;
   }
+  if(BUILD[kind].refines!==undefined||kind==='post') refineryNetwork();
   if(kind==='bio') building.bioStation=position.base;
   if(game.config.instantProduction) advanceConstruction(building,1);
   else for(const worker of available) command(worker,{type:'build',target:building.id},append);
@@ -1591,7 +1630,7 @@ function nextMiningWorld(unit,oldPlanet,resource) {
   return best;
 }
 function compatibleDock(dock,owner,resource) {
-  return alive(dock)&&dock.structure&&dock.build>=1&&ally(owner,dock.owner)&&BUILD[dock.kind].accept.includes(resource)&&
+  return alive(dock)&&dock.structure&&dock.build>=1&&(dock.kind==='post'?owner===dock.owner:ally(owner,dock.owner))&&BUILD[dock.kind].accept.includes(resource)&&
     (resource===1||connectedRefiners(dock,resource)>0);
 }
 const supplyEfficiency = tech => (tech.biology?1.30:1)*(tech.biosynthesis?1.20:1);
@@ -1614,12 +1653,24 @@ function refineryNetwork() {
   const posts=game.buildings.filter(post=>post.kind==='post'&&alive(post)&&post.build>=1);
   const connections=new Map(posts.map(post=>[post.id,[]]));
   const links=new Map();
-  for(const refinery of game.buildings) {
-    if(BUILD[refinery.kind].refines===undefined||!alive(refinery)) continue;
-    const post=freePipePost(posts,connections,refinery.owner,refinery);
-    if(!post) continue;
+  const pending=[];
+  function connect(refinery,post) {
+    refinery.pipePost=post.id;
     links.set(refinery.id,post);
     connections.get(post.id).push(refinery);
+  }
+  // Reserve valid tubes before assigning new or displaced refineries.
+  for(const refinery of game.buildings) {
+    if(BUILD[refinery.kind].refines===undefined||!alive(refinery)) continue;
+    const post=at(refinery.pipePost);
+    if(post&&connections.has(post.id)&&post.owner===refinery.owner&&dist(post,refinery)<=REFINERY_PIPE_RANGE&&
+      connections.get(post.id).length<EXTRACTION_PIPE_LIMIT) connect(refinery,post);
+    else pending.push(refinery);
+  }
+  for(const refinery of pending) {
+    const post=freePipePost(posts,connections,refinery.owner,refinery);
+    if(post) connect(refinery,post);
+    else delete refinery.pipePost;
   }
   runtime.refineryNetwork={version:runtime.layoutVersion,posts,connections,links};
   return runtime.refineryNetwork;
@@ -1776,7 +1827,7 @@ function orbitalBody(order) {
 const supportsPlanetaryPatrol = ship => Boolean(UNIT[ship.kind]?.attack||UNIT[ship.kind]?.tug);
 function canOrbit(ship,body) {
   return Boolean(alive(ship)&&!ship.structure&&ship.kind!=='worker'&&body&&
-    (body.structure?alive(body)&&ally(ship.owner,body.owner):body.id<0?UNIT[ship.kind].collector:
+    (body.structure?body.kind!=='wall'&&body.kind!=='wallgate'&&alive(body)&&ally(ship.owner,body.owner):body.id<0?UNIT[ship.kind].collector:
       supportsPlanetaryPatrol(ship)&&faction(ship.owner).tech.planetary_patrol));
 }
 function patrolLimits(body) {
@@ -2140,18 +2191,29 @@ function explore(unit) {
     }
   }
   const sectors=game.fogCells;
+  const maps=game.config.vision?game.players.filter(other=>ally(p.id,other.id)):[p];
+  const explored=index=>maps.some(other=>other.explored[index]);
   let best=null,bestScore=Infinity;
   for(let i=0;i<47;i++) {
     const x=Math.floor(randomState(game)*sectors), y=Math.floor(randomState(game)*sectors);
-    if(p.explored[y*sectors+x]) continue;
+    if(explored(y*sectors+x)) continue;
     const point={x:(x+.5)*FOG_SIZE,y:(y+.5)*FOG_SIZE};
     const distance=dist(unit,point);
     if(distance<210||distance>bestScore) continue;
     best=point;
     bestScore=distance;
   }
-  if(best) {unit.current={type:'move',...best,automatic:true};unit.mode='travel';}
-  else unit.wake=game.time+3;
+  if(!best) {
+    const index=p.explored.findIndex((seen,i)=>!seen&&!explored(i));
+    if(index<0) {
+      if(unit.autoScout==='explore'||p.human&&unit.autoScout==='autoScan'&&
+        !game.planets.some(planet=>canSurveyPlanet(p.id,planet))) unit.autoScout=false;
+      unit.wake=game.time+3;
+      return;
+    }
+    best={x:(index%sectors+.5)*FOG_SIZE,y:(Math.floor(index/sectors)+.5)*FOG_SIZE};
+  }
+  unit.current={type:'move',...best,automatic:true};unit.mode='travel';
 }
 
 function applyDamage(attacker,target,damage,kind) {
@@ -2339,8 +2401,10 @@ function assimilate(unit,order,dt) {
 }
 
 function advanceConstruction(building,amount) {
+  const damage=Math.max(0,building.maxHp*(.12+.88*building.build)-building.hp);
   building.build=Math.min(1,building.build+amount);
-  building.hp=Math.min(building.maxHp,building.hp+amount*building.maxHp*.88);
+  building.hp=building.maxHp*(.12+.88*building.build)-damage;
+  if(building.build===1&&damage<1e-6) building.hp=building.maxHp;
   if(building.build<1) return false;
   const split=building.wallSplit;
   if(split) {
@@ -2465,7 +2529,7 @@ function recover(entity,dt) {
 }
 function canRepair(worker,target) {
   return worker.kind==='worker'&&alive(target)&&target!==worker&&!target.meteor&&
-    ally(worker.owner,target.owner)&&target.hp<target.maxHp&&(!target.structure||target.build>=1);
+    ally(worker.owner,target.owner)&&target.maxHp-target.hp>(target.structure ? .5 : 0)&&(!target.structure||target.build>=1);
 }
 function seekRepair(worker,player) {
   worker.wake=game.time+1;
