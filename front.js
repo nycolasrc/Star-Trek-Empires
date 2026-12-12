@@ -126,13 +126,14 @@ function renderLobby() {
 function showLibrary(page) {
   const headings={
     guide:['Manual do comandante','Controles e ordens durante a partida.'],civs:['Civilizações','Cinco estilos de jogo e frotas com silhuetas próprias.'],
-    tech:['Árvore tecnológica','Pesquisas disponíveis em estações, instalações especializadas e institutos.'],
+    tech:['Tecnologias','Consulte os efeitos e custos das pesquisas por estágio.'],
     settings:['Configurações','Preferências de movimento, áudio e detalhes da interface.'],
     campaign:['Campanha','Três operações independentes contra a inteligência artificial.'],
     load:['Carregar partida','Retome a partida salva no navegador ou importe um arquivo de salvamento.'],
     exit:['Sessão encerrada','Se você salvou sua partida, pode retomá-la pelo menu principal.']
   };
   const [title,intro]=headings[page];
+  $('library').dataset.view=page;
   $('libraryTitle').textContent=title;$('libraryIntro').textContent=intro;
   let contents='';
   if(page==='guide') {
@@ -167,15 +168,18 @@ function showLibrary(page) {
     ];
     contents=cards.map(([title,items])=>'<article class="pane"><h3>'+title+'</h3><ul>'+items.map(item=>'<li>'+item+'</li>').join('')+'</ul></article>').join('');
   } else if(page==='civs') {
-    contents=CIVS.map((c,i)=>'<article class="pane"><canvas class="civ-icon" data-civ-icon="'+i+'" width="64" height="64"></canvas>'+
-      '<div class="overline" style="color:'+c.theme+'">'+c.people+'</div><h3>'+c.name+'</h3><p>'+c.note+'</p><p>'+c.detail+'</p><ul>'+
-      c.hulls.map(name=>'<li>'+name+'</li>').join('')+'</ul><p>'+c.tech.map(t=>TECH[t].name).join(' · ')+'</p></article>').join('');
+    contents=CIVS.map((c,i)=>'<article class="pane" style="--accent:'+c.theme+'"><canvas class="civ-icon" data-civ-icon="'+i+'" width="64" height="64"></canvas>'+
+      '<div class="overline" style="color:'+c.theme+'">'+c.people+'</div><h3>'+c.name+'</h3><p>'+c.note+'</p><p>'+c.detail+'</p><h4>Frota</h4><ul>'+
+      c.hulls.map(name=>'<li>'+name+'</li>').join('')+'</ul><h4>Pesquisas exclusivas</h4><p>'+c.tech.map(t=>TECH[t].name).join(' · ')+'</p></article>').join('');
   } else if(page==='tech') {
-    contents=Object.entries(TECH).map(([key,tech])=>{
-      const costs=tech.costs?tech.costs.map((cost,index)=>'<p>Estágio '+ROMAN_STAGES[index+1]+' · '+costText(cost)+'</p>').join(''):
-        '<p>'+costText(tech.cost)+'</p>';
-      return '<article class="pane"><header class="library-tech-heading">'+researchIcon(key,tech.stage)+
-        '<div><div class="overline">'+(key==='age'?'PROGRESSÃO':'ESTÁGIO '+tech.stage)+'</div><h3>'+tech.name+
+    contents='<div class="stage-picker" role="group" aria-label="Filtrar por estágio">'+
+      ['Todos',...ROMAN_STAGES.map(stage=>'Estágio '+stage)].map((label,i)=>
+        '<button data-filter-stage="'+i+'" aria-pressed="'+(i===0)+'">'+label+'</button>').join('')+'</div>'+
+      Object.entries(TECH).map(([key,tech])=>{
+      const costs=tech.costs?tech.costs.map((cost,index)=>'<p>Estágio '+ROMAN_STAGES[index+1]+' '+costSummary(cost)+'</p>').join(''):
+        '<p>'+costSummary(tech.cost)+'</p>';
+      return '<article class="pane" data-stage-number="'+(tech.stage||0)+'"><header class="library-tech-heading">'+researchIcon(key,tech.stage)+
+        '<div><div class="overline">'+(key==='age'?'PROGRESSÃO':'ESTÁGIO '+ROMAN_STAGES[tech.stage-1])+'</div><h3>'+tech.name+
         '</h3></div></header><p>'+tech.description+'</p>'+costs+'</article>';
     }).join('');
   } else if(page==='settings') {
@@ -186,12 +190,27 @@ function showLibrary(page) {
     contents=CAMPAIGNS.map((mission,i)=>'<article class="pane mission-card"><h3>'+mission.name+'</h3><p>'+mission.desc+
       '</p><button class="secondary" data-mission="'+i+'">Jogar operação <span aria-hidden="true">→</span></button></article>').join('');
   } else if(page==='load') {
-    contents='<article class="pane"><h3>Salvamento local</h3><p>Use o último salvamento deste navegador.</p><button class="secondary continue-game"'+
-      (!savedGameAvailable()&&!game?' disabled':'')+'>Retomar partida</button></article><article class="pane"><h3>Importação</h3>'+
-      '<p>Escolha um arquivo de partida exportado em JSON.</p><button class="secondary" data-import>Importar salvamento</button></article>';
+    const available=savedGameAvailable()||game;
+    const icon=path=>'<svg aria-hidden="true" width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="'+path+'"/></svg>';
+    contents='<article class="pane">'+icon('M3 3h14l4 4v14H3z M7 3v6h9V3 M7 21v-8h10v8')+
+      '<h3>Salvamento local</h3><p>'+(game?'Continue a partida em andamento.':available?'Retome o último salvamento deste navegador.':'Nenhuma partida salva neste navegador.')+
+      '</p><button class="secondary continue-game"'+(available?'':' disabled')+'>Retomar partida</button></article>'+
+      '<article class="pane">'+icon('M3 14v6h18v-6 M12 3v13 M6 10l6 6 6-6')+
+      '<h3>Importar arquivo</h3><p>Escolha uma partida exportada em formato JSON.</p><button class="secondary" data-import>Escolher arquivo</button></article>';
   }
   $('libraryContent').className='library-grid';
   $('libraryContent').innerHTML=contents;
+  const picker=$('libraryContent').querySelector('.stage-picker');
+  if(picker) picker.onclick=event=>{
+    const choice=event.target.closest('[data-filter-stage]');
+    if(!choice) return;
+    const stage=choice.dataset.filterStage;
+    for(const button of picker.children) button.setAttribute('aria-pressed',button===choice);
+    for(const card of $('libraryContent').querySelectorAll('[data-stage-number]')) {
+      const level=card.dataset.stageNumber;
+      card.hidden=stage!=='0'&&level!==stage;
+    }
+  };
   for(const icon of $('libraryContent').querySelectorAll('[data-research-icon]')) drawResearchIcon(icon);
   for(const element of $('libraryContent').querySelectorAll('[data-civ-icon]')) {
     const ctx=element.getContext('2d');ctx.imageSmoothingEnabled=false;

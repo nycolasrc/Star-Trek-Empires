@@ -24,7 +24,7 @@
         <button class="secondary hero-lan" data-page="lan"><span>Multiplayer LAN</span></button>
       </div>
       <nav class="hero-links" aria-label="Opções do jogo">
-        <button class="quiet" data-page="campaign">Campanha</button><button class="quiet" data-page="load">Carregar partida</button><button class="quiet" data-page="civs">Civilizações</button><button class="quiet" data-page="tech">Tecnologias</button><button class="quiet" data-page="settings">Configurações</button><button class="quiet" data-page="exit">Sair</button>
+        <button class="quiet" data-page="load">Carregar partida</button><button class="quiet" data-page="civs">Civilizações</button><button class="quiet" data-page="tech">Tecnologias</button><button class="quiet" data-page="settings">Configurações</button>
       </nav>
       <nav class="hero-tools" aria-label="Ajuda e download">
         <button class="quiet" data-page="guide">Manual</button>
@@ -124,8 +124,11 @@
     </div>
   </section>
   <section id="library" class="page screen" hidden>
-    <div class="screen-head"><div><button class="back quiet" data-page="home">← Menu principal</button><h2 id="libraryTitle"></h2><p id="libraryIntro"></p></div></div>
-    <div id="libraryContent"></div>
+    <div class="screen-head"><div><div class="lobby-navigation"><button class="back quiet" data-page="home">← Menu principal</button></div><h2 id="libraryTitle"></h2><p id="libraryIntro"></p></div></div>
+    <div class="lobby-console">
+      <div class="lobby-rail" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div id="libraryContent"></div>
+    </div>
   </section>
 </main>
 <main id="operation" hidden>
