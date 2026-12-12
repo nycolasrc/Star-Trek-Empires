@@ -15,8 +15,11 @@ function check() {
   for(const civ of CIVS.keys()) {
     assert(researchCatalog(civ,1).includes('planetary_patrol'));
     assert.deepEqual(costFor({civ},'tech','galactic_vision'),[650,1000,800,1000]);
-    for(const key of EXTRACTION_TECHS) {
-      for(const kind of ['post',...MINERAL_REFINERIES]) assert(facilityTechnologies(kind,civ).includes(key));
+    const post=[...POST_STORAGE_TECHS,'mining','cargo','deep_mining','bulk_cargo'];
+    const refinery=[...REFINING_TECHS,'industry'];
+    assert.deepEqual(facilityTechnologies('post',civ),post);
+    for(const kind of MINERAL_REFINERIES) assert.deepEqual(facilityTechnologies(kind,civ),refinery);
+    for(const key of [...post,...refinery]) {
       for(const kind of ['base','lab']) assert(!facilityTechnologies(kind,civ).includes(key));
     }
   }
@@ -30,7 +33,7 @@ function check() {
     assert(enqueue(b,'tech',key),key);
     completeProduction(b,b.queue.pop());
   };
-  research(make('post'),'refining_calibration');
+  research(make('refinery'),'refining_calibration');
   for(const r of [0,2,3]) assert.equal(refiningRate(p,r),REFINING[r].rate*1.15);
   assert.equal(marketQuote(0,true,p),130);
   for(const [stage,factor,defense,fee] of [[3,.9,1.15,20],[4,.85,1.3,10]]) {

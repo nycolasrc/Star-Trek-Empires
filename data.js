@@ -261,14 +261,14 @@ const TECH = {
 };
 const REFINING_TECHS = ['refining_calibration','refining_automation','refining_high_throughput'];
 const POST_STORAGE_TECHS = ['warehouse_expansion','warehouse_modules','warehouse_complex'];
-const REFINERY_UPGRADES = [...REFINING_TECHS,'mining','cargo','industry','deep_mining','bulk_cargo'];
-const EXTRACTION_TECHS = [...REFINERY_UPGRADES,...POST_STORAGE_TECHS];
+const REFINERY_UPGRADES = [...REFINING_TECHS,'industry'];
+const EXTRACTION_TECHS = [...POST_STORAGE_TECHS,'mining','cargo','deep_mining','bulk_cargo'];
 const ECONOMIC_RESEARCH = new Set(['mining','cargo','industry','trade','deep_mining','bulk_cargo','biology','biosynthesis']);
 const RESEARCH_FACILITIES = {
   watch:[...WATCH_VISION_UPGRADES.map(([key])=>key),'watch_orbit','watch_orbit_3'],
   base:['age','civilian_assembly','civilian_assembly_2','planetary_patrol','orbital_logistics','galactic_vision'],
-  post:[...POST_STORAGE_TECHS,...REFINERY_UPGRADES],
-  refinery:EXTRACTION_TECHS,
+  post:EXTRACTION_TECHS,
+  refinery:REFINERY_UPGRADES,
   bio:['biology','satellite_collectors','biosynthesis','satellite_armor','satellite_assembly'],
   market:['trade_logistics','market_clearance','market_integration','trade_contracts'],
   spaceport:['reverse_engineering_1','tug_warp','reverse_engineering_2','tractor_range_3','tractor_range_4','reverse_engineering_4'],
@@ -280,7 +280,7 @@ function facilityTechnologies(kind,civ) {
   const shared=RESEARCH_FACILITIES[BUILD[kind]?.refines===undefined?kind:'refinery']||[];
   if(kind!=='base'&&kind!=='lab') return shared;
   const economic=kind==='base';
-  const factionTechnologies=CIVS[civ].tech.filter(key=>!EXTRACTION_TECHS.includes(key)&&ECONOMIC_RESEARCH.has(key)===economic);
+  const factionTechnologies=CIVS[civ].tech.filter(key=>!EXTRACTION_TECHS.includes(key)&&!REFINERY_UPGRADES.includes(key)&&ECONOMIC_RESEARCH.has(key)===economic);
   return [...new Set([...shared,...factionTechnologies])];
 }
 const DIFFICULTIES = ['Recruta','Normal','Veterana','Almirante'];

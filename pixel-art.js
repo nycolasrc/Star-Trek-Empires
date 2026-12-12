@@ -510,6 +510,8 @@ const RESEARCH_ICON_ART = {
   shield:['..oooooooo..','.oo......oo.','.o...**...o.','.o...**...o.','.o.******.o.','.o.******.o.','..o..**..o..','...o.**.o...','....o..o....','.....oo.....'],
   factory:['..oo........','..oo........','..oo...oo...','..oo..ooo...','..oo.o*oo.o.','.ooo**ooo*o.','.o********o.','.o.oo.oo..o.','.o.oo.oo..o.','.oooooooooo.'],
   refining:['.oooooooooo.','..o**oo**o..','...o*oo*o...','....o**o....','.....oo.....','.....oo.....','............','.....**.....','....****....','.....**.....'],
+  contract:['.oooooooooo.','.o********o.','.o........o.','.o.oooooo.o.','.o........o.','.o.oooo...o.','.o......**o.','.o.....****.','.oooooo****.','.......o**o.','.......o..o.'],
+  exchange:['.....**.....','....****....','...**..**...','..**....**..','.**********.','.....oo.....','..o..oo..o..','..o..oo..o..','..o..oo..o..','.oooooooooo.','************'],
   trade:['........*...','........**..','.**********.','.*********..','........*...','............','...o........','..ooooooooo.','.oooooooooo.','..oo........','...o........'],
   orbit:['........o...','......oo*o..','....oo..oo..','...o.***.o..','..o.****.o..','..o.****.o..','..o.***.o...','..oo..oo....','...ooo......'],
   biology:['........oo..','......oo*o..','.....o***o..','.....o**o...','..oo.o*o....','.o**oo*.....','.o***oo.....','..ooo.o.....','......o.....','....ooooo...'],
@@ -535,7 +537,9 @@ const RESEARCH_ICON_FAMILIES = {
   factory:['civilian_assembly','civilian_assembly_2','industry','production_line','mobilize','satellite_assembly'],
   refining:['refining_calibration','refining_automation','refining_high_throughput'],
   warehouse:['warehouse_expansion','warehouse_modules','warehouse_complex'],
-  trade:['trade_logistics','trade','market_clearance','market_integration','trade_contracts'],
+  trade:['trade_logistics','trade'],
+  exchange:['market_clearance','market_integration'],
+  contract:['trade_contracts'],
   cloak:['cloak'],
   weapons:['weapons','fire_control','defense_grid'],
   armor:['armor','adapt','satellite_armor'],
@@ -557,7 +561,7 @@ const RESEARCH_ICON_PALETTES = [
   {o:'#b89ae8','*':'#f0d8ff'}
 ];
 const researchIconStyles = new Map(Object.entries(RESEARCH_ICON_FAMILIES).flatMap(([shape,keys])=>
-  keys.map((key,index)=>[key,{shape,palette:index}])));
+  keys.map((key,index)=>[key,{shape,palette:index%RESEARCH_ICON_PALETTES.length}])));
 
 function researchIcon(key,stage) {
   const {shape,palette}=key==='age'?{shape:'advance',palette:Math.max(0,(stage??2)-2)}:
