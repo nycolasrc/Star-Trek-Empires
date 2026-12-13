@@ -15,9 +15,9 @@
 #front:has(#home:not([hidden]))::before{
   position:absolute;inset:0;z-index:-1;content:"";
   background:
-    linear-gradient(90deg,#090e1ada 0%,#0c10219c 34%,#0a122018 64%,#080c1500 100%),
+    linear-gradient(90deg,#090e1ada 0%,#0c1021ae 27%,#0a122000 49%,#080c1500 100%),
     linear-gradient(0deg,#070d19e6 0%,#0a122082 13%,#0a122000 49%),
-    var(--menu-background) center center / cover no-repeat;
+    /*HOME_COVER*/ 14% 12% / cover no-repeat;
 }
 #front:has(#home:not([hidden])) #galaxy{visibility:hidden}
 .masthead{height:var(--front-header-height);display:flex;justify-content:space-between;align-items:center;padding:0 5.7%;border-bottom:1px solid #213348a8;background:#080d18b3;position:relative;z-index:1}
@@ -543,10 +543,7 @@ dialog{width:min(600px,calc(100% - 23px));max-height:80dvh;overflow:auto;color:v
 
 @media(max-width:750px){
   #front:has(#home:not([hidden]))::before{
-    background-image:
-      linear-gradient(90deg,#07101eb8,#09132140 85%),
-      linear-gradient(0deg,#081321 0%,#08132185 35%,#0c152233 75%),
-      var(--menu-background);
+    background-color:#07101e55; background-blend-mode:normal,normal,multiply;
     background-position:64% center;
   }
 }
@@ -1559,3 +1556,8 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 #reliefPanel #cancelRelief{font-size:13px;min-height:23px;padding:4px}
 #placeNotice,#performancePanel{border-top-width:1px;border-left:3px solid var(--console-blue);color:#c9eaff}
 #sectorReadout{background:#19172ae0;color:#c9c4de}
+
+@media (min-width:800px) and (min-aspect-ratio:4/3){
+  #home h1{font-size:clamp(42px,min(6vw,15dvh),145px)}
+  #home .hero-copy p{max-width:min(415px,30vw)}
+}

@@ -25,6 +25,7 @@ def font_face(family, asset, license_name, weight=400):
 fonts = font_face('Barlow Condensed', 'barlow-condensed-semibold.woff2', 'barlow-condensed-OFL.txt', 600)
 background = embed(assets / 'home-background.jpg', 'image/jpeg')
 styles = (root / 'style.css').read_text(encoding='utf-8').replace('/*MENU_FONT*/', fonts).replace('/*MENU_BACKGROUND*/', background)
+styles = styles.replace('/*HOME_COVER*/', embed(assets / 'menu-cover.jpg', 'image/jpeg'))
 html = html.replace('/*STYLES*/', styles)
 javascript = javascript.replace('/*RESULT_MUSIC*/', data_url(assets / 'result-music.mp3', 'audio/mpeg'))
 javascript = javascript.replace('/*RED_ALERT*/', data_url(assets / 'red-alert.mp3', 'audio/mpeg'))
