@@ -870,12 +870,28 @@ function refreshThreatAlerts() {
   if(status.textContent!==message) status.textContent=message;
 }
 function refreshFleetTotals(owner) {
+  let workers=0,scouts=0,merchants=0;
   const totals={worker:0,scout:0,satellite:0,science:0,apollo:0,anchor:0,combat:0};
   const fleet=runtime.nextIndex>0?unitsOf(owner):game.units;
   for(const unit of fleet) {
     if(unit.owner!==owner||!alive(unit)) continue;
     const kind=UNIT[unit.kind]?.attack?'combat':unit.kind;
     if(Object.hasOwn(totals,kind)) totals[kind]++;
+    if(!unit.current) {
+      if(unit.kind==='worker'&&!unit.autoRepair) workers++;
+      if(!unit.queue.length&&UNIT[unit.kind].scan&&!unit.autoScout) scouts++;
+      if(!unit.queue.length&&UNIT[unit.kind].trade) merchants++;
+    }
+  }
+  for(const [id,button,label,count] of [
+    ['idleCount','idle','naves de extração',workers],['idleScoutCount','idleScouts','sondas',scouts],
+    ['idleMerchantCount','idleMerchants','naves mercantes',merchants]
+  ]) {
+    const element=$(id);
+    if(element.textContent!==String(count)) {
+      element.textContent=count;
+      $(button).setAttribute('aria-label','Selecionar '+label+' ociosas · '+count);
+    }
   }
   for(const counter of $('hudFleet').children) {
     const count=number(totals[counter.dataset.fleetKind]);
@@ -1088,14 +1104,6 @@ function refreshHud(force=false) {
     }
     paintCommandBrief();
   }
-  const idleCount=idleWorkers(p.id).length, idleScoutCount=idleScouts(p.id).length;
-  const idleMerchantCount=idleMerchants(p.id).length;
-  $('idleCount').textContent=idleCount;
-  $('idleScoutCount').textContent=idleScoutCount;
-  $('idleMerchantCount').textContent=idleMerchantCount;
-  $('idle').setAttribute('aria-label','Selecionar naves de extração ociosas · '+idleCount);
-  $('idleScouts').setAttribute('aria-label','Selecionar sondas ociosas · '+idleScoutCount);
-  $('idleMerchants').setAttribute('aria-label','Selecionar naves mercantes ociosas · '+idleMerchantCount);
   refreshFleetTotals(p.id);
   const cheatButton=$('cheatResources');
   cheatButton.hidden=game.config.cheats!==true;

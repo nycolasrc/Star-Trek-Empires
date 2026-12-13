@@ -386,7 +386,7 @@ function grantCheatResources(player) {
 function borgSupportBonus(unit) {
   if(unit.structure||faction(unit.owner).civ!==2||!shipOperational(unit)) return 0;
   let support=0;
-  for(const nearby of runtime.dynamicGrid.near(unit,BORG_SUPPORT_RADIUS)) {
+  for(const nearby of runtime.dynamicGrid.candidates(unit,BORG_SUPPORT_RADIUS)) {
     if(nearby.id===unit.id||nearby.structure||!alive(nearby)||!ally(unit.owner,nearby.owner)||
       faction(nearby.owner).civ!==2||!shipOperational(nearby)||dist(unit,nearby)>BORG_SUPPORT_RADIUS) continue;
     if(++support===BORG_SUPPORT_LIMIT) break;
@@ -501,7 +501,7 @@ function updateVision() {
         visible[y*cells+x]=1;
         p.explored[y*cells+x]=1;
       }
-      for(const planet of runtime.staticGrid.near(entity,radius+MAX_PLANET_RADIUS/2)) {
+      for(const planet of runtime.staticGrid.candidates(entity,radius+MAX_PLANET_RADIUS/2)) {
         const distance=dist(entity,planet)-planet.r*.5;
         if(distance>radius||p.knowledge[planet.id]>=2) continue;
         const previous=p.knowledge[planet.id];
@@ -513,7 +513,7 @@ function updateVision() {
         if(!previous) p.discoveries.push(planet.id);
       }
       if(p.human&&game.time>1) {
-        for(const other of runtime.dynamicGrid.near(entity,radius)) {
+        for(const other of runtime.dynamicGrid.candidates(entity,radius)) {
           if(other.owner===p.id||p.contacts.includes(other.owner)||!alive(other)||dist(entity,other)>radius*.9) continue;
           if(!canDetectEntity(p.id,other)) continue;
           p.contacts.push(other.owner);
@@ -2463,8 +2463,10 @@ function acquire(entity,rangeLimit,excluded=null) {
     const approach=dist(entity,meteor)-meteor.r;
     if(approach<distance) {best=meteor;distance=approach;}
   }
-  for(const other of runtime.dynamicGrid.near(entity,rangeLimit+48)) {
-    if(other===excluded||!attackable(entity,other)||other.warp==='cruise') continue;
+  for(const other of runtime.dynamicGrid.candidates(entity,rangeLimit+48)) {
+    if(other===excluded||entity.owner===other.owner||other.warp==='cruise') continue;
+    const dx=entity.x-other.x,dy=entity.y-other.y;
+    if(dx*dx+dy*dy>=(distance+other.r)**2||!attackable(entity,other)) continue;
     const d=dist(entity,other)-other.r;
     if(d<distance) { best=other;distance=d; }
   }

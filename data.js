@@ -309,9 +309,10 @@ const CAMPAIGNS = [
 ];
 
 class Sectors {
-  constructor(step=512) { this.step=step; this.cells=new Map(); }
+  constructor(step=512) { this.step=step; this.cells=new Map(); this.queries=new Map(); }
   key(x,y) { return x + ':' + y; }
   add(entity) {
+    if(this.queries.size) this.queries.clear();
     const key=this.key(Math.floor(entity.x/this.step),Math.floor(entity.y/this.step));
     if (!this.cells.has(key)) this.cells.set(key,[]);
     this.cells.get(key).push(entity);
@@ -325,6 +326,18 @@ class Sectors {
       }
     }
     return result;
+  }
+  // Read-only candidates shared by nearby ships until the index is rebuilt.
+  candidates(point,radius) {
+    const {x,y}=point,s=this.step;
+    const key=[Math.floor((x-radius)/s),Math.floor((y-radius)/s),Math.floor((x+radius)/s),Math.floor((y+radius)/s)].join(',');
+    let list=this.queries.get(key);
+    if(!list) {
+      list=this.near(point,radius);
+      if(this.queries.size>=512) this.queries.clear();
+      this.queries.set(key,list);
+    }
+    return list;
   }
   near(point,radius) { return this.box(point.x-radius,point.y-radius,point.x+radius,point.y+radius); }
 }

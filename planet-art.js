@@ -191,7 +191,7 @@ function planetProjection(tilt) {
 }
 function planetSprite(p,time) {
   const appearance=planetAppearance(p);
-  const frame=prefs.planetMotion?Math.floor(time*14):0;
+  const frame=prefs.planetMotion?Math.floor(time*prefs.planetFrames)*14/prefs.planetFrames:0;
   let entry=PLANET_FRAMES.get(p);
   if(!entry) {
     const art=canvas(DISK_SIZE);

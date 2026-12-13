@@ -313,11 +313,27 @@ function publishMember(frame,member) {
   const allyKey=allies.map(player=>player.id).join(',');
   const sharedKnowledge=sharedPlanetKnowledge(replica,game,runtime,viewer,allies,allyKey);
   const visibleFog=publishMemberFog(replica,runtime,viewer,allies,allyKey);
+  // Keep large discovery arrays out of frequently changing economic records.
+  if(replica.mapVersion!==runtime.knowledgeVersion||replica.sharedMap!==sharedKnowledge) {
+    publishRecords(replica,'charts',[{id:owner,knowledge:viewer.knowledge,sharedKnowledge}]);
+    replica.mapVersion=runtime.knowledgeVersion;
+    replica.sharedMap=sharedKnowledge;
+  }
+  const now=performance.now();
+  const final=game.lanWinners||viewer.defeated;
+  const send=(key,interval,values)=>{
+    if(!final&&now<replica[key]) return;
+    publishRecords(replica,key,[{id:owner,...values}]);
+    replica[key]=now+interval;
+  };
+  send('resources',250,{bank:viewer.bank});
+  send('research',500,{tech:viewer.tech});
+  send('statistics',1000,{battle:viewer.battle,combatScore:viewer.combatScore,totalDelivered:viewer.totalDelivered});
   publishRecords(replica,'players',game.players.map(player=>{
     const {id,name,civ,color,team,human,defeated}=player;
     if(id!==owner) return {id,name,civ,color,team,human,defeated,initialBase:player.initialBase,tech:{},knowledge:[]};
-    const {explored,deliveries,discoveries,aiGoals,rememberedBuildings,...own}=player;
-    return {...own,sharedKnowledge};
+    const {explored,deliveries,discoveries,aiGoals,rememberedBuildings,knowledge,bank,tech,battle,combatScore,totalDelivered,...own}=player;
+    return own;
   }));
   const planets=[],planetViews=replica.planetViews??=new Map();
   const fullView=game.config.visibility==='full'||viewer.tech.galactic_vision;

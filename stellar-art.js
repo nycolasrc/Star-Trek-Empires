@@ -45,7 +45,7 @@ function makeStellarSprite(star) {
 function stellarSprite(star,time=renderTime) {
   if(!stellarSprites.has(star)) stellarSprites.set(star,makeStellarSprite(star));
   const entry=stellarSprites.get(star);
-  const frame=prefs.planetMotion?Math.floor(time*12):0;
+  const frame=prefs.planetMotion?Math.floor(time*prefs.starFrames)*12/prefs.starFrames:0;
   if(entry.frame===frame) return entry.sprite;
   entry.frame=frame;
   const period=STELLAR_ROTATION_PERIODS[star.type]+(star.seed%13)*.7;

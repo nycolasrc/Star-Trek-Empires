@@ -4,7 +4,7 @@ const storage = {
   set(key,value) { try {localStorage.setItem(key,value);return true;} catch {return false;} }
 };
 const animateByDefault=!matchMedia('(prefers-reduced-motion: reduce)').matches;
-let prefs={sound:true,motion:animateByDefault,planetMotion:true,theme:true,mouseBack:true,mouseForward:true};
+let prefs={autosave:true,fps:60,planetFrames:14,starFrames:12,particles:100,explosions:100,miniRate:1,sound:true,motion:animateByDefault,planetMotion:true,theme:true,mouseBack:true,mouseForward:true};
 try {Object.assign(prefs,JSON.parse(storage.get('meridiano-prefs')||'{}'));} catch {}
 let lobby={...DEFAULTS};
 const newLobbySeed=()=>Math.random().toString(36).slice(2,12).toUpperCase();
@@ -188,8 +188,9 @@ function showLibrary(page) {
     }).join('');
   } else if(page==='settings') {
     contents='<article class="pane"><h3>Preferências</h3><div class="toggles">'+[['sound','Efeitos sonoros'],['motion','Animações do fundo e da câmera'],
+      ['autosave','Salvamento automático a cada 5 minutos (individual)'],
       ['planetMotion','Rotação de planetas e estrelas'],
-      ['theme','Cores da civilização no painel']].map(([key,label])=>'<label><input type="checkbox" data-pref="'+key+'"'+(prefs[key]?' checked':'')+'>'+label+'</label>').join('')+'</div><button data-page="shortcuts">Configurar atalhos</button></article>'+soundSettingsMarkup();
+      ['theme','Cores da civilização no painel']].map(([key,label])=>'<label><input type="checkbox" data-pref="'+key+'"'+(prefs[key]?' checked':'')+'>'+label+'</label>').join('')+'</div><button data-page="shortcuts">Configurar atalhos</button></article>'+graphicsSettings()+soundSettingsMarkup();
   } else if(page==='campaign') {
     contents=CAMPAIGNS.map((mission,i)=>'<article class="pane mission-card"><h3>'+mission.name+'</h3><p>'+mission.desc+
       '</p><button class="secondary" data-mission="'+i+'">Jogar operação <span aria-hidden="true">→</span></button></article>').join('');
@@ -202,8 +203,10 @@ function showLibrary(page) {
       '<article class="pane">'+icon('M3 14v6h18v-6 M12 3v13 M6 10l6 6 6-6')+
       '<h3>Importar arquivo</h3><p>Escolha uma partida exportada em formato JSON.</p><button class="secondary" data-import>Escolher arquivo</button></article>';
   }
+  if(page==='load') contents+='<article class="pane"><h3>Recuperação automática</h3><div id="recoveries">Buscando partidas…</div></article>';
   $('libraryContent').className='library-grid';
   $('libraryContent').innerHTML=contents;
+  if(page==='load') listRecoveries();
   const picker=$('libraryContent').querySelector('.stage-picker');
   if(picker) picker.onclick=event=>{
     const choice=event.target.closest('[data-filter-stage]');
@@ -312,6 +315,11 @@ $('lobby').addEventListener('change',event=>{
 });
 library.addEventListener('change',event=>{
   const field=event.target.dataset.pref;
+  if(event.target.dataset.graphics) {
+    prefs[event.target.dataset.graphics]=Number(event.target.value);
+    savePrefs();
+    return;
+  }
   if(field==='sound') setSoundEnabled(event.target.checked);
   else if(field) {prefs[field]=event.target.checked;savePrefs();}
 });
@@ -324,3 +332,16 @@ $('importSave').addEventListener('change',async event=>{
   event.target.value='';
 });
 function savePrefs() {storage.set('meridiano-prefs',JSON.stringify(prefs));}
+
+function graphicsSettings() {
+  const options=[
+    ['fps','Limite de FPS',[30,60,90,120]],
+    ['planetFrames','Rotação dos planetas (quadros/s)',[4,7,14]],
+    ['starFrames','Animação estelar (quadros/s)',[3,6,12]],
+    ['particles','Partículas de fundo (%)',[0,25,50,100]],
+    ['explosions','Intensidade das explosões (%)',[0,25,50,100]],
+    ['miniRate','Frequência do minimapa',[.5,1,2]]
+  ];
+  return '<article class="pane"><h3>Desempenho</h3>'+options.map(([key,label,values])=>
+    '<label class="field">'+label+'<select data-graphics="'+key+'">'+selectOptions(values.map(v=>[v,v+(key==='miniRate'?'×':'')]),prefs[key])+'</select></label>').join('')+'</article>';
+}

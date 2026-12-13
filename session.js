@@ -195,7 +195,50 @@ function packSaveFog(cells) {
   for(let i=0;i<bytes.length;i+=8192) binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
   return btoa(binary);
 }
+const autoTimes=new WeakMap();
+let autoBusy=false;
+async function checkAutosave() {
+  if(!game||isLanGame()||!prefs.autosave||game.result||autoBusy||$('operation').hidden) return;
+  const match=game;
+  const next=autoTimes.get(match)??(match.time+300);
+  if(!autoTimes.has(match)) autoTimes.set(match,next);
+  if(match.time<next) return;
+  autoTimes.set(match,match.time+300);
+  autoBusy=true;
+  try {
+    const record={when:Date.now(),time:match.time,version:CLIENT_VERSION,name:human().name,data:snapshot({compact:true})};
+    await accessBrowserSave('readwrite',games=>{
+      const request=games.get('auto-next');
+      request.onsuccess=()=>{
+        const index=request.result??0;
+        games.put(record,'auto-'+index);
+        games.put((index+1)%3,'auto-next');
+      };
+      return request;
+    });
+    if(game===match) toast('Recuperação automática salva.');
+  } catch {
+    autoTimes.set(match,match.time+60);
+    if(game===match) toast('Falha ao salvar automaticamente. Exporte a partida.','warn');
+  } finally {autoBusy=false;}
+}
+async function listRecoveries() {
+  const panel=$('recoveries');
+  try {
+    const records=await Promise.all([0,1,2].map(i=>accessBrowserSave('readonly',games=>games.get('auto-'+i))));
+    panel.textContent='';
+    for(const item of records.filter(Boolean).sort((a,b)=>b.when-a.when)) {
+      const button=document.createElement('button');
+      button.className='list-button';
+      button.textContent=item.name+' · '+clockLabel(item.time)+' · v'+item.version+' · '+new Date(item.when).toLocaleString('pt-BR');
+      button.onclick=()=>loadSnapshot(item.data);
+      panel.append(button);
+    }
+    if(!panel.children.length) panel.textContent='Nenhuma cópia automática neste dispositivo.';
+  } catch {panel.textContent='Armazenamento indisponível.';}
+}
 function snapshot({compact=false}={}) {
+  game.clientVersion=CLIENT_VERSION;
   game.cam={...view};
   game.savedRoutes=ui.routes;
   return JSON.stringify(game,(_,value)=>value instanceof Uint8Array?
@@ -696,6 +739,7 @@ function backgroundStep() {
   const now=performance.now();
   advanceMatch(Math.max(0,now-previousFrame)/1000);
   previousFrame=now;
+  checkAutosave();
 }
 function syncVisibility() {
   if(document.hidden && backgroundTimer===null) {
@@ -709,11 +753,15 @@ function syncVisibility() {
 }
 document.addEventListener('visibilitychange',syncVisibility);
 syncVisibility();
+let lastDraw=0;
 function frame(now) {
   if(backgroundTimer!==null) {
     requestAnimationFrame(frame);
     return;
   }
+  const interval=1000/prefs.fps;
+  if(now-lastDraw<interval-.5) {requestAnimationFrame(frame);return;}
+  lastDraw=now-Math.max(0,now-lastDraw-interval)%interval;
   const elapsed=clamp((now-previousFrame)/1000,0,.088);
   previousFrame=now;renderTime+=elapsed;
   if(game&&!$('operation').hidden) {
@@ -725,7 +773,7 @@ function frame(now) {
     ui.waypoints=ui.waypoints.filter(waypoint=>renderTime-waypoint.time<.80);
     drawWorld();
     hudElapsed+=elapsed;
-    if(hudElapsed>.20) {hudElapsed=0;refreshHud();refreshMarket();if(diplomacy) diplomacy.refreshStock?.();if($('researchPanel').open) refreshResearch();}
+    if(hudElapsed>.20) {hudElapsed=0;refreshHud();checkAutosave();refreshMarket();if(diplomacy) diplomacy.refreshStock?.();if($('researchPanel').open) refreshResearch();}
   } else if(currentPage!=='home') {
     const staticReady=!prefs.motion&&landingBase&&landingW===$('galaxy').clientWidth&&landingH===$('galaxy').clientHeight;
     if(!staticReady) drawLanding();

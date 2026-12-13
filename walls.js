@@ -65,6 +65,16 @@ function wallSegments() {
     if(gate) add(left,right,link,gate);
     add(right,other,link);
   }
+  if(segments.length>=24) {
+    const index=new Sectors(400);
+    let span=0;
+    for(const segment of segments) {
+      const {minX,maxX,minY,maxY}=segment;
+      index.add({x:(minX+maxX)/2,y:(minY+maxY)/2,segment});
+      span=Math.max(span,(maxX-minX)/2,(maxY-minY)/2);
+    }
+    network.broadPhase={index,span};
+  }
   network.segments=segments;
   return segments;
 }
@@ -99,9 +109,18 @@ function firstWallHit(ship,from,to,segments=wallSegments()) {
   }
   return hit;
 }
+function movementWalls(ship,from) {
+  const segments=wallSegments();
+  const grid=runtime.wallNetwork.broadPhase;
+  if(!grid||segments.length<24) return segments;
+  const padding=grid.span+ship.r+16;
+  return grid.index.box(Math.min(from.x,ship.x)-padding,Math.min(from.y,ship.y)-padding,
+    Math.max(from.x,ship.x)+padding,Math.max(from.y,ship.y)+padding).map(entry=>entry.segment);
+}
 function keepShipOutsideWalls(ship,from) {
   if(from.x===ship.x&&from.y===ship.y) return;
-  const hit=firstWallHit(ship,from,ship);
+  const segments=movementWalls(ship,from);
+  const hit=firstWallHit(ship,from,ship,segments);
   if(hit<1) {
     const fraction=Math.max(0,hit-.03/Math.max(.03,dist(from,ship)));
     ship.x=from.x+(ship.x-from.x)*fraction;
@@ -109,7 +128,7 @@ function keepShipOutsideWalls(ship,from) {
     ship.travelSpeed=0;
     cancelWarp(ship);
   }
-  for(const segment of wallSegments()) {
+  for(const segment of segments) {
     if(wallPassable(segment,ship)&&wallHitTime(segment,from,ship,ship.r+16)!==null) segment.gate.openUntil=game.time+.75;
   }
 }

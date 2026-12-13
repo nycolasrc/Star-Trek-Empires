@@ -177,7 +177,9 @@ function drawStars(ctx,width,height,t,cameraX,cameraY,scale=1) {
   for(const {movement,parallax,stars} of fixedStars) {
     const offsetX=movement.x*t-cameraX*parallax;
     const offsetY=movement.y*t-cameraY*parallax;
-    for(const {x,y,size,phase,tint,form} of stars) {
+    const limit=Math.ceil(stars.length*prefs.particles/100);
+    for(let i=0;i<limit;i++) {
+      const {x,y,size,phase,tint,form}=stars[i];
       const directionX=fract((x+offsetX)/tileW)*tileW;
       const directionY=fract((y+offsetY)/tileH)*tileH;
       const sprite=starSprite(form,tint);
@@ -563,7 +565,7 @@ function drawWorld() {
     ctx.fillRect(startX,startY,x-startX,y-startY);ctx.strokeRect(startX+.5,startY+.5,x-startX,y-startY);
   }
   if(!$('bottomHud').hidden&&(renderTime>=miniAt||ui.miniDirty)&&$('mini').clientWidth) {
-    const interval=game.meteors.length||p.relief ? .11 : ui.paused ? 1 : .37;
+    const interval=(game.meteors.length||p.relief ? .11 : ui.paused ? 1 : .37)/prefs.miniRate;
     miniAt=renderTime+interval;
     ui.miniDirty=false;
     drawMini(attackTargets,surveys);
@@ -1408,10 +1410,14 @@ function drawBattle(ctx) {
     const age=game.time-fx.time;
     const alpha=Math.round(255*clamp(1-age/(fx.type==='shot'?.28:.78),0,1)).toString(16).padStart(2,'0');
     if(fx.type==='explosion'||fx.type==='impact') {
+      if(!prefs.explosions) continue;
+      ctx.save();
+      ctx.globalAlpha*=prefs.explosions/100;
       const radius=(age+.14)*fx.size*3.6;
       ctx.strokeStyle=fx.style+alpha;ctx.lineWidth=2.5;
       circle(ctx,fx.x,fx.y,radius);ctx.stroke();
       ctx.fillStyle='#fff2b7'+alpha;circle(ctx,fx.x,fx.y,Math.max(0,fx.size*(.67-age)*1.4));ctx.fill();
+      ctx.restore();
     } else {
       const blend=fx.kind==='torpedo'?clamp(age*4.8,0,1):1;
       const x=fx.x+(fx.toX-fx.x)*blend,y=fx.y+(fx.toY-fx.y)*blend;

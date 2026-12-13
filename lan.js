@@ -235,9 +235,12 @@ function applyLanFrame(connection,frame) {
       logs:opening?[]:game.logs,camera:null,marketPrices:frame.summary.marketPrices};
   }
   for(const [key,entries] of Object.entries(collections)) {
+    if(['charts','research','resources','statistics'].includes(key)) continue;
     if(key!=='fog'&&(geo||frame.records[key].length)) game[key]=[...entries.values()];
   }
   Object.assign(game,summary);
+  const viewer=game.players.find(p=>p.id===connection.id);
+  for(const key of ['charts','research','resources','statistics']) Object.assign(viewer,collections[key].get(connection.id));
   if(geo) {
     for(const player of game.players) player.explored=new Uint8Array(game.fogCells**2);
     initRuntime();
@@ -301,6 +304,7 @@ function applyLanFrame(connection,frame) {
 }
 async function pollLan(connection) {
   if(lan!==connection) return;
+  const started=performance.now();
   let delay=350;
   try {
     if(!connection.room?.started) {
@@ -313,7 +317,7 @@ async function pollLan(connection) {
       if(lan!==connection) return;
       if(state.version!==connection.version) applyLanFrame(connection,state);
       $('lanMatchStatus').textContent='LAN';
-      delay=85;
+      delay=Math.max(35,105-(performance.now()-started));
     }
   } catch(error) {
     if(lan!==connection) return;
