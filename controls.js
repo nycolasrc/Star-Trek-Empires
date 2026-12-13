@@ -574,6 +574,7 @@ $('miniTeams').addEventListener('click',()=>{
   for(const el of document.querySelectorAll('.mini-key-ally,.mini-key-enemy')) el.hidden=!ui.miniTeams;
 });
 const mapLayers=[
+  ['miniGrid','miniGrid','grade de setores','minimapa'],
   ['mapPlanets','worldPlanets','planetas','mapa'],['miniPlanets','miniPlanets','planetas','minimapa'],
   ['mapStars','worldStars','estrelas','mapa'],['miniStars','miniStars','estrelas','minimapa']
 ];
@@ -588,6 +589,7 @@ function updateMapLayerButtons() {
 }
 for(const [id,key] of mapLayers) $(id).addEventListener('click',()=>{
   ui[key]=!ui[key];
+  if(key==="miniGrid") {prefs.miniGrid=ui.miniGrid;savePrefs();}
   updateMapLayerButtons();
   ui.miniDirty=true;
 });

@@ -1,7 +1,7 @@
 const ui = {
   selected:new Set(),planet:null,meteor:null,star:null,inspectedEntity:null,orbitEdit:null,mode:null,paused:false,routes:false,
   selectionStamp:0,commandsKey:'',selectionKey:'',quick:null,drag:null,pointer:null,keys:new Set(),waypoints:[],
-  miniDirty:true,miniTeams:true,miniPlanets:false,worldPlanets:true,miniStars:true,worldStars:true,routeCache:new Map(),lastGroup:null,noticeIndex:0,drawer:null,holdPanel:false,
+  miniDirty:true,miniGrid:prefs.miniGrid!==false,miniTeams:true,miniPlanets:false,worldPlanets:true,miniStars:true,worldStars:true,routeCache:new Map(),lastGroup:null,noticeIndex:0,drawer:null,holdPanel:false,
   commandPreview:null,commandDefault:null,commandContext:null,fleetFormation:null,touches:new Map(),touchSelect:false,touchQueue:false
 };
 const touchLayout=matchMedia('(pointer:coarse) and (hover:none) and (max-width:1024px)');
@@ -244,7 +244,7 @@ function setMode(mode,message='') {
 }
 const orderPrompt=(message,mobileHint='Cancelar na barra')=>message+' · '+(touchLayout.matches?mobileHint:'Esc cancela');
 function galaxyZoom() {
-  return Math.min(.26,Math.min($('world').clientWidth||850,$('world').clientHeight||540)*.92/game.size);
+  return Math.min(.26,Math.max(1,Math.min($('world').clientWidth||850,$('world').clientHeight||540)-36)/game.size);
 }
 function setViewMode(mode) {
   view.mode=mode;
@@ -994,11 +994,15 @@ function refreshOffers(player) {
     panel.hidden=false;
     if(panel.dataset.offer!==key) {
       panel.dataset.offer=key;
-      panel.innerHTML='<strong>'+safe(faction(t.from).name)+' propõe rendição</strong><div>Prazo · <time></time></div>'+
-        '<button>Aceitar rendição</button> <button>Neutralidade · até '+t.amount+' ligas</button> <button>Recusar</button> <button>Cessar-fogo · 2 min</button>'+
-        (t.alliance?' <button>Aliança</button>':'');
-      panel.querySelectorAll('button').forEach((button,i)=>button.onclick=()=>{
-        const action={type:'terms',from:t.from,ends:t.ends,answer:['yield','peace','decline','truce','ally'][i]};
+      panel.innerHTML='<header><strong>Rendição</strong><time></time></header><div class="sender">'+safe(faction(t.from).name)+'</div>'+
+        '<div class="terms-grid"><button data-answer="yield">Aceitar rendição</button>'+
+        '<button data-answer="ally" '+(t.alliance?'':'disabled title="A confiança desta civilização ainda é baixa"')+'>Formar aliança</button>'+
+        '<button data-answer="peace">Neutralidade<small>Até '+t.amount+' ligas</small></button>'+
+        '<button data-answer="truce">Cessar-fogo<small>2 minutos</small></button></div>'+
+        (t.alliance?'':'<small>Aliança indisponível · confiança baixa</small>')+
+        '<button data-answer="decline">Recusar proposta</button>';
+      panel.querySelectorAll('[data-answer]').forEach(button=>button.onclick=()=>{
+        const action={type:'terms',from:t.from,ends:t.ends,answer:button.dataset.answer};
         if(gameAction('terms',action,()=>applyLanAction(player.id,action))) panel.hidden=true;
       });
     }
@@ -1011,7 +1015,7 @@ function refreshOffers(player) {
   const key=offer.from+'-'+offer.ends;
   if(panel.dataset.offer!==key) {
     panel.dataset.offer=key;
-    panel.innerHTML='<strong>Proposta de aliança</strong><div>'+safe(faction(offer.from).name)+' · <time></time></div>'+
+    panel.innerHTML='<header><strong>Aliança</strong><time></time></header><div class="sender">'+safe(faction(offer.from).name)+'</div>'+
       '<button>Aceitar</button> <button>Recusar</button>';
     panel.querySelectorAll('button').forEach((button,i)=>button.onclick=()=>{
       if(submitLanAction({type:'allianceReply',from:offer.from,ends:offer.ends,accept:i===0})) panel.hidden=true;
@@ -1329,8 +1333,15 @@ function executeCommand(action,event) {
     case 'cancelMode':setMode(null);break;
     case 'doctrine': {
       const fleet=ships.filter(u=>UNIT[u.kind].attack);
-      dialog('<h2>Postura militar</h2><p>Trocar de postura substitui as ordens atuais. Ordens diretas têm prioridade.</p><div id="postures">'+
-        Object.entries(POSTURES).map(([key,[label,hint]])=>'<button data-posture="'+key+'" aria-pressed="'+fleet.every(u=>(u.posture||'standard')===key)+'"><b>'+label+'</b><small>'+hint+'</small></button>').join('')+'</div>');
+      dialog('<section class="tactical-menu"><h2>Postura militar</h2><div id="postures">'+
+        Object.entries(POSTURES).map(([key,[label,hint]])=>'<button data-posture="'+key+'" aria-pressed="'+fleet.every(u=>(u.posture||'standard')===key)+'" aria-description="'+safe(hint)+'">'+label+'</button>').join('')+
+        '</div><div id="postureHint" role="status">Trocar de postura substitui as ordens atuais.</div></section>');
+      const describe=event=>{
+        const key=event.target.closest('button')?.dataset.posture;
+        if(key) $('postureHint').textContent=POSTURES[key][1];
+      };
+      $('postures').onpointerover=describe;
+      $('postures').onfocusin=describe;
       $('postures').onclick=event=>{
         const mode=event.target.closest('button')?.dataset.posture;
         if(!mode) return;

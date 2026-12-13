@@ -746,19 +746,21 @@ function drawSectors(ctx,x,y,size,mini=false) {
   const n=sectorCount(),step=size/n,k=mini?1:1/view.zoom;
   ctx.save();
   ctx.lineWidth=k;
-  ctx.strokeStyle=mini?'#9cc9ea47':'#85ccee52';
+  ctx.strokeStyle=mini?'#9cc9ea21':'#85ccee20';
   ctx.beginPath();
   for(let i=1;i<n;i++) {
     ctx.moveTo(x+i*step,y);ctx.lineTo(x+i*step,y+size);
     ctx.moveTo(x,y+i*step);ctx.lineTo(x+size,y+i*step);
   }
   ctx.stroke();
-  ctx.font='bold '+(mini?9:12*k)+'px monospace';
-  ctx.textAlign='left';ctx.textBaseline='top';
-  ctx.fillStyle=mini?'#acd9efaa':'#a6d9f4ce';
-  for(let i=0;i<n;i++) for(let j=0;j<n;j++) {
-    const tag=mini||step/k<90?SECTOR_NAMES[i][0]+(j+1):SECTOR_NAMES[i]+' '+(j+1);
-    if(!mini||step>17) ctx.fillText(tag,x+i*step+2*k,y+j*step+2*k);
+  ctx.font=(mini?9:12*k)+'px monospace';
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillStyle=mini?'#adcbe2cb':'#b4d6eac9';
+  const offset=(mini?7:10)*k;
+  for(let i=0;i<n;i++) {
+    const center=(i+.5)*step;
+    ctx.fillText(SECTOR_NAMES[i][0],x+center,y-offset);
+    ctx.fillText(String(i+1),x-offset,y+center);
   }
   ctx.restore();
 }
@@ -783,7 +785,7 @@ function drawCircuit(ctx,x,y,scale,k) {
 }
 function drawCoordinates(ctx,left,top,right,bottom) {
   const spacing=view.zoom>.3?384:1024;
-  ctx.strokeStyle='#7391ae17';ctx.lineWidth=1/view.zoom;ctx.beginPath();
+  ctx.strokeStyle='#7391ae09';ctx.lineWidth=1/view.zoom;ctx.beginPath();
   for(let i=Math.floor(Math.max(0,left)/spacing)*spacing;i<Math.min(game.size,right);i+=spacing) {
     ctx.moveTo(i,Math.max(0,top));ctx.lineTo(i,Math.min(game.size,bottom));
   }
@@ -1698,8 +1700,9 @@ function drawConstructionGhost(ctx,t) {
 }
 function miniLayout() {
   const w=$('mini').clientWidth,h=$('mini').clientHeight;
-  const d=Math.max(1,Math.min(w-10,h-10));
-  return {w,h,d,x:(w-d)/2,y:(h-d)/2};
+  const gutter=ui.miniGrid?10:0;
+  const d=Math.max(1,Math.min(w,h)-10-gutter);
+  return {w,h,d,x:(w-d+gutter)/2,y:(h-d+gutter)/2};
 }
 function miniColor(owner) {
   return ui.miniTeams?MINI_CONTACT_COLORS[relationTo(human().id,owner)]:faction(owner).color;
@@ -1797,7 +1800,7 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
     }
   }
   drawPaintedTerritory(ctx,m.x,m.y,m.d,.54);
-  drawSectors(ctx,m.x,m.y,m.d,true);
+  if(ui.miniGrid) drawSectors(ctx,m.x,m.y,m.d,true);
   drawCircuit(ctx,m.x,m.y,scale,1);
   const planetDots=new Set();
   if(ui.miniPlanets) for(const planet of miniWorlds(p)) {
