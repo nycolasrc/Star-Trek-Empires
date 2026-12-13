@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Star Trek Empires</title>
+<link rel="icon" href="icon.svg">
+<style>
+@font-face{font-family:Barlow;src:url(../assets/barlow-condensed-semibold.woff2)}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(90deg,#060b19f5,#090e1cb0 43%,transparent 90%),linear-gradient(0deg,#060b19,transparent 52%),url(../assets/home-background.jpg) center/cover fixed #080d19;color:#ecf6ff;font:15px/1.5 system-ui;padding:5vh 7vw;min-height:100vh;display:flex;flex-direction:column}
+header,footer{display:flex;align-items:center;gap:14px;font:16px Barlow;letter-spacing:2px;text-transform:uppercase}
+header:after{content:'';height:1px;background:#8acddd55;flex:1}
+main{margin:auto 0;padding:6vh 0}
+h1{font:clamp(36px,5vw,76px)/1 Barlow;letter-spacing:.2em;margin:0}
+h1 span{display:block;font-size:1.95em;color:#ffca89;letter-spacing:.025em}
+h2{font:20px Barlow;color:#9de6ff;letter-spacing:.12em;text-transform:uppercase;margin:4vh 0 6px}
+p{max-width:440px;margin:0 0 4vh;color:#c6d3e7}
+button{cursor:pointer;font:20px Barlow;text-transform:uppercase;letter-spacing:1px;padding:14px 30px;border:1px solid #83daff;border-radius:3px;background:#121d32de;color:white;margin:0 10px 9px 0}
+button:first-of-type{background:#96e6ff;color:#061526;min-width:192px}
+button:hover{background:#fff;color:#101829}
+footer{justify-content:space-between;border-top:1px solid #afdbff45;padding-top:16px;color:#9bc1db;font-size:14px;flex-wrap:wrap}
+#status{letter-spacing:0;text-transform:none;font:14px system-ui}
+</style>
+<header><img src="icon.svg" width="40" alt="">Comando estelar</header>
+<main>
+<h1>STAR TREK<span>EMPIRES</span></h1>
+<h2>Novidades · v<span id="version">1.0.0</span></h2>
+<p>Envie a Apollo em missões de resgate e acompanhe as perdas da sua frota no Registro Estelar.</p>
+<button id="solo">Jogar &nbsp; ▶</button><button id="lan">Hospedar LAN</button>
+<div id="status" role="status">Consultando atualizações…</div>
+</main>
+<footer><span>Estratégia em tempo real</span><span>F11 · Tela cheia</span></footer>
+<script src="launcher.js"></script>
+</html>

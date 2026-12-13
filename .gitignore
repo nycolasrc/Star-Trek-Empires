@@ -13,3 +13,6 @@
 /station-scan-browser.py
 /trace.js
 /__pycache__/
+
+/node_modules/
+/dist/

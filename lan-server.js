@@ -546,7 +546,8 @@ server.on('error',error=>{
   } else console.error('Não foi possível iniciar o servidor LAN na porta '+PORT+'.',error.message);
   process.exitCode=1;
 });
-server.listen(PORT,'0.0.0.0',()=>{
+if(require.main!==module) module.exports=server;
+else server.listen(PORT,'0.0.0.0',()=>{
   console.log('Star Trek Empires LAN · http://localhost:'+PORT);
   for(const adapter of networkAdapters()) {
     console.log((adapter.preferred?'Rede local':'Outro adaptador')+' · '+adapter.name+' · http://'+adapter.address+':'+PORT);
