@@ -38,3 +38,27 @@ Abra `http://localhost:3001` no anfitrião e copie um novo convite da sala. No L
 Mantenha o servidor aberto durante a partida. Em uma queda de conexão, o jogador tem até dois minutos para retomar a sala na mesma sessão do navegador. Usar **Sair da partida** conta como rendição. Caso a conexão seja bloqueada, permita conexões ao servidor pela porta TCP escolhida na rede local. A porta padrão é 3000.
 
 Em partida LAN, selecione um planeta identificado e use **Agrupar**, **Defender** ou **Atacar** para sinalizá-lo à sua equipe. O aviso no canto superior direito centraliza o mapa no planeta ao ser clicado. Os sinais duram 60 segundos de jogo.
+
+## Cliente Windows x64
+
+Baixe o [instalador da versão estável mais recente](https://github.com/nycolasrc/Star-Trek-Empires/releases/latest/download/Star-Trek-Empires-Setup.exe) e consulte o [histórico de versões](https://github.com/nycolasrc/Star-Trek-Empires/releases). O instalador ainda não tem certificado de assinatura digital. Confira a origem antes de executar. O cliente inclui o motor do jogo e o servidor LAN, sem dependências externas para o jogador.
+
+- **Jogar** abre o jogo local, inclusive sem conexão. F11 alterna a tela cheia.
+- **Hospedar LAN** inicia o servidor na porta 3000. No menu do jogo, escolha Multiplayer LAN e crie a sala. Compartilhe o convite para os participantes abrirem no navegador da mesma rede. Use uma rede privada de confiança e mantenha o cliente aberto durante a partida.
+- Ao iniciar, o cliente procura uma versão estável mais recente no GitHub. Se houver, escolha **Atualizar agora** para baixar e reiniciar, ou **Mais tarde** para jogar com a versão instalada.
+- Os salvamentos pertencem ao perfil e à origem do jogo. Para trazer partidas do navegador ou trocar de modo, exporte o arquivo JSON e importe no destino. A atualização mantém o perfil do aplicativo.
+
+### Compilar e distribuir
+
+No Windows com Python 3 e Node.js 24, execute na raiz do projeto:
+
+```powershell
+npm ci
+python build.py
+npm run dist
+node desktop/smoke.cjs
+```
+
+O instalador fica em `dist/Star-Trek-Empires-Setup.exe`. Para testar uma compilação no GitHub sem publicar, execute o fluxo **Cliente Windows** manualmente na branch main.
+
+Para uma nova versão estável, atualize as novidades do launcher, incremente a versão com `npm version patch --no-git-tag-version` (ou minor/major), faça o commit e envie a tag correspondente, por exemplo `v1.0.2`. O GitHub Actions confere a versão, executa os testes, monta o instalador e abre o cliente Windows nos dois modos antes da publicação. Mantenha o instalador, o arquivo blockmap e o latest.yml juntos na mesma versão. Commits sem tag não disparam atualizações.
