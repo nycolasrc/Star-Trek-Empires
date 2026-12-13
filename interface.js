@@ -38,6 +38,8 @@ function costSummary(cost) {
 const COMMAND_HELP = {
   move:['move','Envia as naves selecionadas para um ponto do mapa.'],
   stop:['stop','Interrompe a ordem atual e limpa as ordens em fila.'],
+  doctrine:['hold','Configure o comportamento militar das naves selecionadas.'],
+  circuit:['move','Marque de 2 a 12 pontos para uma patrulha contínua.'],
   attackMove:['attack','Avança até um ponto e ataca os inimigos encontrados no caminho.'],
   attackStructure:['attack','Ordena que as naves armadas selecionadas ataquem esta construção.'],
   attackShip:['attack','Ordena que as naves armadas selecionadas ataquem esta nave.'],
@@ -234,6 +236,7 @@ function inspectEntity(entity) {
 function setMode(mode,message='') {
   if(mode) {closeOrbitSettings();ui.touchSelect=false;}
   if(Boolean(ui.mode?.catalog)!==Boolean(mode?.catalog)) ui.miniDirty=true;
+  $('circuitBar').hidden=mode?.order!=='circuit';
   ui.mode=mode;
   $('placeNotice').hidden=!message;
   $('placeNotice').textContent=message;
@@ -464,7 +467,8 @@ function entitiesPanel(entities) {
       '" title="'+safe((unit.structure?BUILD[unit.kind].name:unitName(p.civ,unit.kind))+' · '+defFor(unit).role)+'"><canvas width="28" height="28" data-unit-icon="'+unit.id+
       '"></canvas><span>'+Math.round(unit.hp/unit.maxHp*100)+'%</span></button>').join('')+(entities.length>21?'<span>+'+(entities.length-21)+'</span>':'')+'</div>';
   }
-  const shipMode=e.returnLoad?'Devolvendo carga':e.current?.type==='relief'?'Ajuda planetária':e.current?.paintSector!==undefined?'Pintando o mapa':
+  const shipMode=e.current?.type==='circuit'?'Patrulha · '+(e.current.index+1)+'/'+e.current.points.length:
+    e.current?.type==='escort'?'Em escolta':e.current?.type==='withdraw'?'Em retirada':e.returnLoad?'Devolvendo carga':e.current?.type==='relief'?'Ajuda planetária':e.current?.paintSector!==undefined?'Pintando o mapa':
     e.autoScout==='autoPaint'&&!e.current?'Buscando setor para pintar':
     e.autoRepair&&!e.current?'Aguardando reparo':UNIT_MODES[e.mode]||e.mode;
   const mode=e.structure?(e.conversion?'Em conversão · '+Math.max(0,Math.ceil(e.conversion.ends-game.time))+' s':e.build<1?'Em construção · '+Math.round(e.build*100)+'%':e.kind==='bio'&&e.bioStation!==undefined&&!bioStation(e)?'Desconectado':'Operacional'):
@@ -571,7 +575,7 @@ function shipCommands(ships) {
       cmd('autoRepairShips','Autorreparo de naves',repairShips?'Ativo':'Desativado',{pressed:repairShips}));
   }
   if(ships.some(ship=>ship.current?.type==='tow')) actions.push(cmd('releaseTow','Soltar construção','Desligar raio trator',{hot:true}));
-  if(military) actions.push(cmd('attackMove','Avançar e atacar'),cmd('hold','Manter posição','Defender em alcance'));
+  if(military) actions.push(cmd('doctrine','Postura','Comportamento militar'),cmd('circuit','Patrulha','Traçar percurso'),cmd('attackMove','Avançar e atacar'),cmd('hold','Manter posição','Defender em alcance'));
   if(ships.some(ship=>ship.kind!=='worker'&&ship.current?.type==='patrol'&&ship.current.star===undefined&&(!UNIT[ship.kind].tug||ship.current.planet===undefined))) actions.push(cmd('adjustOrbit','Ajustar órbita'));
   if(scouts.length) {
     const exploring=scouts.every(unit=>unit.autoScout==='explore');
@@ -984,7 +988,24 @@ function applyWarpControl(value) {
 function refreshOffers(player) {
   if(ui.drawer==='registry'&&$('battleTotals')&&$('battleTotals').dataset.losses!==player.battle.shipsLost+':'+player.battle.structuresLost)
     refreshLossHistory();
-  const offer=player.offers?.[0],panel=$('offers');
+  const panel=$('offers');
+  if(player.terms&&!player.defeated&&!game.result) {
+    const t=player.terms,key='terms-'+t.from+'-'+t.ends;
+    panel.hidden=false;
+    if(panel.dataset.offer!==key) {
+      panel.dataset.offer=key;
+      panel.innerHTML='<strong>'+safe(faction(t.from).name)+' propõe rendição</strong><div>Prazo · <time></time></div>'+
+        '<button>Aceitar rendição</button> <button>Neutralidade · até '+t.amount+' ligas</button> <button>Recusar</button> <button>Cessar-fogo · 2 min</button>'+
+        (t.alliance?' <button>Aliança</button>':'');
+      panel.querySelectorAll('button').forEach((button,i)=>button.onclick=()=>{
+        const action={type:'terms',from:t.from,ends:t.ends,answer:['yield','peace','decline','truce','ally'][i]};
+        if(gameAction('terms',action,()=>applyLanAction(player.id,action))) panel.hidden=true;
+      });
+    }
+    panel.querySelector('time').textContent=clockLabel(Math.max(0,Math.ceil(t.ends-game.time)));
+    return;
+  }
+  const offer=player.offers?.[0];
   panel.hidden=!offer||player.defeated||!!game.result;
   if(panel.hidden) return;
   const key=offer.from+'-'+offer.ends;
@@ -1306,6 +1327,22 @@ function executeCommand(action,event) {
     case 'build':setMode({build:argument},orderPrompt(argument==='wallgate'?'Escolha o centro de um trecho de muro':argument==='wall'?'Posicione um ponto do muro a até '+WALL_LINK_RANGE+' u de outro ponto':argument==='bio'?'Escolha um encaixe da Estação de Comando':BUILD[argument].refines===undefined?'Posicione a construção':
       'Refinaria a até '+REFINERY_PIPE_RANGE+' u de um Posto', '+ Fila para repetir')+(touchLayout.matches?'':' · '+queueName()+' repete'));break;
     case 'cancelMode':setMode(null);break;
+    case 'doctrine': {
+      const fleet=ships.filter(u=>UNIT[u.kind].attack);
+      dialog('<h2>Postura militar</h2><p>Trocar de postura substitui as ordens atuais. Ordens diretas têm prioridade.</p><div id="postures">'+
+        Object.entries(POSTURES).map(([key,[label,hint]])=>'<button data-posture="'+key+'" aria-pressed="'+fleet.every(u=>(u.posture||'standard')===key)+'"><b>'+label+'</b><small>'+hint+'</small></button>').join('')+'</div>');
+      $('postures').onclick=event=>{
+        const mode=event.target.closest('button')?.dataset.posture;
+        if(!mode) return;
+        $('modal').close();
+        if(mode==='escort') setMode({order:'escort'},orderPrompt('Selecione a nave a proteger'));
+        else sendDoctrine(mode);
+      };
+      break;
+    }
+    case 'circuit':
+      setMode({order:'circuit',points:[]},orderPrompt('Marque de 2 a 12 pontos no mapa ou minimapa'));
+      updateCircuitBar();break;
     case 'hold':for(const ship of ships) orderShip(ship,{type:'hold'},append);break;
     case 'formation': {
       const fleet=ships.filter(ship=>UNIT[ship.kind].attack);

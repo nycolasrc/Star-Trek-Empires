@@ -177,7 +177,7 @@ function drawStars(ctx,width,height,t,cameraX,cameraY,scale=1) {
   for(const {movement,parallax,stars} of fixedStars) {
     const offsetX=movement.x*t-cameraX*parallax;
     const offsetY=movement.y*t-cameraY*parallax;
-    const limit=Math.ceil(stars.length*prefs.particles/100);
+    const limit=Math.ceil(stars.length*prefs.particles/100*(scale===1&&game?[1,.52,.22][runtime.detail||0]:1));
     for(let i=0;i<limit;i++) {
       const {x,y,size,phase,tint,form}=stars[i];
       const directionX=fract((x+offsetX)/tileW)*tileW;
@@ -515,6 +515,7 @@ function drawWorld() {
   drawFog(ctx,p.id,left,top,right,bottom);
   drawPaintedTerritory(ctx,0,0,game.size,.26,[left,top,right,bottom]);
   drawCoordinates(ctx,left,top,right,bottom);
+  drawSectors(ctx,0,0,game.size);
   if(ui.worldStars) drawStellarBodies(ctx,thin,[left,top,right,bottom]);
   const wholeMap=left<=0&&top<=0&&right>=game.size&&bottom>=game.size;
   const seen=wholeMap?game.planets:
@@ -557,8 +558,12 @@ function drawWorld() {
   drawCaptureZones(ctx,[left,top,right,bottom],renderTime);
   drawPlanetSignals(ctx,[left,top,right,bottom]);
   drawRelief(ctx);
+  drawCircuit(ctx,0,0,1,1/view.zoom);
   drawConstructionGhost(ctx,t);
   ctx.restore();
+  const location=ui.pointer?screenToWorld(ui.pointer.x,ui.pointer.y):view;
+  const label='Setor '+sectorName(location);
+  if($('sectorReadout').textContent!==label) $('sectorReadout').textContent=label;
   if(ui.drag&&ui.drag.distance>5&&ui.drag.button===0&&!ui.drag.pan) {
     const {startX,startY,x,y}=ui.drag;
     ctx.fillStyle='#79eeee25';ctx.strokeStyle='#8ef2e9ba';ctx.lineWidth=1;
@@ -735,6 +740,45 @@ function drawOrbitPreview(ctx) {
     ctx.fillStyle='#ffe8ab';
     ctx.fillRect(x+Math.cos(angle)*edit.radius-2*zoom,y+Math.sin(angle)*edit.radius-2*zoom,4*zoom,4*zoom);
   }
+  ctx.restore();
+}
+function drawSectors(ctx,x,y,size,mini=false) {
+  const n=sectorCount(),step=size/n,k=mini?1:1/view.zoom;
+  ctx.save();
+  ctx.lineWidth=k;
+  ctx.strokeStyle=mini?'#9cc9ea47':'#85ccee52';
+  ctx.beginPath();
+  for(let i=1;i<n;i++) {
+    ctx.moveTo(x+i*step,y);ctx.lineTo(x+i*step,y+size);
+    ctx.moveTo(x,y+i*step);ctx.lineTo(x+size,y+i*step);
+  }
+  ctx.stroke();
+  ctx.font='bold '+(mini?9:12*k)+'px monospace';
+  ctx.textAlign='left';ctx.textBaseline='top';
+  ctx.fillStyle=mini?'#acd9efaa':'#a6d9f4ce';
+  for(let i=0;i<n;i++) for(let j=0;j<n;j++) {
+    const tag=mini||step/k<90?SECTOR_NAMES[i][0]+(j+1):SECTOR_NAMES[i]+' '+(j+1);
+    if(!mini||step>17) ctx.fillText(tag,x+i*step+2*k,y+j*step+2*k);
+  }
+  ctx.restore();
+}
+function drawCircuit(ctx,x,y,scale,k) {
+  let points=ui.mode?.points;
+  if(!points) for(const id of ui.selected) {
+    const order=at(id)?.current;
+    if(order?.type==='circuit') {points=order.points;break;}
+  }
+  if(!points?.length) return;
+  ctx.save();ctx.strokeStyle='#74f3cf';ctx.fillStyle='#a1ffdb';ctx.lineWidth=1.5*k;
+  ctx.setLineDash([5*k,4*k]);ctx.beginPath();
+  for(const p of points) ctx.lineTo(x+p.x*scale,y+p.y*scale);
+  ctx.closePath();ctx.stroke();
+  ctx.font='bold '+12*k+'px monospace';
+  points.forEach((p,i)=>{
+    const a=x+p.x*scale,b=y+p.y*scale;
+    ctx.beginPath();ctx.arc(a,b,3*k,0,TAU);ctx.fill();
+    if(scale===1) ctx.fillText(String(i+1),a+5*k,b-5*k);
+  });
   ctx.restore();
 }
 function drawCoordinates(ctx,left,top,right,bottom) {
@@ -1421,7 +1465,7 @@ function drawBattle(ctx) {
     const age=game.time-fx.time;
     const alpha=Math.round(255*clamp(1-age/(fx.type==='shot'?.28:.78),0,1)).toString(16).padStart(2,'0');
     if(fx.type==='explosion'||fx.type==='impact') {
-      if(!prefs.explosions) continue;
+      if(!prefs.explosions||runtime.detail&&fx.type==='impact'||runtime.detail===2&&age>.32) continue;
       ctx.save();
       ctx.globalAlpha*=prefs.explosions/100;
       const radius=(age+.14)*fx.size*3.6;
@@ -1433,7 +1477,7 @@ function drawBattle(ctx) {
       const blend=fx.kind==='torpedo'?clamp(age*4.8,0,1):1;
       const x=fx.x+(fx.toX-fx.x)*blend,y=fx.y+(fx.toY-fx.y)*blend;
       ctx.beginPath();ctx.moveTo(fx.x,fx.y);ctx.lineTo(x,y);
-      ctx.strokeStyle=fx.style+'31';ctx.lineWidth=6;ctx.stroke();
+      if(!runtime.detail) {ctx.strokeStyle=fx.style+'31';ctx.lineWidth=6;ctx.stroke();}
       ctx.strokeStyle=fx.style+alpha;ctx.lineWidth=fx.kind==='assimilação'?3.5:1.45;ctx.stroke();
     }
   }
@@ -1753,6 +1797,8 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
     }
   }
   drawPaintedTerritory(ctx,m.x,m.y,m.d,.54);
+  drawSectors(ctx,m.x,m.y,m.d,true);
+  drawCircuit(ctx,m.x,m.y,scale,1);
   const planetDots=new Set();
   if(ui.miniPlanets) for(const planet of miniWorlds(p)) {
     const level=known(p.id,planet);

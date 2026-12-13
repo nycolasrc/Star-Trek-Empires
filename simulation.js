@@ -1573,6 +1573,8 @@ function command(unit,order,append=false) {
   if(!append&&!(order.type==='repair'&&order.automatic)) unit.autoRepair=false;
   const changingPatrol=order.type==='patrol'&&unit.current?.type==='patrol'&&unit.current.planet===order.planet&&
     unit.current.target===order.target&&unit.current.star===order.star&&unit.mode==='patrol';
+  delete unit.guard;
+  if(unit.posture==='escort'&&order.type!=='escort'||unit.posture==='hold'&&order.type!=='hold') unit.posture='standard';
   const redirectingFlight=order.type!=='hold'&&unit.warp!=='idle';
   if(!append) unit.queue=[];
   const latched=order.type==='tow'&&unit.current?.type==='tow'&&unit.current.target===order.target&&unit.current.latched;
@@ -1585,7 +1587,7 @@ function command(unit,order,append=false) {
   unit.tripStart=null;
   if(order.type==='tow'&&!latched&&latchTow(unit,at(order.target))) return;
   if(redirectingFlight) {
-    const destination=order.planet!==undefined?planetAt(order.planet):order.star!==undefined?starAt(order.star):
+    const destination=order.type==='circuit'?order.points[order.index]:order.planet!==undefined?planetAt(order.planet):order.star!==undefined?starAt(order.star):
       order.target!==undefined?at(order.target):order;
     if(unit.warp==='decel'&&destination&&dist(unit,destination)>410) {unit.warp='cruise';unit.warpTime=0;}
   } else cancelWarp(unit);
@@ -2380,6 +2382,7 @@ function applyDamage(attacker,target,damage,kind) {
   target.shield-=absorbed;
   if(attacker) {
     const attackerFaction=faction(attacker.owner);
+    if(!p.human&&visibleEntity(p.id,attacker)) remember(p,attacker.owner,"raid",target.structure?-3:-1);
     attackerFaction.combatScore=(attackerFaction.combatScore||0)+absorbed+Math.min(target.hp,damageToHull);
     p.combatSignal={x:target.x,y:target.y,time:game.time,attacker:attacker.owner};
     const humanCombat=(p.human||attackerFaction.human)&&hostile(attacker.owner,target.owner);
@@ -2395,7 +2398,7 @@ function applyDamage(attacker,target,damage,kind) {
       runtime.nextAttackAlert=game.time+9;
       if(game.config.lan) p.nextAttackAlert=runtime.nextAttackAlert;
       const name=target.structure?BUILD[target.kind].name:unitName(p.civ,target.kind);
-      notifyPlayer(p.id,'Ataque inimigo · '+name+' sob fogo.','warn','attack','Militar');
+      notifyPlayer(p.id,'Ataque inimigo · '+name+' sob fogo · '+sectorName(target),'warn','attack','Militar');
     }
   }
   target.hp-=damageToHull;
@@ -2515,10 +2518,10 @@ function combatRange(entity) {
   const p=faction(entity.owner);
   return (defFor(entity).reach||0)*(p.civ===3?1.13:1)*(entity.kind==='turret'&&p.tech.targeting?1.15:1);
 }
-function acquire(entity,rangeLimit,excluded=null) {
+function acquire(entity,rangeLimit,excluded=null,sensorsOnly=false) {
   let best=null,distance=rangeLimit;
   for(const meteor of game.meteors) {
-    if(meteor===excluded||!alive(meteor)) continue;
+    if(sensorsOnly||meteor===excluded||!alive(meteor)) continue;
     const approach=dist(entity,meteor)-meteor.r;
     if(approach<distance) {best=meteor;distance=approach;}
   }
@@ -2532,7 +2535,7 @@ function acquire(entity,rangeLimit,excluded=null) {
     targets=group.get(entity.owner);
   }
   for(const other of targets) {
-    if(other===excluded||entity.owner===other.owner||other.warp==='cruise') continue;
+    if(other===excluded||entity.owner===other.owner||sensorsOnly&&!visibleEntity(entity.owner,other)||other.warp==='cruise') continue;
     const dx=entity.x-other.x,dy=entity.y-other.y;
     if(dx*dx+dy*dy>=(distance+other.r)**2||!attackable(entity,other)) continue;
     const d=dist(entity,other)-other.r;
@@ -2750,6 +2753,54 @@ function seekRepair(worker,player) {
   }
   if(closest) command(worker,{type:'repair',target:closest.id,automatic:true});
 }
+function tacticalMotion(u,dt) {
+  const mode=u.posture;
+  if(!mode||mode==='standard'||mode==='hold') return false;
+  if(mode==='escort'&&!u.current) {u.posture='standard';return false;}
+  if(mode==='retreat'&&u.hp<=u.maxHp*.25&&u.current?.type!=='withdraw') {
+    const base=buildingsOf(u.owner).filter(b=>alive(b)&&b.kind==='base'&&b.build>=1)
+      .sort((a,b)=>dist(u,a)-dist(u,b))[0];
+    if(base) command(u,{type:'withdraw',target:base.id});
+  }
+  const order=u.current;
+  if(order?.type==='withdraw') {
+    const base=at(order.target);
+    if(!alive(base)||base.owner!==u.owner||u.hp>u.maxHp*.25) finish(u);
+    else navigate(u,base,dt,base.r+60);
+    return true;
+  }
+  if(order?.type==='escort') {
+    const leader=at(order.target);
+    if(!alive(leader)||!ally(u.owner,leader.owner)||!visibleEntity(u.owner,leader)) {
+      u.posture='standard';finish(u);
+    } else if(dist(u,leader)>120) navigate(u,leader,dt,85);
+    else {cancelWarp(u);u.travelSpeed=0;u.nav=null;}
+    return true;
+  }
+  if(order&&order.type!=='circuit') {delete u.guard;return false;}
+  if(!['aggressive','defensive','passive'].includes(mode)||u.warp!=='idle') return false;
+  const guard=u.guard??={x:u.x,y:u.y};
+  const range=combatRange(u),radius=visionRadius(u);
+  const foe=acquire(u,radius,null,true);
+  if(foe&&!foe.meteor&&visibleEntity(u.owner,foe)) {
+    if(mode==='passive') {
+      const angle=Math.atan2(u.y-foe.y,u.x-foe.x);
+      navigate(u,{x:u.x+400*Math.cos(angle),y:u.y+400*Math.sin(angle)},dt);
+      return true;
+    }
+    if(mode==='aggressive'||dist(guard,foe)<range+180) {
+      if(dist(u,foe)>range+foe.r) navigate(u,foe,dt,range*.88);
+      else u.travelSpeed=0;
+      return true;
+    }
+  }
+  if(mode==='defensive'&&!order&&dist(u,guard)>40) {
+    navigate(u,guard,dt,32);
+    return true;
+  }
+  if(order) delete u.guard;
+  return false;
+}
 function updateUnit(unit,dt,formation=null) {
   if(!alive(unit)||faction(unit.owner).defeated) return;
   if(!shipOperational(unit)) {
@@ -2773,11 +2824,12 @@ function updateUnit(unit,dt,formation=null) {
     } else explore(unit);
   }
   if(!unit.current&&unit.autoRepair&&game.time>=unit.wake) seekRepair(unit,p);
-  if(formation?.pending) {unit.travelSpeed=0;return;}
+  if(formation?.pending&&!(unit.posture==='retreat'&&unit.hp<=unit.maxHp*.25)) {unit.travelSpeed=0;return;}
   const order=unit.current;
-  if(formation?.positions) {
+  const automatic=def.attack&&tacticalMotion(unit,dt);
+  if(!automatic&&formation?.positions) {
     if(flyInFormation(unit,formation,dt)) finish(unit);
-  } else if(order) switch(order.type) {
+  } else if(!automatic&&order) switch(order.type) {
     case 'returnRelief':if(unit.returnLoad) returnReliefCargo(unit,p,dt);else finish(unit);break;
     case 'relief':advanceRelief(unit,order,dt);break;
     case 'move': if(navigate(unit,order,dt,6,formation)) finish(unit); break;
@@ -2790,6 +2842,14 @@ function updateUnit(unit,dt,formation=null) {
       break;
     }
     case 'tow': towStructure(unit,order,dt);break;
+    case 'circuit': {
+      const point=order.points[order.index];
+      if(navigate(unit,point,dt,22)) {
+        if(unit.queue.length) finish(unit);
+        else order.index=(order.index+1)%order.points.length;
+      }
+      break;
+    }
     case 'hold': break;
     case 'patrol': patrolOrbit(unit,order,dt);break;
     case 'gather': gather(unit,order,dt); break;
@@ -2844,7 +2904,7 @@ function updateUnit(unit,dt,formation=null) {
     }
     case 'trade': tradeTrip(unit,order,dt);break;
   }
-  if(def.attack&&unit.attackAt<=game.time&&unit.warp==='idle'&&weaponsReady(unit)&&order?.type!=='assimilate'&&order?.type!=='attack') {
+  if(def.attack&&unit.posture!=='passive'&&unit.attackAt<=game.time&&unit.warp==='idle'&&weaponsReady(unit)&&order?.type!=='assimilate'&&order?.type!=='attack') {
     const target=acquire(unit,combatRange(unit));
     if(target) fireAt(unit,target);
   }
@@ -2967,7 +3027,7 @@ function createRelief(p,evacuation) {
   }
   p.relief={from:from.id,to:to?.id??null,distance,give,cost,receive,reward,ends:game.time+(to?420:300),ship:null,picked:false};
   notifyPlayer(p.id,'Alerta verde · '+(to?'Evacuação de '+from.name+' para '+to.name:from.name+' solicita '+cost+' '+RES[give].short)+
-    ' · Recompensa de '+reward+' '+RES[receive].short+'.','survey','scan');
+    ' · Setor '+sectorName(from)+' · Recompensa de '+reward+' '+RES[receive].short+'.','survey','scan');
 }
 function dispatchRelief(p,ship,ends) {
   const job=p.relief;
@@ -3098,6 +3158,7 @@ function fleetRouteBudget(flights) {
 }
 function tick(dt) {
   game.time+=dt;
+  expireAgreements();
   for(const p of game.players) if(p.offers?.length) {
     p.offers=p.offers.filter(o=>{
       const from=faction(o.from);

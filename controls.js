@@ -1,3 +1,21 @@
+function sendDoctrine(mode,data={}) {
+  const ships=selectedShips().filter(u=>UNIT[u.kind].attack).map(u=>u.id);
+  const action={type:'doctrine',mode,ships,...data};
+  if(!ships.length||!gameAction('doctrine',action,()=>applyLanAction(human().id,action))) {
+    toast('Verifique a seleção e o destino.','warn');return false;
+  }
+  setMode(null);refreshHud(true);return true;
+}
+function updateCircuitBar() {
+  const points=ui.mode.points;
+  ui.miniDirty=true;
+  $('undoPoint').disabled=!points.length;
+  $('startCircuit').disabled=!points.some(q=>dist(points[0],q)>30);
+  $('startCircuit').textContent='Patrulhar · '+points.length+'/12';
+}
+$('undoPoint').onclick=()=>{ui.mode.points.pop();updateCircuitBar();};
+$('startCircuit').onclick=()=>sendDoctrine('circuit',{points:ui.mode.points});
+$('cancelCircuit').onclick=()=>setMode(null);
 function clickedEntities(point,hitPixels=13) {
   const radius=Math.max(28,hitPixels/view.zoom);
   return runtime.dynamicGrid.near(point,radius+465).filter(entity=>alive(entity)&&visibleEntity(human().id,entity)&&
@@ -205,6 +223,16 @@ function openAnchorPlanetOrbit(ships,planet,append) {
   return true;
 }
 function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlanets,touch=false,starsVisible=ui.worldStars) {
+  if(explicit==='circuit') {
+    const points=ui.mode.points;
+    if(points.length<12) points.push({x:clamp(point.x,0,game.size),y:clamp(point.y,0,game.size)});
+    updateCircuitBar();return false;
+  }
+  if(explicit==='escort') {
+    const leader=clickedEntities(point).find(u=>!u.structure&&!ui.selected.has(u.id)&&ally(human().id,u.owner));
+    if(!leader) {toast('Escolha outra nave própria ou aliada.','warn');return false;}
+    return sendDoctrine('escort',{target:leader.id});
+  }
   if(explicit==='context') explicit=null;
   const p=human();
   const chosen=selectedEntities();

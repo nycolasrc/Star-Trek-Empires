@@ -341,3 +341,19 @@ class Sectors {
   }
   near(point,radius) { return this.box(point.x-radius,point.y-radius,point.x+radius,point.y+radius); }
 }
+
+const POSTURES={
+  standard:['Padrão','Mantém o comportamento original.'],
+  aggressive:['Agressivo','Persegue hostis detectados dentro dos sensores.'],
+  defensive:['Defensivo','Intercepta ameaças próximas e retorna ao ponto protegido.'],
+  passive:['Passivo','Evita ameaças quando livre e não dispara automaticamente.'],
+  hold:['Manter posição','Interrompe o movimento e dispara apenas em alcance.'],
+  escort:['Escolta','Selecione uma nave própria ou aliada para acompanhar.'],
+  retreat:['Retirada automática','Com 25% de casco ou menos, abandona a ordem e recua à base.']
+};
+const SECTOR_NAMES=['Alfa','Bravo','Charlie','Delta','Eco','Foxtrot','Golf','Hotel'];
+const sectorCount=()=>game.size>20000?8:game.size>8000?6:4;
+function sectorName(point) {
+  const n=sectorCount(),index=v=>clamp(Math.floor(v*n/game.size),0,n-1);
+  return SECTOR_NAMES[index(point.x)]+' '+(index(point.y)+1);
+}

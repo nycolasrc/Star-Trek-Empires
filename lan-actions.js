@@ -151,6 +151,37 @@ function applyLanAction(owner,action) {
   const ship=owned&&!entity.structure?entity:null;
   const building=owned&&entity.structure?entity:null;
   switch(action.type) {
+    case 'terms':return settleTerms(p,action);
+    case 'doctrine': {
+      if(!Array.isArray(action.ships)||!action.ships.length||action.ships.length>game.units.length) return false;
+      const fleet=[...new Set(action.ships)].map(at);
+      if(fleet.some(u=>!alive(u)||u.structure||u.owner!==owner||!UNIT[u.kind]?.attack)) return false;
+      const mode=action.mode,target=at(action.target);
+      if(mode==='circuit') {
+        const route=action.points;
+        if(!Array.isArray(route)||route.length<2||route.length>12||!route.every(lanPoint)||
+          !route.some(point=>dist(point,route[0])>30)) return false;
+        for(const [i,u] of fleet.entries()) {
+          const angle=i*2.39996,radius=Math.sqrt(i)*26;
+          const points=route.map(q=>navigablePoint(q.x+radius*Math.cos(angle),q.y+radius*Math.sin(angle)));
+          if(['escort','hold'].includes(u.posture)) u.posture='standard';
+          command(u,{type:'circuit',points,index:0});
+        }
+        return true;
+      }
+      if(typeof mode!=='string'||!Object.hasOwn(POSTURES,mode)) return false;
+      if(mode==='escort'&&(!alive(target)||target.structure||!UNIT[target.kind]||fleet.includes(target)||
+        !ally(owner,target.owner)||!visibleEntity(owner,target))) return false;
+      for(const u of fleet) {
+        u.posture=mode;
+        delete u.guard;
+        u.queue=[];
+        finish(u);
+        if(mode==='hold') command(u,{type:'hold'});
+        if(mode==='escort') command(u,{type:'escort',target:target.id});
+      }
+      return true;
+    }
     case 'cancelRelief':return cancelRelief(p,action.ends);
     case 'relief':return dispatchRelief(p,ship,action.ends);
     case 'cheatResources':return grantCheatResources(p);
@@ -257,6 +288,11 @@ function applyLanAction(owner,action) {
         notifyPlayer(owner,other.name+' recebeu os recursos e aceitou a aliança.');
       }
       if(other.standingOrders?.sender===owner) other.standingOrders=null;
+      if(!other.human) {
+        if(other.aiGoals.truce?.with===owner) delete other.aiGoals.truce;
+        if(ally(owner,other.id)) remember(other,owner,'betrayal',-5);
+        remember(other,owner,action.relation,action.relation==='enemy'?-3:action.relation==='ally'?2:1);
+      }
       game.relations[keyFor(owner,other.id)]=action.relation;
       if(other.human) for(const [a,b] of [[p,other],[other,p]])
         notifyPlayer(a.id,(action.relation==='enemy'?'Guerra':'Neutralidade')+' · '+b.name);

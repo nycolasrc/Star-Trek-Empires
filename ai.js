@@ -82,6 +82,12 @@ function aiTargets(player,fleet,base) {
     if(player.civ===1&&(target.kind==='post'||target.kind==='worker')) value+=220;
     if(player.civ===3&&target.hp<target.maxHp*.75) value+=120;
     if(player.civ===2&&!target.structure&&target.hp<target.maxHp*.3) value+=195;
+    const goals=player.aiGoals;
+    if(STRATEGIES[player.civ].targets.includes(target.kind)) value+=105;
+    if(goals.pact?.against===target.owner) value+=360;
+    if(goals.flank&&target.structure&&defFor(target).attack) value-=170;
+    if(goals.expand&&['worker','post'].includes(target.kind)) value+=155;
+    value-=(goals.history?.[target.owner]?.trust||0)*16;
     return value-dist(base,target)*.07;
   };
   return [...candidates.values()].sort((a,b)=>score(b)-score(a));
@@ -216,6 +222,7 @@ function sendTribute(from,deliveries) {
   for(const {to,amounts} of deliveries) {
     const other=faction(to);
     amounts.forEach((n,i)=>other.bank[i]+=n);
+    remember(other,from.id,"aid",2);
     const summary=amounts.map((n,i)=>n?number(n)+' '+RES[i].short.toLowerCase():'').filter(Boolean).join(', ');
     notifyPlayer(to,from.name+' enviou '+summary+'.');
   }
@@ -227,6 +234,7 @@ function transferResources(from,to,r,quantity) {
   if(!RES[r]||!ally(from.id,to.id)||from.id===to.id||!game.config.commerce||quantity<=0||from.bank[r]<quantity) return false;
   from.bank[r]-=quantity;
   to.bank[r]+=quantity;
+  remember(to,from.id,"aid",2);
   notifyPlayer(to.id,from.name+' enviou '+number(quantity)+' · '+RES[r].name.toLowerCase()+'.','info');
   return true;
 }
@@ -241,7 +249,7 @@ function aiCooperation(player,fleet,scouts) {
       const sender=faction(orders.sender);
       const r=[0,1,2,3].filter(i=>player.bank[i]>=175).sort((a,b)=>sender.bank[a]-sender.bank[b])[0]??-1;
       if(!hasMarket(player)) notifyPlayer(sender.id,player.name+' precisa de um Centro Comercial para enviar recursos.','warn');
-      else if(r>=0) transferResources(player,sender,r,Math.min(150,Math.floor(player.bank[r]*.28)));
+      else if(r>=0) transferResources(player,sender,r,Math.min(150+10*(player.aiGoals.history?.[sender.id]?.trust||0),Math.floor(player.bank[r]*.28)));
       else notifyPlayer(sender.id,player.name+' está com reservas insuficientes.','warn');
       player.standingOrders=null;
       return false;
@@ -285,7 +293,8 @@ function aiCooperation(player,fleet,scouts) {
     return true;
   }
   if(game.config.commerce&&friends.length&&game.time>(player.civ===FERENGI?60:90)&&game.time>(player.aiGoals.trade||0)) {
-    const friend=friends.sort((a,b)=>dist(a,player)-dist(b,player))[0];
+    const priority=q=>dist(q,player)-(player.aiGoals.history?.[q.id]?.trust||0)*450;
+    const friend=friends.sort((a,b)=>priority(a)-priority(b))[0];
     const savings=[750,800,475,260];
     const resource=player.bank.findIndex((value,index)=>value>savings[index]&&friend.bank[index]<140);
     if(resource>=0) transferResources(player,friend,resource,100);
@@ -476,6 +485,7 @@ function updateAI(player) {
   const targets=[Math.max(450,ageCost[0]),Math.max(230,reserve,ageCost[1]),Math.max(110,ageCost[2]),Math.max(65,ageCost[3])];
   const meteors=aiMeteorThreats(base);
   const visible=aiTargets(player,fleet,base);
+  assessFront(player,fleet,base,visible);
   const nearThreat=visible.find(e=>(e.structure?BUILD[e.kind]:UNIT[e.kind]).attack&&dist(e,base)<690);
   const attacked=nearThreat||player.combatSignal&&game.time-player.combatSignal.time<28;
   const pressure=Boolean(attacked||meteors.some(({eta})=>eta<26));
@@ -528,7 +538,8 @@ function updateAI(player) {
   const workingLimit=Math.min(player.stage===1?6:savingForStage?5+player.stage:7+player.difficulty*3+(player.civ===2?2:0)+Math.floor(game.time/135),
     Math.floor(game.config.pop*.42));
   const queuedWorkers=base.queue.filter(task=>task.key==='worker').length;
-  const defenseMinimum=pressure?(admiral?5:3):admiral?3:player.civ===1?2:1;
+  const defenseMinimum=(pressure?(admiral?5:3):admiral?3:player.civ===1?2:1)+
+    STRATEGIES[player.civ].reserve+(goals.reinforce?2:0);
   const yard=buildings.find(b=>b.kind==='shipyard'&&b.build>=1&&b.queue.length<2);
   const queuedDefense=buildings.flatMap(b=>b.queue).filter(task=>task.key==='frigate').length;
   const defenseCost=costFor(player,'unit','frigate');
@@ -771,7 +782,7 @@ function updateAI(player) {
     if(survivors.length) moveFleet(survivors,navigablePoint(base.x+180,base.y),'move');
     return;
   }
-  const threshold=Math.max(2,[8,6,5,3][player.difficulty]-(player.civ===1?3:player.civ===2?-1:0));
+  const threshold=Math.max(2,[8,6,5,3][player.difficulty]+STRATEGIES[player.civ].threshold+(goals.reinforce?1:0)-(goals.pact?2:0));
   const cooperating=game.players.some(p=>p.id!==player.id&&ally(p.id,player.id)&&p.aiGoals.attack&&
     game.time-p.aiGoals.attack.time<16&&dist(p.aiGoals.attack,base)<game.size*.62);
   if(critical&&(rivalMother||nearThreat||fleet.length>=threshold||emergency||cooperating)) {
@@ -811,4 +822,119 @@ function updateAI(player) {
       command(escort,{type:'attackMove',x:working.x,y:working.y});
     }
   }
+}
+
+const STRATEGIES=[
+  {name:'Proteção coletiva',reserve:1,threshold:1,targets:['frigate','tactical','heavy']},
+  {name:'Ofensiva rápida',reserve:0,threshold:-3,targets:['post','worker','shipyard']},
+  {name:'Assimilação',reserve:0,threshold:1,targets:['cruiser','heavy','flagship']},
+  {name:'Emboscada',reserve:0,threshold:0,targets:['watch','scout','worker']},
+  {name:'Defesa comercial',reserve:1,threshold:2,targets:['market','science','post']}
+];
+function remember(p,id,event,delta) {
+  if(!p||p.human||p.id===id) return;
+  const history=p.aiGoals.history??={};
+  const item=history[id]??={trust:0};
+  if(event==='raid'&&game.time-(item.raid??-Infinity)<25) return;
+  item[event]=game.time;
+  item.trust=clamp(item.trust+delta,-10,10);
+}
+function freeDiplomacy() {
+  return !game.config.locked&&game.config.diplomacy&&!game.mission&&
+    !['horde','sudden','suddenBase'].includes(game.config.victory);
+}
+function assessFront(player,fleet,base,visible) {
+  const goals=player.aiGoals;
+  const reports=goals.reports??={};
+  // Only count simultaneous sensor contacts. Old estimates expire.
+  const groups=new Map();
+  for(const e of visible) {
+    if(!groups.has(e.owner)) groups.set(e.owner,{time:game.time,ships:0,forts:0,industry:0});
+    const row=groups.get(e.owner);
+    if(defFor(e).attack) e.structure?row.forts++:row.ships++;
+    else if(['worker','post','market','base'].includes(e.kind)) row.industry++;
+  }
+  for(const [id,row] of groups) reports[id]=row;
+  const recent=game.players.filter(q=>!q.defeated&&hostile(player.id,q.id)&&
+    reports[q.id]&&game.time-reports[q.id].time<55);
+  for(const row of groups.values()) row.own=fleet.length;
+  goals.reinforce=recent.some(q=>reports[q.id].ships>Math.max(2,fleet.length));
+  goals.flank=recent.some(q=>reports[q.id].forts>=2);
+  goals.expand=recent.some(q=>reports[q.id].industry>=4);
+  if(!freeDiplomacy()||game.time<120||player.standingOrders) return;
+  for(const rival of recent) {
+    const strength=reports[rival.id].ships;
+    const trust=goals.history?.[rival.id]?.trust||0;
+    if(strength>=Math.max(5,fleet.length*2+1)&&!goals.pact&&game.time>=(goals.pactAfter||0)) {
+      const partner=game.players.find(q=>!q.human&&!q.defeated&&q!==player&&opposed(player.id,q.id)&&
+        hostile(q.id,rival.id)&&!q.aiGoals.pact&&game.time>=(q.aiGoals.pactAfter||0)&&
+        (q.aiGoals.history?.[player.id]?.trust||0)>-6&&(goals.history?.[q.id]?.trust||0)>-6&&
+        game.time-q.aiGoals.reports?.[rival.id]?.time<55&&
+        q.aiGoals.reports[rival.id].ships>=Math.max(5,2*q.aiGoals.reports[rival.id].own+1));
+      if(partner) {
+        for(const [a,b] of [[player,partner],[partner,player]]) {
+          a.aiGoals.pact={with:b.id,against:rival.id,ends:game.time+120};
+          a.aiGoals.pactAfter=game.time+210;
+        }
+        game.relations[keyFor(player.id,partner.id)]='neutral';
+        notifyPlayer(rival.id,player.name+' e '+partner.name+' formaram uma coalizão contra você por 2 min.','warn','warn','Diplomacia');
+      }
+    }
+    if(!rival.human||rival.terms||game.time<(goals.nextTerms||0)||goals.pact||
+       fleet.length>2||strength<4||base.hp/base.maxHp>(player.civ===1?.14:.32)+trust*.01||
+       !visible.some(e=>e.owner===rival.id&&defFor(e).attack&&dist(e,base)<800)) continue;
+    const amount=Math.min(400,Math.floor(player.bank[0]*.5));
+    rival.terms={from:player.id,ends:game.time+45,amount,alliance:trust>=2};
+    goals.nextTerms=game.time+240;
+    notifyPlayer(rival.id,player.name+' propõe rendição ou neutralidade.','info','info','Diplomacia');
+  }
+}
+function expireAgreements() {
+  for(const a of game.players) {
+    const t=a.terms;
+    if(t&&(a.defeated||faction(t.from)?.defeated||!opposed(a.id,t.from)||game.time>=t.ends)) delete a.terms;
+    const truce=a.aiGoals?.truce;
+    if(truce&&game.time>=truce.ends) {
+      const key=keyFor(a.id,truce.with);
+      if(game.relations[key]==='neutral'&&!a.defeated&&!faction(truce.with).defeated) {
+        game.relations[key]='enemy';
+        notifyPlayer(truce.with,'Fim do cessar-fogo · '+a.name,'warn');
+      }
+      delete a.aiGoals.truce;
+    }
+    const pact=a.aiGoals?.pact;
+    if(!pact) continue;
+    const b=faction(pact.with),r=faction(pact.against);
+    if(!a.defeated&&!b.defeated&&!r.defeated&&game.time<pact.ends&&opposed(a.id,r.id)&&opposed(b.id,r.id)) continue;
+    if(game.relations[keyFor(a.id,b.id)]==='neutral') game.relations[keyFor(a.id,b.id)]='enemy';
+    delete a.aiGoals.pact;delete b.aiGoals.pact;
+    notifyPlayer(r.id,'Coalizão encerrada · '+a.name+' e '+b.name+'.');
+  }
+}
+function settleTerms(p,action) {
+  const t=p.terms;
+  if(!freeDiplomacy()||!t||t.from!==action.from||t.ends!==action.ends||t.ends<=game.time||
+    !['decline','yield','peace','truce','ally'].includes(action.answer)||action.answer==='ally'&&!t.alliance) return false;
+  const ai=faction(t.from);
+  if(!ai||ai.human||ai.defeated||!opposed(p.id,ai.id)) return false;
+  delete p.terms;
+  if(action.answer==='yield') surrenderPlayer(ai.id);
+  else if(action.answer==='truce') {
+    game.relations[keyFor(p.id,ai.id)]='neutral';
+    ai.aiGoals.truce={with:p.id,ends:game.time+120};
+    remember(ai,p.id,'truce',1);
+    notifyPlayer(p.id,'Cessar-fogo por 2 minutos · '+ai.name);
+  } else if(action.answer==='ally') {
+    game.relations[keyFor(p.id,ai.id)]='ally';
+    remember(ai,p.id,'ally',3);
+    runtime.layoutVersion++;updateVision();
+    notifyPlayer(p.id,'Aliança estabelecida · '+ai.name);
+  } else if(action.answer==='peace') {
+    const paid=Math.min(ai.bank[0],t.amount);
+    ai.bank[0]-=paid;p.bank[0]+=paid;
+    game.relations[keyFor(p.id,ai.id)]='neutral';
+    remember(ai,p.id,'mercy',4);
+    notifyPlayer(p.id,'Neutralidade com '+ai.name+' · +'+number(paid)+' ligas.');
+  } else remember(ai,p.id,'refused',-2);
+  return true;
 }

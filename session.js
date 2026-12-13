@@ -317,7 +317,15 @@ function validSnapshot(candidate) {
   if(candidate.players.some(p=>p.rememberedBuildings!==undefined&&(!Array.isArray(p.rememberedBuildings)||
     p.rememberedBuildings.some(b=>!b||!ids.has(b.owner)||!Object.hasOwn(BUILD,b.kind)||!Number.isInteger(b.id)||
       ![b.x,b.y,b.r,b.build].every(Number.isFinite)||b.r<=0||b.build<0||b.build>1)))) return false;
+  const badRoute=o=>o?.type==='circuit'&&(!Array.isArray(o.points)||o.points.length<2||o.points.length>12||
+    !Number.isInteger(o.index)||o.index<0||o.index>=o.points.length||
+    o.points.some(q=>!q||![q.x,q.y].every(v=>Number.isFinite(v)&&v>=0&&v<=candidate.size)));
+  if(candidate.players.some(p=>p.terms&&(!ids.has(p.terms.from)||!Number.isFinite(p.terms.ends)||
+      !Number.isFinite(p.terms.amount)||p.terms.amount<0)||
+      p.aiGoals?.pact&&(!ids.has(p.aiGoals.pact.with)||!ids.has(p.aiGoals.pact.against))||
+      p.aiGoals?.truce&&!ids.has(p.aiGoals.truce.with))) return false;
   if(candidate.units.some(e=>!entityShape(e)||!UNIT[e.kind]||
+    e.posture!==undefined&&!Object.hasOwn(POSTURES,e.posture)||badRoute(e.current)||e.queue.some(badRoute)||
     (e.returnLoad&&(e.kind!=='apollo'||!Number.isInteger(e.returnLoad.resource)||!RES[e.returnLoad.resource]||
       !Number.isInteger(e.returnLoad.amount)||e.returnLoad.amount<1||e.returnLoad.amount>300))||
     (e.stellarSlow!==undefined&&(!Number.isFinite(e.stellarSlow?.until)||
@@ -636,7 +644,7 @@ function showDiplomacy() {
         gem(i)+'<b>0</b></button><button class="tribute-minus" data-resource="'+i+'" aria-label="Retirar 100 de '+label+'" title="Retirar 100">−</button></div>';
     }).join(''):'<span class="tribute-empty">'+(other.defeated?'Civilização eliminada':!game.config.commerce?'Comércio desativado':'Somente aliados')+'</span>';
     return '<div class="tribute-row" data-recipient="'+other.id+'"><div class="tribute-player"><strong style="border-color:'+safe(other.color)+'">'+safe(other.name)+'</strong>'+
-      '<small>'+safe(CIVS[other.civ].name)+' · '+(other.defeated?'Derrotado':labels[relation])+'</small></div>'+
+      '<small>'+safe(CIVS[other.civ].name)+' · '+(other.defeated?'Derrotado':labels[relation])+(!other.human?' · '+STRATEGIES[other.civ].name:'')+'</small></div>'+
       '<div class="tribute-actions">'+contact+changes+'</div><div class="tribute-resources">'+resources+'</div></div>';
   }).join('');
   const stock=RES.map((r,i)=>'<div>'+gem(i)+'<span>'+r.short+'</span><b data-stock="'+i+'"></b></div>').join('');
@@ -876,9 +884,28 @@ function measureFrame(start,simEnd,networked) {
     networked?'LAN · simulação no servidor':'Simulação '+avg(m.sim)+' ms   IA '+avg(m.ai)+' ms',
     game.units.length+' naves · '+game.players.length+' civilizações',
     game.planets.length+' planetas · '+runtime.dynamicGrid.cells.size+' setores ativos',
+    'Efeitos · '+(['completos','reduzidos','mínimos'][runtime.detail||0]),
     networked?'Dados da visão local':'Salvamento · '+(runtime.saveMode||'aguardando')
   ].join('\n');
   runtime.monitor=null;
+}
+// Use sustained frame windows. Manual preferences remain the upper bound.
+function adjustDetail(now) {
+  if(!prefs.adaptive||document.hidden) {runtime.detail=0;runtime.windowFPS=null;return;}
+  const sample=runtime.windowFPS??={since:now,last:now,frames:0,good:0};
+  if(now-sample.last>1000) {runtime.windowFPS=null;return;}
+  sample.last=now;
+  sample.frames++;
+  const elapsed=now-sample.since;
+  if(elapsed<1800) return;
+  const fps=sample.frames*1000/elapsed;
+  const target=Math.min(prefs.fps,60);
+  let level=runtime.detail||0;
+  sample.good=fps>=target*.9?sample.good+1:0;
+  if(fps<target*.74) level=Math.min(2,level+1);
+  else if(sample.good>=3) {level=Math.max(0,level-1);sample.good=0;}
+  runtime.detail=level;
+  sample.frames=0;sample.since=now;
 }
 function frame(now) {
   if(backgroundTimer!==null) {
@@ -892,6 +919,7 @@ function frame(now) {
   previousFrame=now;renderTime+=elapsed;
   if(game&&!$('operation').hidden) {
     const networked=isLanGame();
+    adjustDetail(now);
     const measuring=!$('performancePanel').hidden;
     const start=measuring?performance.now():0;
     if(measuring) runtime.monitor??={start,frames:0,sim:0,draw:0,peak:0,ai:0};

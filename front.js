@@ -4,7 +4,7 @@ const storage = {
   set(key,value) { try {localStorage.setItem(key,value);return true;} catch {return false;} }
 };
 const animateByDefault=!matchMedia('(prefers-reduced-motion: reduce)').matches;
-let prefs={autosave:true,fps:60,planetFrames:14,starFrames:12,particles:100,explosions:100,miniRate:1,sound:true,motion:animateByDefault,planetMotion:true,theme:true,mouseBack:true,mouseForward:true};
+let prefs={adaptive:true,autosave:true,fps:60,planetFrames:14,starFrames:12,particles:100,explosions:100,miniRate:1,sound:true,motion:animateByDefault,planetMotion:true,theme:true,mouseBack:true,mouseForward:true};
 try {Object.assign(prefs,JSON.parse(storage.get('meridiano-prefs')||'{}'));} catch {}
 let lobby={...DEFAULTS};
 const newLobbySeed=()=>Math.random().toString(36).slice(2,12).toUpperCase();
@@ -190,7 +190,7 @@ function showLibrary(page) {
     contents='<article class="pane"><h3>Preferências</h3><div class="toggles">'+[['sound','Efeitos sonoros'],['motion','Animações do fundo e da câmera'],
       ['autosave','Salvamento automático a cada 5 minutos (individual)'],
       ['planetMotion','Rotação de planetas e estrelas'],
-      ['theme','Cores da civilização no painel']].map(([key,label])=>'<label><input type="checkbox" data-pref="'+key+'"'+(prefs[key]?' checked':'')+'>'+label+'</label>').join('')+'</div><button data-page="shortcuts">Configurar atalhos</button></article>'+graphicsSettings()+soundSettingsMarkup();
+      ['adaptive','Qualidade gráfica adaptativa'],['theme','Cores da civilização no painel']].map(([key,label])=>'<label><input type="checkbox" data-pref="'+key+'"'+(prefs[key]?' checked':'')+'>'+label+'</label>').join('')+'</div><button data-page="shortcuts">Configurar atalhos</button></article>'+graphicsSettings()+soundSettingsMarkup();
   } else if(page==='campaign') {
     contents=CAMPAIGNS.map((mission,i)=>'<article class="pane mission-card"><h3>'+mission.name+'</h3><p>'+mission.desc+
       '</p><button class="secondary" data-mission="'+i+'">Jogar operação <span aria-hidden="true">→</span></button></article>').join('');

@@ -1454,3 +1454,13 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
   background:#071725ed;color:#bcf4e1;border:1px solid #357678;border-radius:5px;
   padding:9px 12px;white-space:pre;font:12px/1.5 monospace;
 }
+
+#postures{display:grid;gap:6px}
+#postures button{text-align:left;padding:8px 12px;white-space:normal}
+#postures small{display:block;font-size:13px;margin-top:3px}
+#postures button[aria-pressed=true]{border-color:#76edbe;color:#9cf4cc}
+#circuitBar{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:14;white-space:nowrap;background:#0c1b29;padding:4px;border-radius:6px}
+#circuitBar button{padding:6px;font-size:13px}
+#startCircuit:enabled{background:#92eebc;color:#102434}
+
+#sectorReadout{position:absolute;left:10px;bottom:8px;font:12px monospace;pointer-events:none;color:#abd6ec;background:#071525dc;padding:4px 7px;border-radius:4px}

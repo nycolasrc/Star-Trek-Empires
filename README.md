@@ -82,3 +82,12 @@ Execute na raiz com Node.js 24 para comparar o tempo de simulação em milissegu
 - `node tools/benchmark.js 10` simula cerca de 20 minutos no Universo Profundo com sete IAs e um jogador inativo.
 - `node tools/benchmark.js 10 --fleet` adiciona 2.000 fragatas em deslocamento, acima dos limites normais, durante 300 passos.
 - Troque 10 por 1 para comparar com o mapa pequeno.
+
+## Comando e estratégia na versão 1.2.0
+
+- Selecione naves militares e abra **Postura**. A troca substitui as ordens atuais. O padrão mantém a lógica anterior. Agressivo persegue contatos, Defensivo protege uma área e Passivo evita confrontos quando livre. Manter posição atira em alcance. Para Escolta, clique em outra nave sua ou aliada. Retirada automática interrompe a ordem com até 25% de casco e procura a Estação de Comando mais próxima.
+- Para uma **Patrulha**, marque de 2 a 12 pontos no mapa ou minimapa e clique em Patrulhar. A última etapa retorna à primeira. Uma nova ordem direta substitui a rota. Uma ordem enfileirada começa no próximo ponto. A patrulha orbital anterior continua disponível.
+- A grade de setores usa de 4 a 8 colunas e linhas conforme o tamanho da galáxia. A1 corresponde a Alfa 1. Consulte o setor sob o cursor e os alertas de ataque.
+- Cada civilização tem prioridades militares distintas. A IA avalia forças, instalações e atividade econômica observadas nos últimos 55 segundos. O histórico de ataques identificados, ajuda, alianças e rupturas vale durante a partida e acompanha o salvamento.
+- Para ver coalizões e propostas de rendição, habilite a diplomacia e desbloqueie as equipes. Esses eventos podem ocorrer após dois minutos, fora de campanhas, Horda, Nave-mãe e Base súbita. Duas IAs ameaçadas podem suspender as hostilidades entre si por até dois minutos e priorizar o rival comum, sem compartilhar visão ou vitória. Uma IA cercada e com a base em estado crítico pode propor rendição. Há 45 segundos para decidir. O pagamento por neutralidade depende das ligas disponíveis. A opção de aliança exige confiança.
+- **Qualidade gráfica adaptativa** nas configurações reduz partículas, brilhos e impactos após quedas sustentadas, com recuperação gradual. F3 mostra o nível atual. O ajuste é local e preserva a simulação.
