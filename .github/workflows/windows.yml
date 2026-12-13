@@ -28,6 +28,7 @@ jobs:
             test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
           fi
       - run: npm run dist
+      - run: node desktop/smoke.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: Cliente-Windows

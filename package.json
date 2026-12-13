@@ -1,6 +1,6 @@
 {
   "name": "star-trek-empires",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Estratégia espacial em tempo real",
   "author": "nycolasrc",
   "private": true,
@@ -9,14 +9,47 @@
     "start": "electron .",
     "dist": "electron-builder --win nsis --x64 --publish never"
   },
-  "dependencies": {"electron-updater": "6.8.11"},
-  "devDependencies": {"electron": "45.7.0", "electron-builder": "26.18.0"},
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.0"
+  },
   "build": {
     "appId": "io.github.nycolasrc.startrekempires",
     "productName": "Star Trek Empires",
-    "files": ["desktop/**","assets/home-background.jpg","assets/barlow-condensed-semibold.woff2","meridiano-estelar.html","lan-server.js","data.js","simulation.js","stellar.js","meteors.js","walls.js","game-modes.js","ai.js","lan-actions.js"],
-    "win": {"icon":"desktop/icon.ico","target":"nsis"},
-    "nsis": {"artifactName":"Star-Trek-Empires-Setup.exe","createDesktopShortcut":true,"oneClick":false,"allowToChangeInstallationDirectory":true,"deleteAppDataOnUninstall":false},
-    "publish": {"provider":"github","owner":"nycolasrc","repo":"Star-Trek-Empires"}
+    "files": [
+      "desktop/**","!desktop/smoke.cjs",
+      "assets/home-background.jpg",
+      "assets/barlow-condensed-semibold.woff2",
+      "meridiano-estelar.html",
+      "lan-server.js",
+      "data.js",
+      "simulation.js",
+      "stellar.js",
+      "meteors.js",
+      "walls.js",
+      "game-modes.js",
+      "ai.js",
+      "lan-actions.js"
+    ],
+    "win": {
+      "icon": "desktop/icon.ico",
+      "target": "nsis"
+    },
+    "nsis": {
+      "artifactName": "Star-Trek-Empires-Setup.exe",
+      "createDesktopShortcut": true,
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "nycolasrc",
+      "repo": "Star-Trek-Empires"
+    }
   }
 }
