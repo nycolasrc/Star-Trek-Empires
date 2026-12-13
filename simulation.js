@@ -2854,7 +2854,7 @@ function updateVictory() {
   } else if(goal==='conquest') {
     const other=game.players.filter(other=>!other.defeated&&other.id!==p.id);
     if(!other.length) winner='win';
-    else if(other.every(member=>ally(p.id,member.id))) {
+    else if(remaining.every(a=>remaining.every(b=>ally(a.id,b.id)))) {
       const champions=[p,...other].sort((a,b)=>(b.combatScore||0)-(a.combatScore||0)||b.totalDelivered-a.totalDelivered);
       winner=game.config.sharedWin||champions[0].id===p.id?'win':'defeat';
     }
@@ -2972,6 +2972,14 @@ function updateEvent() {
 }
 function tick(dt) {
   game.time+=dt;
+  for(const p of game.players) if(p.offers?.length) {
+    p.offers=p.offers.filter(o=>{
+      const from=faction(o.from);
+      if(!p.defeated&&!from.defeated&&game.time<o.ends) return true;
+      for(const member of [p,from]) notifyPlayer(member.id,'Proposta de aliança encerrada · '+from.name+' / '+p.name);
+      return false;
+    });
+  }
   if(game.time>=runtime.nextIndex) {
     runtime.nextIndex=game.time+.34;
     rebuildSectors();

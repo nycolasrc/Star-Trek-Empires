@@ -357,7 +357,7 @@ $('modal').addEventListener('click',async event=>{
       toast(saved?'Partida salva neste navegador.':'Armazenamento indisponível. Use Exportar salvamento.',saved?'info':'warn');
       break;
     }
-    case 'export':downloadBlob(snapshot(),'application/json','star-trek-empires-'+game.config.seed.replace(/[^a-zA-Z0-9_-]/g,'-')+'.json');break;
+    case 'export':downloadBlob(snapshot({compact:true}),'application/json','star-trek-empires-'+game.config.seed.replace(/[^a-zA-Z0-9_-]/g,'-')+'.json');break;
     case 'import':$('importSave').click();break;
     case 'leaveLan':leaveLan();break;
     case 'menu':
@@ -741,3 +741,10 @@ accessBrowserSave('readonly',games=>games.getKey(SAVE_KEY)).then(key=>{
 }).catch(()=>{});
 restoreLanInvite();
 requestAnimationFrame(frame);
+
+window.addEventListener('beforeunload',event=>{
+  if(game&&!game.result&&!$('operation').hidden) {
+    event.preventDefault();
+    event.returnValue='';
+  }
+});

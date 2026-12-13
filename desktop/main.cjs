@@ -9,15 +9,30 @@ let win,server,updating=false,playing=false;
 function status(text) {
   if(win&&!win.isDestroyed()&&!playing) win.webContents.send('status',text);
 }
-async function updates() {
+let checking=false,pending=null;
+async function checkUpdates() {
+  if(checking||updating||playing) return;
+  if(!app.isPackaged) return status('Ambiente de desenvolvimento');
+  checking=true;
+  status('Consultando atualizações…');
+  try {await autoUpdater.checkForUpdates();}
+  catch {status('Sem conexão com o GitHub. Modo offline disponível.');}
+  finally {checking=false;}
+}
+function updates() {
   autoUpdater.autoDownload=false;
   autoUpdater.autoInstallOnAppQuit=false;
   autoUpdater.allowPrerelease=false;
   autoUpdater.on('error',()=>status('Atualização indisponível. Você pode jogar offline.'));
   autoUpdater.on('update-not-available',()=>status('Jogo atualizado'));
   autoUpdater.on('download-progress',p=>status('Baixando atualização · '+Math.floor(p.percent)+'%'));
-  autoUpdater.once('update-available',async info=>{
-    if(playing||win.isDestroyed()) return;
+  autoUpdater.on('update-available',async info=>{
+    if(win.isDestroyed()||updating) return;
+    if(playing) {
+      pending=info.version;
+      win.setTitle('Star Trek Empires · Atualização '+pending+' disponível no launcher');
+      return;
+    }
     updating=true;
     try {
       const choice=await dialog.showMessageBox(win,{type:'info',title:'Atualização disponível',
@@ -31,17 +46,39 @@ async function updates() {
     } catch {status('Falha na atualização. Tente novamente ao abrir o cliente.');}
     finally {updating=false;}
   });
-  try {await autoUpdater.checkForUpdates();}
-  catch {status('Sem conexão com o GitHub. Modo offline disponível.');}
 }
-async function host() {
+async function host(target=win) {
   process.env.PORT='3000';
   server=require('../lan-server.js');
   if(!server.listening) await new Promise((resolve,reject)=>{
     server.once('error',reject);
     server.listen(3000,'0.0.0.0',()=>{server.off('error',reject);resolve();});
   });
-  await win.loadURL('http://127.0.0.1:3000/');
+  await target.loadURL('http://127.0.0.1:3000/');
+}
+function guard(window) {
+  window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  window.webContents.on('will-navigate',event=>event.preventDefault());
+  window.webContents.on('will-prevent-unload',event=>{
+    if(dialog.showMessageBoxSync(window,{message:'Fechar a partida? O progresso não salvo será perdido.',
+      buttons:['Continuar jogando','Sair'],cancelId:0,defaultId:0})===1) event.preventDefault();
+  });
+}
+function localInvite(raw) {
+  const url=new URL(raw.includes('://')?raw:'http://'+raw);
+  const [a,b]=url.hostname.split('.').map(Number);
+  if(url.protocol!=='http:'||require('node:net').isIP(url.hostname)!==4||
+    !(a===10||a===192&&b===168||a===172&&b>=16&&b<=31||a===127)||
+    url.username||url.password||url.pathname!=='/') throw Error('Convite inválido');
+  if(!url.port&&!raw.includes('://')) url.port='3000';
+  return url.href;
+}
+async function launchMenu() {
+  playing=false;
+  await win.loadFile(launcher);
+  win.webContents.send('version',app.getVersion());
+  if(pending) status('Versão '+pending+' disponível. Clique em Verificar atualizações.');
+  else checkUpdates();
 }
 if(!app.requestSingleInstanceLock()) app.quit();
 else {
@@ -53,8 +90,34 @@ else {
       backgroundColor:'#080c16',autoHideMenuBar:true,
       webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
     win.removeMenu();
-    win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
-    win.webContents.on('will-navigate',event=>event.preventDefault());
+    guard(win);
+    const gameURL=pathToFileURL(path.join(__dirname,'../meridiano-estelar.html')).href;
+    ipcMain.on('check',event=>{if(event.senderFrame?.url===home) checkUpdates();});
+    ipcMain.on('menu',event=>{
+      if(event.sender!==win.webContents||!playing) return;
+      if(server?.listening) {
+        if(dialog.showMessageBoxSync(win,{message:'Encerrar o servidor LAN e voltar ao launcher?',buttons:['Cancelar','Encerrar'],cancelId:0})!==1) return;
+        server.close();
+      }
+      launchMenu();
+    });
+    let roomWindow;
+    ipcMain.handle('network',async(event,invite)=>{
+      if(event.senderFrame?.url!==gameURL) return false;
+      if(roomWindow&&!roomWindow.isDestroyed()){roomWindow.focus();return true;}
+      try {
+        const url=invite?localInvite(invite):null;
+        roomWindow=new BrowserWindow({width:1200,height:760,parent:win,autoHideMenuBar:true,icon,
+          webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
+        guard(roomWindow);
+        roomWindow.on('closed',()=>{if(!url&&server?.listening) server.close();});
+        if(url) await roomWindow.loadURL(url);
+        else await host(roomWindow);
+        if(!url||!new URL(url).searchParams.has('lan'))
+          await roomWindow.webContents.executeJavaScript("document.querySelector('.hero-lan').click()");
+        return true;
+      } catch {roomWindow?.destroy();return false;}
+    });
     win.webContents.on('before-input-event',(event,key)=>{
       if(key.key==='F11'&&key.type==='keyDown'&&!key.isAutoRepeat){
         event.preventDefault();
@@ -67,16 +130,15 @@ else {
       try {
         if(mode==='lan') await host();
         else await win.loadFile(path.join(__dirname,'../meridiano-estelar.html'));
-        await win.webContents.executeJavaScript("document.querySelector('.download-game').textContent='Versão "+app.getVersion()+"';document.querySelector('.download-game').disabled=true");
+        win.webContents.send('version',app.getVersion());
+        if(pending) win.setTitle('Star Trek Empires · Atualização '+pending+' disponível no launcher');
       } catch {
         playing=false;
         await dialog.showMessageBox(win,{message:'Não foi possível iniciar. Para hospedar, libere a porta 3000 ou jogue offline.'});
-        await win.loadFile(launcher);
+        await launchMenu();
       }
     });
-    await win.loadFile(launcher);
-    win.webContents.send('version',app.getVersion());
-    if(app.isPackaged) updates();
-    else status('Ambiente de desenvolvimento');
+    updates();
+    await launchMenu();
   });
 }

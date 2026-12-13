@@ -402,6 +402,7 @@ async function readMessage(req) {
   fail('Mensagem LAN inválida.');
 }
 function handleMessage(input) {
+  if(input.version!==require('./package.json').version) fail('Versões incompatíveis. Atualize o jogo ou reabra o convite do anfitrião.',409);
   if(input.op==='create') return createRoom(input.name);
   const room=rooms.get(input.code);
   if(!room) fail('Sala não encontrada.',404);

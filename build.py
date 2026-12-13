@@ -4,6 +4,9 @@ from pathlib import Path
 root = Path(__file__).parent
 parts = 'data simulation stellar meteors walls game-modes ai lan-actions render map-overview pixel-art planet-art stellar-art meteor-art front interface controls shortcuts research lan audio session'.split()
 javascript = '\n\n'.join((root / (part + '.js')).read_text(encoding='utf-8') for part in parts)
+import json
+version = json.loads((root / 'package.json').read_text(encoding='utf-8'))['version']
+javascript = javascript.replace('__CLIENT_VERSION__', version)
 html = (root / 'frame.html').read_text(encoding='utf-8')
 assets = root / 'assets'
 

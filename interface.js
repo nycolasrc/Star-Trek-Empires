@@ -959,9 +959,25 @@ function applyWarpControl(value) {
   gameAction('warpLimit',{ships:ships.map(ship=>ship.id),value},()=>setFleetWarpLimit(ships,value));
   if(!isLanGame()) refreshHud(true);
 }
+function refreshOffers(player) {
+  const offer=player.offers?.[0],panel=$('offers');
+  panel.hidden=!offer||player.defeated||!!game.result;
+  if(panel.hidden) return;
+  const key=offer.from+'-'+offer.ends;
+  if(panel.dataset.offer!==key) {
+    panel.dataset.offer=key;
+    panel.innerHTML='<strong>Proposta de aliança</strong><div>'+safe(faction(offer.from).name)+' · <time></time></div>'+
+      '<button>Aceitar</button> <button>Recusar</button>';
+    panel.querySelectorAll('button').forEach((button,i)=>button.onclick=()=>{
+      if(submitLanAction({type:'allianceReply',from:offer.from,ends:offer.ends,accept:i===0})) panel.hidden=true;
+    });
+  }
+  panel.querySelector('time').textContent=clockLabel(Math.max(0,Math.ceil(offer.ends-game.time)));
+}
 function refreshHud(force=false) {
   if(!game||$('operation').hidden) return;
   const p=human();
+  refreshOffers(p);
   const entities=selectedEntities();
   const planet=ui.planet===null?null:planetAt(ui.planet);
   const meteor=at(ui.meteor);

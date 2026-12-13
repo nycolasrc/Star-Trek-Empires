@@ -218,11 +218,37 @@ function applyLanAction(owner,action) {
     case 'exchange':
       return building&&typeof action.buy==='boolean'&&marketExchange(p,building,action.resource,action.buy);
     case 'tribute':return sendTribute(p,action.deliveries);
+    case 'allianceReply': {
+      const from=faction(action.from);
+      const offer=p.offers?.find(o=>o.from===action.from&&o.ends===action.ends);
+      if(!offer||offer.ends<=game.time||!from?.human||from.defeated||game.config.locked||
+        !game.config.diplomacy||typeof action.accept!=='boolean') return false;
+      p.offers=p.offers.filter(o=>o!==offer);
+      if(action.accept) {
+        game.relations[keyFor(owner,from.id)]='ally';
+        runtime.layoutVersion++;
+        updateVision();
+      }
+      const outcome=action.accept?'Aliança aceita':'Aliança recusada';
+      notifyPlayer(owner,outcome+' · '+from.name);
+      notifyPlayer(from.id,outcome+' · '+p.name);
+      return true;
+    }
     case 'relation': {
       const other=faction(action.to);
       if(!other||other===p||other.defeated||game.config.locked||!game.config.diplomacy||
         !['ally','enemy','neutral'].includes(action.relation)) return false;
       if(game.relations[keyFor(owner,other.id)]===action.relation) return false;
+      if(action.relation==='ally'&&other.human) {
+        other.offers??=[];
+        if(other.offers.some(o=>o.from===owner)||p.offers?.some(o=>o.from===other.id)) return false;
+        other.offers.push({from:owner,ends:game.time+60});
+        notifyPlayer(owner,'Proposta de aliança enviada · '+other.name);
+        notifyPlayer(other.id,p.name+' propôs uma aliança.');
+        return true;
+      }
+      if(other.offers) other.offers=other.offers.filter(o=>o.from!==owner);
+      if(p.offers) p.offers=p.offers.filter(o=>o.from!==other.id);
       if(action.relation==='ally'&&!other.human) {
         if(action.pay!==true||!hasMarket(p)||!hasCost(p,ALLIANCE_PRICE)) return false;
         pay(p,ALLIANCE_PRICE);
@@ -231,6 +257,8 @@ function applyLanAction(owner,action) {
       }
       if(other.standingOrders?.sender===owner) other.standingOrders=null;
       game.relations[keyFor(owner,other.id)]=action.relation;
+      if(other.human) for(const [a,b] of [[p,other],[other,p]])
+        notifyPlayer(a.id,(action.relation==='enemy'?'Guerra':'Neutralidade')+' · '+b.name);
       runtime.layoutVersion++;updateVision();return true;
     }
     case 'coordinate': {

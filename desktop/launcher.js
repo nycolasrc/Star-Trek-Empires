@@ -1,4 +1,13 @@
 const statusLine=document.getElementById('status');
+const check=document.getElementById('check');
+check.hidden=!window.client;
+check.onclick=()=>window.client.check();
+const bar=document.getElementById('progress');
+new MutationObserver(()=>{
+  const match=statusLine.textContent.match(/(\d+)%/);
+  bar.hidden=!match;
+  if(match) bar.value=Number(match[1]);
+}).observe(statusLine,{childList:true});
 if(!window.client) statusLine.textContent='Prévia no navegador · Jogue sem instalar';
 document.getElementById('solo').onclick=()=>{
   if(window.client) window.client.play('solo');

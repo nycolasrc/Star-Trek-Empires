@@ -1,3 +1,4 @@
+const CLIENT_VERSION='__CLIENT_VERSION__';
 const lanEndpoint='/api/lan';
 const lanStorage='star-trek-lan-session';
 let lan=null;
@@ -5,7 +6,7 @@ const isLanGame=()=>Boolean(game?.config.lan&&game.networkViewer!==undefined);
 
 async function lanRequest(op,body={},connection=lan) {
   if(location.protocol==='file:') throw Error('Abra o jogo pelo servidor LAN no computador anfitrião.');
-  const data={op,...(connection?{code:connection.code,token:connection.token}:{}),...body};
+  const data={op,version:CLIENT_VERSION,...(connection?{code:connection.code,token:connection.token}:{}),...body};
   const response=await fetch(lanEndpoint,{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify(data),cache:'no-store',signal:AbortSignal.timeout(6000)});
   let content;
@@ -15,7 +16,7 @@ async function lanRequest(op,body={},connection=lan) {
 }
 function persistLan(connection) {
   try {
-    if(connection) sessionStorage.setItem(lanStorage,JSON.stringify({id:connection.id,code:connection.code,token:connection.token}));
+    if(connection) sessionStorage.setItem(lanStorage,JSON.stringify({id:connection.id,code:connection.code,token:connection.token,notice:connection.notice}));
     else sessionStorage.removeItem(lanStorage);
   } catch {}
 }
@@ -129,7 +130,7 @@ function renderLanRoom(connection,room) {
 function enterLan(connection,room=null) {
   connection.room=null;
   connection.version=0;
-  connection.notice=0;
+  connection.notice??=0;
   connection.batch=Date.now()*1000;
   connection.writing=Promise.resolve();
   connection.actions=[];
@@ -284,6 +285,7 @@ function applyLanFrame(connection,frame) {
     toast(notice.message,notice.type);
     if(notice.sound!=='attack'&&notice.sound!=='meteor') playSound(notice.sound);
   }
+  if(frame.notices.length) persistLan(connection);
   const signals=frame.planetSignals||[];
   const previous=game.planetSignals||[];
   game.planetSignals=signals;

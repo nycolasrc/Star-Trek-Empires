@@ -377,6 +377,30 @@ function aiCaptureZones(player,ships,visible,scouting=false) {
     command(ship,{type:'move',...navigablePoint(zone.x,zone.y),aiZone:zone.id});
   }
 }
+function aiSurvival(player,workers,combat,buildings) {
+  const id=player.id;
+  if(workers.length&&!buildings.some(b=>b.kind==='base')) {
+    if(!hasCost(player,BUILD.base.cost)&&game.config.commerce) {
+      for(const friend of game.players) {
+        if(friend===player||friend.defeated||!ally(friend.id,id)||!hasMarket(friend)) continue;
+        if(friend.human) {
+          if((player.nextHelp??0)<=game.time) notifyPlayer(friend.id,player.name+' pede recursos para reconstruir a estação.');
+        } else BUILD.base.cost.forEach((cost,i)=>{
+          const amount=Math.floor(Math.min(cost-player.bank[i],friend.bank[i]-cost*2));
+          if(amount>0) transferResources(friend,player,i,amount);
+        });
+      }
+      player.nextHelp??=0;
+      if(player.nextHelp<=game.time) player.nextHelp=game.time+120;
+    }
+    aiConstruction(player,'base',workers[0],workers);
+  }
+  const free=combat.filter(u=>!u.current);
+  if(!free.length) return;
+  const target=aiTargets(player,combat,free[0])[0]||player.rememberedBuildings?.find(b=>hostile(id,b.owner));
+  const point=target||navigablePoint(game.size*randomState(game),game.size*randomState(game));
+  moveFleet(free,point,'attackMove');
+}
 function updateAI(player) {
   const admiral=isAdmiralAI(player);
   player.aiNext=game.time+[5.6,3.5,2.55,1.05][player.difficulty]+randomState(game)*.68;
@@ -392,7 +416,7 @@ function updateAI(player) {
   aiResumeConstruction(buildings,workers);
   const base=buildings.find(b=>b.kind==='base'&&b.build>=1);
   if(!base) {
-    if(workers.length&&!buildings.some(b=>b.kind==='base')) aiConstruction(player,'base',workers[0],workers);
+    aiSurvival(player,workers,offensive,buildings);
     return;
   }
   const outposts=buildings.filter(b=>b.kind==='post');
