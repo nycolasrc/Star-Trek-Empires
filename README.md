@@ -63,7 +63,7 @@ O instalador fica em `dist/Star-Trek-Empires-Setup.exe`. Para testar uma compila
 
 Para uma nova versão estável, atualize as novidades do launcher, incremente a versão com `npm version patch --no-git-tag-version` (ou minor/major), faça o commit e envie a tag correspondente, por exemplo `v1.0.2`. O GitHub Actions confere a versão, executa os testes, monta o instalador e abre o cliente Windows nos dois modos antes da publicação. Mantenha o instalador, o arquivo blockmap e o latest.yml juntos na mesma versão. Commits sem tag não disparam atualizações.
 
-## Atualizações 1.0.3 a 1.0.5
+## Atualizações 1.0.3 a 1.0.6
 
 - Em Conquista, todos os sobreviventes precisam ser aliados entre si para encerrar a partida por aliança. Com diplomacia desbloqueada, propostas entre humanos expiram após 60 segundos de jogo.
 - Use a mesma versão do jogo em toda a sala. No modo local do cliente, Multiplayer LAN permite hospedar ou abrir um convite de uma rede privada. O launcher também permite procurar atualizações manualmente.

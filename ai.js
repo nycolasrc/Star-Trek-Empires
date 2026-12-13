@@ -388,7 +388,7 @@ function aiRelief(p,base,units,buildings,targets,pressure,visible) {
   if(job.ends-game.time<travel/UNIT.apollo.speed+20+(transport?0:UNIT.apollo.time)) return;
   const value=i=>i===1?1:MARKET_BASE_PRICES[i]/MARKET_LOT;
   if(job.reward*value(job.receive)-job.cost*value(job.give)<travel/120) return;
-  if(job.cost&&p.bank[job.give]-job.cost<targets[job.give]) return;
+  if(job.cost&&p.bank[job.give]-job.cost<Math.min(targets[job.give],BUILD.base.cost[job.give]+100)) return;
   const unsafe=(a,b)=>visible.some(enemy=>{
     if(!defFor(enemy).attack) return false;
     const dx=b.x-a.x,dy=b.y-a.y;
@@ -398,7 +398,7 @@ function aiRelief(p,base,units,buildings,targets,pressure,visible) {
   if(unsafe(origin,source)||destination&&unsafe(source,destination)) return;
   if(transport) dispatchRelief(p,transport,job.ends);
   else if(!buildings.some(b=>b.queue.some(task=>task.key==='apollo'))&&base.queue.length<2&&
-    costFor(p,'unit','apollo').every((cost,i)=>p.bank[i]-cost>=targets[i])) enqueue(base,'unit','apollo');
+    costFor(p,'unit','apollo').every((cost,i)=>!cost||p.bank[i]-cost>=Math.min(targets[i],i===1?Math.max(90,fleetUpkeep(p.id)):cost*.2))) enqueue(base,'unit','apollo');
 }
 function aiSurvival(player,workers,combat,buildings) {
   const id=player.id;

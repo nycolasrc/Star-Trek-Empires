@@ -28,12 +28,12 @@ function check() {
   updateRelief(player);
   assert.equal(player.bank[1],2700);
   assert(!job.ship);
-  ai.bank=[4000,6000,4000,2500];
+  ai.bank=[350,600,130,0];
   const home=buildingsOf(1).find(b=>b.kind==='base');
   updateRelief(ai);
   assert(ai.nextRelief>game.time);
   createRelief(ai,true);
-  const plan=()=>aiRelief(ai,home,unitsOf(1),buildingsOf(1),BUILD.base.cost,false,[]);
+  const plan=()=>aiRelief(ai,home,unitsOf(1),buildingsOf(1),[900,650,300,100],false,[]);
   plan();plan();
   assert.equal(home.queue.filter(t=>t.key==='apollo').length,1);
   completeProduction(home,home.queue.shift());

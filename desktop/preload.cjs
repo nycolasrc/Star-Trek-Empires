@@ -8,7 +8,7 @@ if(location.protocol==='file:'&&location.pathname.endsWith('/desktop/launcher.ht
 if(location.protocol==='file:'&&location.pathname.endsWith('/meridiano-estelar.html')||
    location.origin==='http://127.0.0.1:3000') {
   ipcRenderer.on('version',(_,version)=>{
-    const button=document.querySelector('.download-game');
+    const button=document.querySelector('.hero-tools .download-game');
     if(!button) return;
     button.classList.remove('download-game');
     button.textContent='Launcher · v'+version;

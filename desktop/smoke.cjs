@@ -15,7 +15,7 @@ async function launch(mode) {
       await page.click('.hero-lan');
       await page.waitForSelector('#lanEntry input[placeholder*="192.168"]');
       await page.click('#lanBack');
-      await page.click('.mast-actions button:has-text("Launcher")');
+      await page.click('.hero-tools button:has-text("Launcher")');
       await page.waitForSelector('#check:visible');
     }
     if(mode==='lan') {
