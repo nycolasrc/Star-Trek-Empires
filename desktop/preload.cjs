@@ -31,24 +31,14 @@ if(location.protocol==='file:'&&location.pathname.endsWith('/meridiano-estelar.h
   });
 }
 window.addEventListener('DOMContentLoaded',()=>{
-  const head=document.createElement('div');
-  head.id='desktopStrip';
-  head.textContent='✦    STAR TREK EMPIRES';
   const style=document.createElement('style');
   style.textContent=`
-    #desktopStrip{display:none}
-    @media(display-mode:window-controls-overlay) {
-      #desktopStrip{display:block;position:fixed;inset:0 0 auto;height:32px;padding-left:16px;z-index:99999;background:#091529;color:#a3e6fa;letter-spacing:3px;font:600 11px/32px system-ui;-webkit-app-region:drag}
-      body{padding-top:32px!important}
-      #operation{height:calc(100dvh - 32px)!important}
-      body:has(#solo){padding-top:60px!important}
-    }
     dialog#bridgePrompt{padding:16px;color:#eef9ff;background:#19172a;border:1px solid #79669a;border-radius:10px;max-width:min(360px,88vw);font:14px/1.4 system-ui}
     #bridgePrompt::backdrop{background:#020915be;backdrop-filter:blur(6px)}
     #bridgePrompt button{display:inline-block;background:#28213d;border:1px solid #62badc;color:#d9f6ff;padding:6px 12px;margin:12px 6px 0 0;border-radius:4px}
     #bridgePrompt button:last-child{background:#ffca86;color:#001328}
   `;
-  document.head.append(style);document.body.prepend(head);
+  document.head.append(style);
 });
 ipcRenderer.on('prompt',(_,data)=>{
   const box=document.createElement('dialog');

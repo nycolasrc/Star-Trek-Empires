@@ -132,7 +132,7 @@ function ask(target,message,button) {
     target.webContents.send('prompt',{message,button});
   });
 }
-const windowChrome={titleBarStyle:'hidden',titleBarOverlay:{color:'#091529',symbolColor:'#a3e6fa',height:32}};
+const windowChrome={frame:true,titleBarStyle:'default'};
 function localInvite(raw) {
   const url=new URL(raw.includes('://')?raw:'http://'+raw);
   const [a,b]=url.hostname.split('.').map(Number);

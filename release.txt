@@ -1,1 +1,1 @@
-Menu inicial unificado. Jogar abre diretamente as configurações da partida.
+A barra do Windows fica acima do jogo e não cobre os recursos e controles no modo janela.
