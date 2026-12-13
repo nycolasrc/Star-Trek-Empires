@@ -662,7 +662,7 @@ function updateAI(player) {
     } else if(building.kind==='post'&&(science||oreStock(building)>storagePressure)) {
       RESEARCH_FACILITIES.post.some(key=>enqueue(building,'tech',key));
     } else if(BUILD[building.kind].refines!==undefined) REFINERY_UPGRADES.some(key=>enqueue(building,'tech',key));
-    else if(building.kind==='turret'||building.kind==='bio'||building.kind==='spaceport'||building.kind==='market'||building.kind==='watch') {
+    else if(building.kind==='turret'||building.kind==='laserTower'||building.kind==='bio'||building.kind==='spaceport'||building.kind==='market'||building.kind==='watch') {
       if(building.kind==='bio'&&!lowSupplies&&orbitalEconomy.orbits.length>0&&
         satelliteOrders<Math.min(1+player.difficulty,orbitalEconomy.orbits.length+orbitalEconomy.collectors.length)&&
         enqueue(building,'unit','satellite')) {satelliteOrders++;continue;}

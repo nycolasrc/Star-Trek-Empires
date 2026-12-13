@@ -543,7 +543,7 @@ const RESEARCH_ICON_FAMILIES = {
   exchange:['market_clearance','market_integration'],
   contract:['trade_contracts'],
   cloak:['cloak'],
-  weapons:['weapons','fire_control','defense_grid'],
+  weapons:['weapons','fire_control','defense_grid','dual_beam'],
   armor:['armor','adapt','satellite_armor'],
   rally:['conquest'],
   assimilate:['assimilate'],

@@ -1192,8 +1192,8 @@ function drawRememberedBuildings(ctx,viewer,thin,[left,top,right,bottom]) {
   }
   ctx.restore();
 }
-function drawLaserTowerBeam(ctx,tower,t) {
-  const target=at(tower.beamTarget);
+function drawLaserTowerBeam(ctx,tower,t,targetId) {
+  const target=at(targetId);
   if(!alive(target)||(!target.meteor&&!visibleEntity(human().id,target))) return;
   const end=renderShipPose(target);
   const width=clamp(1/view.zoom,.7,3);
@@ -1364,7 +1364,8 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
     }
     if(target||inspected||e.structure) drawEngagementMarker(ctx,e,x,y,relationTo(human().id,e.owner),target,inspected,thin);
     if(p.initialBase===e.id) drawBaseFlag(ctx,x,y-(thin?10/view.zoom:displayRadius+5/view.zoom),color);
-    if(e.beamTarget) drawLaserTowerBeam(ctx,e,t);
+    if(e.beamTarget) drawLaserTowerBeam(ctx,e,t,e.beamTarget);
+    if(e.secondBeamTarget) drawLaserTowerBeam(ctx,e,t,e.secondBeamTarget);
     if(e.structure&&e.rally&&selected) {
       const point=e.rally.planet===undefined?e.rally:planetAt(e.rally.planet);
       if(point) {

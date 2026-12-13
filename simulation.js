@@ -2399,9 +2399,7 @@ function fireAt(unit,target,dt=SIMULATION_STEP) {
     (1+borgSupportBonus(unit));
   if(!unit.structure&&!unit.nav&&unit.mode!=='patrol') unit.angle=Math.atan2(target.y-unit.y,target.x-unit.x);
   if(def.continuous) {
-    unit.beamTarget=target.id;
     applyDamage(unit,target,damage*dt,def.damage);
-    if(!alive(target)) unit.beamTarget=null;
     return;
   }
   const guided=unit.kind==='turret'&&p.tech.guided_missiles;
@@ -2442,15 +2440,15 @@ function combatRange(entity) {
   const p=faction(entity.owner);
   return (defFor(entity).reach||0)*(p.civ===3?1.13:1)*(entity.kind==='turret'&&p.tech.targeting?1.15:1);
 }
-function acquire(entity,rangeLimit) {
+function acquire(entity,rangeLimit,excluded=null) {
   let best=null,distance=rangeLimit;
   for(const meteor of game.meteors) {
-    if(!alive(meteor)) continue;
+    if(meteor===excluded||!alive(meteor)) continue;
     const approach=dist(entity,meteor)-meteor.r;
     if(approach<distance) {best=meteor;distance=approach;}
   }
   for(const other of runtime.dynamicGrid.near(entity,rangeLimit+48)) {
-    if(!attackable(entity,other)||other.warp==='cruise') continue;
+    if(other===excluded||!attackable(entity,other)||other.warp==='cruise') continue;
     const d=dist(entity,other)-other.r;
     if(d<distance) { best=other;distance=d; }
   }
@@ -2621,12 +2619,23 @@ function updateBuilding(building,dt) {
   }
   if(BUILD[building.kind].attack&&building.attackAt<=game.time) {
     const range=combatRange(building);
-    let target=building.beamTarget?at(building.beamTarget):null;
-    if(!target||!attackable(building,target)||target.warp==='cruise'||dist(building,target)>range+target.r) {
-      if(building.beamTarget) building.beamTarget=null;
-      target=acquire(building,range);
+    if(!BUILD[building.kind].continuous) {
+      const target=acquire(building,range);
+      if(target) fireAt(building,target,dt);
+      return;
     }
-    if(target) fireAt(building,target,dt);
+    const locked=id=>{
+      const target=id&&at(id);
+      return target&&attackable(building,target)&&target.warp!=='cruise'&&dist(building,target)<=range+target.r?target:null;
+    };
+    const dual=p.tech.dual_beam;
+    const previous=dual?locked(building.secondBeamTarget):null;
+    const first=locked(building.beamTarget)||previous||acquire(building,range);
+    const second=dual&&first?(previous&&previous!==first?previous:acquire(building,range,first)):null;
+    if(first) fireAt(building,first,dt);
+    if(second) fireAt(building,second,dt);
+    building.beamTarget=alive(first)?first.id:null;
+    building.secondBeamTarget=alive(second)?second.id:null;
   }
 }
 function recover(entity,dt) {

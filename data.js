@@ -173,7 +173,7 @@ const BUILD = {
     hp:570,shield:185,vision:150,r:15,cost:[60,20,12,0],time:10,stage:1,accept:[]},
   wallgate:{name:'Portão Espacial',role:'Passagem de aliados',description:'Encaixe o portão no centro de um trecho de muro. Abre automaticamente para naves aliadas e fecha depois da passagem.',
     hp:620,shield:230,vision:170,r:19,artScale:1.45,cost:[115,65,38,0],time:17,stage:1,accept:[]},
-  laserTower:{role:'Defesa por laser contínuo',description:'Mantém o feixe em um alvo, causando 60 de dano por segundo enquanto estiver ao alcance.',name:'Torre laser',hp:760,shield:260,vision:570,r:30,meteorRadiusScale:1.2,cost:[420,180,260,160],time:36,stage:4,accept:[],attack:60,reach:490,damage:'feixe',continuous:true},
+  laserTower:{role:'Defesa por laser contínuo',description:'Causa 60 de dano por segundo por alvo. Pesquise Feixe duplo para atingir dois alvos simultaneamente.',name:'Torre laser',hp:760,shield:260,vision:570,r:30,meteorRadiusScale:1.2,cost:[840,360,520,320],time:36,stage:4,accept:[],attack:60,reach:490,damage:'feixe',continuous:true},
   turret:{role:'Defesa automática',description:'Defende a região e pesquisa melhorias para o alcance e o dano das plataformas.',name:'Plataforma defensiva',hp:410,shield:115,vision:450,r:24,meteorRadiusScale:1.21,cost:[135,45,20,0],time:16,stage:2,accept:[],attack:30,reach:405,fire:1.35,damage:'plasma'},
   watch:{name:'Posto de Vigia',role:'Vigilância orbital',description:'Consome 40 suprimentos por minuto. Em órbita, as pesquisas reduzem o custo para 30 e depois 20.',hp:245,shield:65,vision:620,upkeep:40,r:22,cost:[85,45,15,0],time:14,stage:1,accept:[]}
 };
@@ -245,6 +245,7 @@ const TECH = {
   fire_control:{name:'Ciclo de disparo avançado',time:32,cost:[185,116,105,34],stage:3,requires:'production_line',description:'As naves de combate disparam 15% mais rápido.'},
   targeting:{name:'Mira de longo alcance',time:25,cost:[125,65,75,12],stage:2,description:'Aumenta em 15% o alcance das plataformas defensivas.'},
   guided_missiles:{name:'Mísseis teleguiados',time:30,cost:[145,95,100,24],stage:3,description:'Equipe as plataformas defensivas com mísseis que acompanham o alvo e causam 20% a mais de dano no impacto.'},
+  dual_beam:{name:'Feixe duplo',time:120,cost:[2400,1800,2000,1600],stage:4,description:'Todas as Torres Laser podem atingir dois alvos distintos ao mesmo tempo, com 60 de dano base por segundo em cada um.'},
   defense_grid:{name:'Rede de defesa orbital',time:34,cost:[190,95,140,42],stage:4,requires:'targeting',description:'Aumenta em 25% o dano causado pelas plataformas defensivas.'},
   scan_calibration:{name:'Calibração de sondas',time:21,cost:[85,55,40,0],stage:1,description:scanResearchDescription('scan_calibration')},
   scan_automation:{name:'Análise automatizada',time:26,cost:[110,90,75,12],stage:2,requires:'scan_calibration',description:scanResearchDescription('scan_automation')},
@@ -275,6 +276,7 @@ const RESEARCH_FACILITIES = {
   spaceport:['reverse_engineering_1','tug_warp','reverse_engineering_2','tractor_range_3','tractor_range_4','reverse_engineering_4'],
   shipyard:['production_line','fire_control'],
   lab:['fortification','fortification_2','scan_calibration','engine','sensor','warp','scan_automation','fleet_maneuvers','stellar_mapping','deep_space_survey','warp_network','combat_warp'],
+  laserTower:['dual_beam'],
   turret:['targeting','guided_missiles','defense_grid']
 };
 function facilityTechnologies(kind,civ) {

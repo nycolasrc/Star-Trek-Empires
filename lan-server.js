@@ -231,6 +231,7 @@ function replicaEntity(entity,owner,visibleIds,engine) {
     }
   }
   return {id,owner:entity.owner,kind,x,y,r,angle,structure,build,hp,maxHp,shield,maxShield,warp,travelSpeed,cloak,mode,openUntil,
+    secondBeamTarget:visibleIds.has(entity.secondBeamTarget)?entity.secondBeamTarget:undefined,
     beamTarget:visibleIds.has(entity.beamTarget)?entity.beamTarget:undefined,
     bioStation:visibleIds.has(bioStation)?bioStation:undefined,wallLinks,wallGates,conversion,survey,current,drop,cargoType,queue:[]};
 }

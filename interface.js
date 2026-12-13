@@ -498,7 +498,7 @@ function entitiesPanel(entities) {
   const slowdown=speedFactor<1?'<span class="stellar-slow">Pulso estelar · −'+Math.round((1-speedFactor)*100)+'% velocidade</span>':'';
   const support=p.civ===2&&!e.structure&&(e.kind==='worker'||def.attack)?'<span>Coletivo Borg · +'+Math.round(borgSupportBonus(e)*100)+
     '% '+(e.kind==='worker'?'extração':'dano')+'</span>':'';
-  const armament=p.initialBase===e.id?'<span>⚑ Base inicial</span>':def.continuous?'<span>Laser · '+def.attack+' de dano/s</span>':e.kind==='turret'&&p.tech.guided_missiles?'<span>Armamento · '+TECH.guided_missiles.name+'</span>':'';
+  const armament=p.initialBase===e.id?'<span>⚑ Base inicial</span>':def.continuous?'<span>Laser · '+(p.tech.dual_beam?'2 × ':'')+def.attack+' de dano/s</span>':e.kind==='turret'&&p.tech.guided_missiles?'<span>Armamento · '+TECH.guided_missiles.name+'</span>':'';
   const hull=selectionMetric('repairShip',1,'Casco',number(e.hp)+'/'+number(e.maxHp));
   const shield=selectionMetric('shield',0,'Escudo',number(e.shield)+'/'+number(e.maxShield));
   const hullBar=statsBar(e.hp/e.maxHp);
@@ -531,7 +531,7 @@ function facilityCommands(entities) {
     commandButtons.push(cmd('rally','Ponto de reunião','Selecione o destino'));
   }
   if(facilityTechnologies(entity.kind,p.civ).length) {
-    const focus={base:'Estágios, economia e órbita',lab:'Ciência e tecnologia',post:'Capacidade de armazenamento',watch:'Raio atual '+number(visionRadius(entity))+' u'}[entity.kind]||'Abrir árvore';
+    const focus={laserTower:TECH.dual_beam.name,base:'Estágios, economia e órbita',lab:'Ciência e tecnologia',post:'Capacidade de armazenamento',watch:'Raio atual '+number(visionRadius(entity))+' u'}[entity.kind]||'Abrir árvore';
     commandButtons.push(cmd('openResearch','Pesquisas',focus,{hot:true}));
   }
   return commandButtons.length?'<div class="cmd-grid">'+commandButtons.join('')+'</div>':'';

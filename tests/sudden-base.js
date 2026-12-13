@@ -32,6 +32,31 @@ function check() {
   target.x+=900;
   updateBuilding(tower,.2);
   assert.equal(tower.beamTarget,null);
+  p.bank.fill(10000);
+  p.stage=3;
+  assert(!enqueue(tower,'tech','dual_beam'));
+  p.stage=4;
+  assert(!availableTech(initial,'dual_beam'));
+  assert(enqueue(tower,'tech','dual_beam'));
+  assert(!enqueue(tower,'tech','dual_beam'));
+  const a=addUnit(1,'worker',tower.x+300,tower.y);
+  const b=addUnit(1,'worker',tower.x+340,tower.y);
+  tick(SIMULATION_STEP);
+  assert.equal(tower.secondBeamTarget,null);
+  completeProduction(tower,tower.queue.shift());
+  const fresh=addBuilding(0,'laserTower',tower.x,tower.y+80,true);
+  for(const site of [tower,fresh]) {
+    const before=[a.shield,b.shield];
+    updateBuilding(site,.1);
+    assert.deepEqual([site.beamTarget,site.secondBeamTarget],[a.id,b.id]);
+    assert.deepEqual([a.shield,b.shield],before.map(hp=>hp-6));
+  }
+  a.x+=1000;
+  const hp=b.shield;
+  updateBuilding(tower,.1);
+  assert.equal(tower.beamTarget,b.id);
+  assert.equal(tower.secondBeamTarget,null);
+  assert.equal(b.shield,hp-6);
   const reserve=addBuilding(rival.id,'base',rival.x+400,rival.y,true);
   destroy(at(rival.initialBase));
   updateVictory();
