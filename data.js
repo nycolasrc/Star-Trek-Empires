@@ -173,7 +173,7 @@ const BUILD = {
     hp:570,shield:185,vision:150,r:15,cost:[60,20,12,0],time:10,stage:1,accept:[]},
   wallgate:{name:'Portão Espacial',role:'Passagem de aliados',description:'Encaixe o portão no centro de um trecho de muro. Abre automaticamente para naves aliadas e fecha depois da passagem.',
     hp:620,shield:230,vision:170,r:19,artScale:1.45,cost:[115,65,38,0],time:17,stage:1,accept:[]},
-  laserTower:{role:'Defesa por laser contínuo',description:'Causa 60 de dano por segundo por alvo. Pesquise Feixe duplo para atingir dois alvos simultaneamente.',name:'Torre laser',hp:760,shield:260,vision:570,r:30,meteorRadiusScale:1.2,cost:[840,360,520,320],time:36,stage:4,accept:[],attack:60,reach:490,damage:'feixe',continuous:true},
+  laserTower:{role:'Defesa por laser contínuo',description:'Causa 60 de dano por segundo por alvo. Pesquise Feixe duplo para atingir dois alvos simultaneamente.',name:'Torre laser',hp:760,shield:260,vision:570,r:30,meteorRadiusScale:1.2,cost:[840,360,520,320],time:60,stage:4,accept:[],attack:60,reach:490,damage:'feixe',continuous:true},
   turret:{role:'Defesa automática',description:'Defende a região e pesquisa melhorias para o alcance e o dano das plataformas.',name:'Plataforma defensiva',hp:410,shield:115,vision:450,r:24,meteorRadiusScale:1.21,cost:[135,45,20,0],time:16,stage:2,accept:[],attack:30,reach:405,fire:1.35,damage:'plasma'},
   watch:{name:'Posto de Vigia',role:'Vigilância orbital',description:'Consome 40 suprimentos por minuto. Em órbita, as pesquisas reduzem o custo para 30 e depois 20.',hp:245,shield:65,vision:620,upkeep:40,r:22,cost:[85,45,15,0],time:14,stage:1,accept:[]}
 };
