@@ -1,1 +1,1 @@
-Grade discreta com coordenadas externas, botão de grade no minimapa e menus compactos para postura, patrulha e diplomacia.
+Novo ícone da Enterprise no launcher e no Windows. Menus de pesquisa, comércio, órbita e comandos rápidos seguem o tema do jogo.

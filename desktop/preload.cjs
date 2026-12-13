@@ -42,10 +42,10 @@ window.addEventListener('DOMContentLoaded',()=>{
       #operation{height:calc(100dvh - 32px)!important}
       body:has(#solo){padding-top:60px!important}
     }
-    dialog#bridgePrompt{padding:26px;color:#eef9ff;background:#0b192c;border:1px solid #6ebddd;border-radius:10px;max-width:min(440px,88vw);font:16px/1.6 system-ui}
+    dialog#bridgePrompt{padding:16px;color:#eef9ff;background:#19172a;border:1px solid #79669a;border-radius:10px;max-width:min(360px,88vw);font:14px/1.4 system-ui}
     #bridgePrompt::backdrop{background:#020915be;backdrop-filter:blur(6px)}
-    #bridgePrompt button{display:inline-block;background:#122943;border:1px solid #62badc;color:#d9f6ff;padding:9px 16px;margin:20px 8px 0 0;border-radius:4px}
-    #bridgePrompt button:last-child{background:#91e6ff;color:#001328}
+    #bridgePrompt button{display:inline-block;background:#28213d;border:1px solid #62badc;color:#d9f6ff;padding:6px 12px;margin:12px 6px 0 0;border-radius:4px}
+    #bridgePrompt button:last-child{background:#ffca86;color:#001328}
   `;
   document.head.append(style);document.body.prepend(head);
 });

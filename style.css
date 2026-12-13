@@ -1501,3 +1501,61 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
   #bottomHud .minimap-panel .hud-title>span:first-child{display:none}
   #bottomHud .minimap-panel .hud-title{justify-content:center}
 }
+
+/* Secondary consoles share the HUD palette and preserve status colors. */
+#modal:not(:has(.match-menu,.battle-result,.tactical-menu)),#quick,#orbitEditor,#drawer:not(:has(.registry-heading)),#researchPanel,#keyCapture,#reliefPanel,#performancePanel,#placeNotice{
+  background:linear-gradient(115deg,#1e1b32fc,#101526fc);
+  border:1px solid #685c88;border-top:3px solid var(--console-lilac);border-radius:7px;
+  box-shadow:0 8px 26px #05061675;color:#f1ecff
+}
+#modal:not(:has(.match-menu,.battle-result,.tactical-menu)){
+  padding:13px 15px;width:min(365px,calc(100vw - 22px))
+}
+#modal:has(.market-book):not(:has(.match-menu,.battle-result,.tactical-menu)){width:min(436px,calc(100vw - 22px))}
+#modal:has(.dialog-body>h3):not(:has(.match-menu,.battle-result,.tactical-menu)){width:min(520px,calc(100vw - 22px))}
+#modal:not(:has(.match-menu,.battle-result,.tactical-menu)) .modal-close{position:absolute;right:9px;top:8px;width:25px;height:25px;font-size:15px}
+#modal .dialog-body:has(>h2){padding:0;gap:7px;grid-template-columns:minmax(0,1fr)}
+#modal .dialog-body>h2,#modal .dialog-body>h3,#quick>b,#orbitEditor strong,#researchTitle,#keyCapture #bindTitle{
+  font:600 20px/1.15 var(--console-display);text-transform:uppercase;letter-spacing:.035em;color:var(--console-gold)
+}
+#modal .dialog-body>h2{padding-right:28px}
+#modal .dialog-body>h3,#quick>b,#orbitEditor strong{font-size:16px}
+#modal .dialog-body>h3{color:var(--console-blue);margin-top:4px}
+#modal .dialog-body>p,#modal .dialog-body>label,#bindHelp{color:#ccc6db;font:13px/1.4 var(--sans)}
+#modal .dialog-body:has(>h2)>.cmd-grid{grid-template-columns:1fr}
+#modal .dialog-body:has(>h2) button,#quick button,#orbitEditor button,#keyCapture button,#mapOverview button,#researchPanel .icon,#cancelRelief{
+  color:#f1ecff;border:1px solid #62517e;background:#29243e;border-radius:5px;font:600 15px/1.1 var(--console-display);
+  padding:6px 9px;min-height:30px;white-space:normal
+}
+#modal .dialog-body:has(>h2)>.cmd-grid button,#quick [data-resource=auto],#orbitEditor .orbit-apply,#keyCapture #applyKey{
+  background:var(--console-lilac);color:var(--console-ink);border-color:var(--console-lilac)
+}
+#modal .dialog-body:has(>h2) button:enabled:hover,#quick button:enabled:hover,#orbitEditor button:enabled:hover,#keyCapture button:enabled:hover,#mapOverview button:enabled:hover,#researchPanel .icon:hover{
+  color:#121022;background:var(--console-blue)
+}
+#quick{max-height:calc(100% - 8px);overflow:auto;padding:7px;gap:4px}
+#quick .list-button small,.market-row small{font:11px/1.25 var(--sans);color:#ccc6db}
+#quick button:hover small,.market-row button:hover small{color:inherit}
+#markerName,#researchFacility{color:#edeaf8;background:#151428;border:1px solid #675783;border-radius:4px;min-width:0}
+#markerName{width:100%;padding:7px}
+#modal .market-balance{background:#28213d;color:var(--console-gold);border-color:#5a4b75;padding:6px 9px;font-size:13px}
+.market-book{gap:1px}
+.market-row{border-color:#4a4060;font-size:13px;gap:5px;padding-block:5px}
+#modal .market-row button{padding-inline:3px}
+#modal .market-status:empty{display:none}
+#keyCapture{padding:14px;width:min(340px,94vw)}
+#keyCapture p{margin:10px 0}
+#orbitEditor{gap:6px;padding:9px}
+#researchPanel{width:min(1020px,calc(100vw - 22px))}
+#researchPanel::backdrop,#modal::backdrop,#keyCapture::backdrop{background:#050914af;backdrop-filter:none}
+#researchPanel .research-header,#mapOverview :is(header,footer){background:linear-gradient(115deg,#28203d,#161a2d);border-color:#62517e;padding:10px 14px}
+#researchPanel :is(.research-stock,.research-facility,.research-detail){background:#1d1a30;border-color:#57496e}
+#researchPanel .research-scroll{background:#121426;scrollbar-color:#655887 #161428}
+#researchPanel .research-detail h3,#mapOverviewTitle{color:var(--console-gold);font-family:var(--console-display)}
+#researchPanel .research-header canvas{width:38px;height:38px;border-color:#62517e;background:#19162c}
+#researchPanel .research-header{grid-template-columns:38px minmax(0,1fr) auto}
+#reliefPanel{border-top-color:#91efbd}
+#reliefOffer{border-color:#504966}
+#reliefPanel #cancelRelief{font-size:13px;min-height:23px;padding:4px}
+#placeNotice,#performancePanel{border-top-width:1px;border-left:3px solid var(--console-blue);color:#c9eaff}
+#sectorReadout{background:#19172ae0;color:#c9c4de}
