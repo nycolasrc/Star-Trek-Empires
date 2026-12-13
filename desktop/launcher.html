@@ -21,14 +21,29 @@ button:first-of-type{background:#96e6ff;color:#061526;min-width:192px}
 button:hover{background:#fff;color:#101829}
 footer{justify-content:space-between;border-top:1px solid #afdbff45;padding-top:16px;color:#9bc1db;font-size:14px;flex-wrap:wrap}
 #status{letter-spacing:0;text-transform:none;font:14px system-ui}
+details{max-width:530px;margin:16px 0;color:#c6d3e7;font-size:14px}
+summary{cursor:pointer;color:#9de6ff;font:18px Barlow}
+details ul{padding-left:20px;line-height:1.8}
+progress{width:200px;accent-color:#96e6ff;display:block;margin:10px 0}
+[hidden]{display:none!important}
+#folder{padding:6px 12px;font-size:15px}
 </style>
 <header><img src="icon.svg" width="40" alt="">Comando estelar</header>
 <main>
 <h1>STAR TREK<span>EMPIRES</span></h1>
-<h2>Novidades · v<span id="version">1.0.4</span></h2>
-<p>Três cópias de recuperação automática, opções de desempenho e menos tráfego LAN.</p>
+<h2>Novidades · v<span id="version">1.0.5</span></h2>
+<p>Consulte perdas e negociações por categoria. A IA atende alertas verdes. A carga de entregas canceladas volta com a Apollo.</p>
 <button id="solo">Jogar &nbsp; ▶</button><button id="lan">Hospedar LAN</button>
 <button id="check" style="font-size:15px">Verificar atualizações</button><progress id="progress" max="100" hidden></progress><div id="status" role="status">Consultando atualizações…</div>
+<details><summary>Histórico de atualizações</summary>
+<ul>
+<li>1.0.5 · Registro com filtros, missões da IA e retorno da carga.</li>
+<li>1.0.4 · Recuperação automática e opções de desempenho.</li>
+<li>1.0.3 · Diplomacia por convite e correções de estabilidade.</li>
+<li>1.0.2 · Apollo visível desde o estágio I.</li>
+<li>1.0.1 · Primeira versão para Windows.</li>
+</ul></details>
+<button id="folder" hidden>Abrir pasta de exportações</button>
 </main>
 <footer><span>Estratégia em tempo real</span><span>F11 · Tela cheia</span></footer>
 <script src="launcher.js"></script>

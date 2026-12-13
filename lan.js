@@ -278,13 +278,15 @@ function applyLanFrame(connection,frame) {
     unlockAudio();openOperation(false);
   } else if(newlyFinished) revealResult();
   for(const notice of frame.notices) {
+    const seen=notice.id<=connection.notice;
+    if(seen&&!opening) continue;
     connection.notice=Math.max(connection.notice,notice.id);
     if(notice.type==='ship-loss') {
-      logShipLoss(notice.kind,notice.time,notice.count);
+      logShipLoss(notice.kind,notice.time,notice.count,seen);
       continue;
     }
-    game.logs.push({time:game.time,...notice});
-    if(game.logs.length>130) game.logs.shift();
+    appendLog({time:game.time,...notice});
+    if(seen) continue;
     toast(notice.message,notice.type);
     if(notice.sound!=='attack'&&notice.sound!=='meteor') playSound(notice.sound);
   }

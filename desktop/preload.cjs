@@ -1,6 +1,6 @@
 const {contextBridge,ipcRenderer}=require('electron');
 if(location.protocol==='file:'&&location.pathname.endsWith('/desktop/launcher.html')) {
-  contextBridge.exposeInMainWorld('client',{play:mode=>ipcRenderer.send('play',mode),check:()=>ipcRenderer.send('check')});
+  contextBridge.exposeInMainWorld('client',{play:mode=>ipcRenderer.send('play',mode),check:()=>ipcRenderer.send('check'),folder:()=>ipcRenderer.send('folder')});
   ipcRenderer.on('version',(_,value)=>document.getElementById('version').textContent=value);
   ipcRenderer.on('status',(_,value)=>document.getElementById('status').textContent=value);
 }
@@ -9,6 +9,7 @@ if(location.protocol==='file:'&&location.pathname.endsWith('/meridiano-estelar.h
    location.origin==='http://127.0.0.1:3000') {
   ipcRenderer.on('version',(_,version)=>{
     const button=document.querySelector('.download-game');
+    if(!button) return;
     button.classList.remove('download-game');
     button.textContent='Launcher · v'+version;
     button.onclick=()=>ipcRenderer.send('menu');

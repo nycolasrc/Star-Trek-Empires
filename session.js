@@ -285,6 +285,8 @@ function validSnapshot(candidate) {
     p.rememberedBuildings.some(b=>!b||!ids.has(b.owner)||!Object.hasOwn(BUILD,b.kind)||!Number.isInteger(b.id)||
       ![b.x,b.y,b.r,b.build].every(Number.isFinite)||b.r<=0||b.build<0||b.build>1)))) return false;
   if(candidate.units.some(e=>!entityShape(e)||!UNIT[e.kind]||
+    (e.returnLoad&&(e.kind!=='apollo'||!Number.isInteger(e.returnLoad.resource)||!RES[e.returnLoad.resource]||
+      !Number.isInteger(e.returnLoad.amount)||e.returnLoad.amount<1||e.returnLoad.amount>300))||
     (e.stellarSlow!==undefined&&(!Number.isFinite(e.stellarSlow?.until)||
       !Number.isFinite(e.stellarSlow.factor)||e.stellarSlow.factor<=0||e.stellarSlow.factor>1)))||
     candidate.buildings.some(e=>!entityShape(e)||!e.structure||(e.kind!=='satellite'&&!BUILD[e.kind]))) return false;
@@ -502,20 +504,47 @@ function lossRow(loss,history=false) {
   row.append(icon,name,total);
   return row;
 }
+function logGroup(log) {
+  if(log.type==='ship-loss') return 'Militar';
+  if(log.group) return log.group;
+  const message=log.message||'';
+  if(/aliança|guerra|neutralidade|rendeu|aliado/i.test(message)) return 'Diplomacia';
+  if(/apollo|tempestade|alerta verde|pedido de ajuda|ajuda concluída|meteoro|novos cristais/i.test(message)||log.type==='meteor') return 'Eventos';
+  if((/compra|venda|enviou|envio|suprimentos|esgotou|refinaria|reservas|transferência/i.test(message)&&!/destruíd|perdida/i.test(message))||log.type==='shortage') return 'Economia';
+  if(/ataque|perdida|destruíd|autodestruição|eliminado|combate|assimilada/i.test(message)) return 'Militar';
+  if(['scan','survey'].includes(log.type)||/pesquisa|escaneado|estágio/i.test(message)) return 'Ciência';
+  return 'Geral';
+}
 function refreshLossHistory() {
   const panel=$('lossHistory');
-  if(!panel) return;
-  const losses=game.logs.filter(log=>log.type==='ship-loss'&&Object.hasOwn(UNIT,log.kind));
-  panel.hidden=!losses.length;
-  const title=document.createElement('b');
-  title.textContent='Naves destruídas';
-  panel.replaceChildren(title,...losses.reverse().map(loss=>lossRow(loss,true)));
+  if(!panel||ui.drawer!=='registry') return;
+  if(panel.dataset.busy) return;
+  panel.dataset.busy='1';
+  queueMicrotask(()=>{
+    delete panel.dataset.busy;
+    if(panel.isConnected&&ui.drawer==='registry') renderHistory(panel);
+  });
+}
+function renderHistory(panel) {
+  const filter=$('logFilter').value;
+  const battle=human().battle;
+  $('battleTotals').dataset.losses=battle.shipsLost+':'+battle.structuresLost;
+  $('battleTotals').textContent='Perdas · '+number(battle.shipsLost)+' naves · '+number(battle.structuresLost||0)+' estruturas';
+  const rows=game.logs.filter(log=>!filter||logGroup(log)===filter).reverse().map(log=>{
+    if(log.type==='ship-loss'&&Object.hasOwn(UNIT,log.kind)) return lossRow(log,true);
+    const row=document.createElement('div');
+    row.className='action-hint';
+    row.textContent=clockLabel(log.time)+' · '+log.message;
+    return row;
+  });
+  panel.replaceChildren(...rows);
+  if(!rows.length) panel.textContent='Sem ocorrências nesta categoria.';
 }
 function showShipLoss(loss) {
   if($('operation').hidden) return;
   $('notices').querySelector('[data-loss-kind="'+loss.kind+'"]')?.remove();
   addNotice(lossRow(loss),5200);
-  if(ui.drawer==='registry') refreshLossHistory();
+
 }
 function showRegistry() {
   const p=human();
@@ -531,11 +560,12 @@ function showRegistry() {
     '</strong><span>Estágio '+report.stage+' · '+report.ships+' naves militares · '+clockLabel(report.time)+'</span><span>Pesquisas · '+
     (report.tech.map(t=>safe(TECH[t]?.name||t)).join(', ')||'—')+'</span><span>Instalações · '+(report.stations.map(safe).join(', ')||'—')+'</span></section>').join('');
   const scientific=p.reports.slice(-4).map(report=>'<div class="action-hint">'+safe(planetAt(report.planet).name)+' · '+safe(report.note)+'</div>').join('');
-  openDrawer('registry','<header class="registry-heading"><h2>Registro estelar</h2></header><section id="lossHistory" hidden></section><button class="list-button" data-new-marker>Nomear posição da câmera</button>'+
+  openDrawer('registry','<header class="registry-heading"><h2>Registro estelar</h2></header><select id="logFilter" aria-label="Categoria do registro"><option value="">Todas as ocorrências</option><option>Geral</option><option>Militar</option><option>Economia</option><option>Ciência</option><option>Diplomacia</option><option>Eventos</option></select><small id="battleTotals"></small><section id="lossHistory"></section><button class="list-button" data-new-marker>Nomear posição da câmera</button>'+
     (markers?'<b>Marcadores</b>'+markers:'')+(rich.length?'<b>Reservas mais ricas</b>'+discover(rich):'')+
     (recent.length?'<b>Sistemas próximos da câmera</b>'+discover(recent):'')+
     (scientific?'<b>Descobertas científicas</b>'+scientific:'')+(intel?'<b>Relatórios de espionagem</b>'+intel:'')+
-    '<b>Ocorrências</b>'+game.logs.filter(log=>log.type!=='ship-loss').slice(-5).reverse().map(log=>'<div class="action-hint'+(['meteor','shortage'].includes(log.type)?' '+log.type+'-notice':'')+'">'+clockLabel(log.time)+' · '+safe(log.message)+'</div>').join(''));
+    '');
+  $('logFilter').onchange=()=>{refreshLossHistory();$('lossHistory').scrollTop=0;};
   refreshLossHistory();
 }
 $('markers').addEventListener('click',()=>ui.drawer==='registry'?hideDrawer():showRegistry());

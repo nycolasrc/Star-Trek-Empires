@@ -62,3 +62,11 @@ node desktop/smoke.cjs
 O instalador fica em `dist/Star-Trek-Empires-Setup.exe`. Para testar uma compilação no GitHub sem publicar, execute o fluxo **Cliente Windows** manualmente na branch main.
 
 Para uma nova versão estável, atualize as novidades do launcher, incremente a versão com `npm version patch --no-git-tag-version` (ou minor/major), faça o commit e envie a tag correspondente, por exemplo `v1.0.2`. O GitHub Actions confere a versão, executa os testes, monta o instalador e abre o cliente Windows nos dois modos antes da publicação. Mantenha o instalador, o arquivo blockmap e o latest.yml juntos na mesma versão. Commits sem tag não disparam atualizações.
+
+## Atualizações 1.0.3 a 1.0.5
+
+- Em Conquista, todos os sobreviventes precisam ser aliados entre si para encerrar a partida por aliança. Com diplomacia desbloqueada, propostas entre humanos expiram após 60 segundos de jogo.
+- Use a mesma versão do jogo em toda a sala. No modo local do cliente, Multiplayer LAN permite hospedar ou abrir um convite de uma rede privada. O launcher também permite procurar atualizações manualmente.
+- Em Configurações, ajuste a taxa de quadros, o minimapa e os efeitos visuais. No modo individual, a cada cinco minutos de simulação o jogo grava uma das três cópias rotativas disponíveis em Carregar partida. Desativar a opção preserva as cópias existentes. O salvamento manual é separado. A exportação JSON usa névoa compactada e o leitor aceita os dois formatos.
+- A IA pode atender alertas verdes e tenta se reorganizar após perdas. Se cancelar uma entrega em voo, a Apollo devolve os recursos ao chegar a uma Estação de Comando própria. A destruição ou assimilação da nave perde a carga. O cancelamento antes da partida restitui imediatamente os recursos.
+- O Registro Estelar mantém até 500 ocorrências recentes por jogador, com filtros e contadores de perdas independentes. Em partidas anteriores a esta versão o total de estruturas perdidas começa ao carregar.

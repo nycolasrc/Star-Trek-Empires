@@ -578,11 +578,16 @@ function attackAssignments(owner) {
   return targets;
 }
 
-function notifyPlayer(owner,message,type='info',sound=type) {
+const LOG_LIMIT=500;
+function appendLog(entry) {
+  game.logs.push(entry);
+  if(game.logs.length>LOG_LIMIT) game.logs.splice(0,game.logs.length-LOG_LIMIT);
+  if(typeof refreshLossHistory==='function') refreshLossHistory();
+}
+function notifyPlayer(owner,message,type='info',sound=type,group) {
   if(!faction(owner)?.human) return;
-  if(typeof recordLanNotice==='function') {recordLanNotice(owner,message,type,sound);return;}
-  game.logs.push({time:game.time,message,type});
-  if(game.logs.length>130) game.logs.shift();
+  if(typeof recordLanNotice==='function') {recordLanNotice(owner,message,type,sound,null,group);return;}
+  appendLog({time:game.time,message,type,group});
   if(typeof toast==='function') toast(message,type);
   if(typeof playSound==='function'&&sound!=='attack'&&sound!=='meteor') playSound(sound);
 }
@@ -1906,6 +1911,7 @@ function marketExchange(player,center,resource,buy) {
   if(player.bank[source]<cost) return false;
   player.bank[source]-=cost;
   player.bank[dest]+=gain;
+  notifyPlayer(player.id,(buy?'Compra':'Venda')+' · '+MARKET_LOT+' '+RES[resource].short+' por '+quote+' suprimentos.');
   game.marketPrices[resource]=clamp(game.marketPrices[resource]+(buy?MARKET_PRICE_STEP:-MARKET_PRICE_STEP),...MARKET_PRICE_LIMITS);
   return true;
 }
@@ -2344,7 +2350,7 @@ function applyDamage(attacker,target,damage,kind) {
       runtime.nextAttackAlert=game.time+9;
       if(game.config.lan) p.nextAttackAlert=runtime.nextAttackAlert;
       const name=target.structure?BUILD[target.kind].name:unitName(p.civ,target.kind);
-      notifyPlayer(p.id,'Ataque inimigo · '+name+' sob fogo.','warn','attack');
+      notifyPlayer(p.id,'Ataque inimigo · '+name+' sob fogo.','warn','attack','Militar');
     }
   }
   target.hp-=damageToHull;
@@ -2354,35 +2360,43 @@ function applyDamage(attacker,target,damage,kind) {
     destroy(target);
   }
 }
-function logShipLoss(kind,time,count=1) {
+function logShipLoss(kind,time,count=1,silent=false) {
   const logs=game.logs;
   const index=logs.findLastIndex(log=>log.type==='ship-loss'&&log.kind===kind&&time-log.time<=5);
   if(index>=0) count+=logs.splice(index,1)[0].count;
   const loss={type:'ship-loss',kind,time,count,message:unitName(human().civ,kind)+' · ↓ '+number(count)};
-  logs.push(loss);
-  if(logs.length>130) logs.shift();
-  if(typeof showShipLoss==='function') showShipLoss(loss);
+  appendLog(loss);
+  if(!silent&&typeof showShipLoss==='function') showShipLoss(loss);
 }
 function destroy(target,{announce=true}={}) {
   target.hp=0;
   const p=faction(target.owner);
   if(!target.structure) {
     p.battle.shipsLost++;
+    if(!p.human&&UNIT[target.kind].attack) {
+      const previous=p.aiGoals.loss;
+      const count=previous&&game.time-previous.start<30?previous.count+1:1;
+      p.aiGoals.loss={start:count===1?game.time:previous.start,count};
+      if(count>=3) p.aiGoals.regroupUntil=game.time+22;
+    }
     if(p.human) {
       if(typeof recordLanNotice==='function') recordLanNotice(p.id,unitName(p.civ,target.kind),'ship-loss',null,{kind:target.kind,time:game.time});
       else logShipLoss(target.kind,game.time);
     }
   }
-  if(target.structure) runtime.layoutVersion++;
+  if(target.structure) {
+    runtime.layoutVersion++;
+    p.battle.structuresLost=(p.battle.structuresLost||0)+1;
+  }
   if((game.config.victory==='horde'&&p.hordeStation===target.id)||
     (game.config.victory==='suddenBase'&&p.initialBase===target.id)||
     (game.config.victory==='sudden'&&p.mothership===target.id)) runtime.nextVictory=0;
   runtime.effects.push({type:'explosion',x:target.x,y:target.y,time:game.time,style:CIVS[p.civ].weapon,size:target.r});
-  if(announce&&p.human&&(target.structure||target.cargo>1)) {
+  if(p.human&&(target.structure||announce&&target.cargo>1)) {
     const lostCapacity=!game.config.noHangars&&target.structure&&target.build>=1&&BUILD[target.kind].capacity;
     const message=lostCapacity?'Hangar destruído · capacidade de '+populationCapacity(p.id)+' naves.':
       target.structure?BUILD[target.kind].name+' perdida.':'Cargueiro destruído. '+number(target.cargo)+' unidades de carga perdidas.';
-    notifyPlayer(p.id,message,'warn');
+    notifyPlayer(p.id,message,'warn','warn','Militar');
   }
   reindex();
 }
@@ -2395,7 +2409,7 @@ function scuttleEntities(owner,targets) {
   const owned=[...new Set(targets)].filter(target=>canScuttle(owner,target));
   const bulk=owned.length>1;
   for(const target of owned) destroy(target,{announce:!bulk});
-  if(bulk) notifyPlayer(owner,'Autodestruição concluída · '+number(owned.length)+' unidades.','warn');
+  if(bulk) notifyPlayer(owner,'Autodestruição concluída · '+number(owned.length)+' unidades.','warn','warn','Militar');
   return owned.length>0;
 }
 const protectedByConversionArea = target => Boolean(target.structure&&enemyConversionPort(target));
@@ -2504,6 +2518,7 @@ function assimilate(unit,order,dt) {
   unit.mode='assimilate';
   runtime.effects.push({type:'shot',x:unit.x,y:unit.y,toX:target.x,toY:target.y,time:game.time,style:'#b0ff97',kind:'assimilação'});
   if(order.progress<3.4) return;
+  delete target.returnLoad;
   target.owner=unit.owner;
   if(UNIT[target.kind].collector) applySatelliteArmor(target);
   target.assimilated=true;
@@ -2579,7 +2594,7 @@ function completeProduction(building,task) {
         if(satellite.owner===p.id&&UNIT[satellite.kind].collector&&alive(satellite)) applySatelliteArmor(satellite);
       }
     }
-    notifyPlayer(p.id,'Pesquisa concluída · '+TECH[task.key].name+'.','scan');
+    notifyPlayer(p.id,'Pesquisa concluída · '+TECH[task.key].name+'.','scan','scan','Ciência');
   }
 }
 const watchOrbitLimit = planet => planet.r+320;
@@ -2696,6 +2711,7 @@ function updateUnit(unit,dt,formation=null) {
     unit.energy=Math.max(0,unit.energy-dt*(p.civ===3?3.25:5.25));
     if(!unit.energy) turnCloak(unit,false);
   } else unit.energy=Math.min(100,unit.energy+dt*(p.civ===2?2.3:3.7));
+  if(unit.returnLoad&&!unit.current) command(unit,{type:'returnRelief'},true);
   if(!unit.current&&unit.autoScout&&game.time>=unit.wake) {
     if(unit.autoScout==='autoPaint') {
       if(game.config.victory==='paint'&&!p.defeated) seekPaintSector(unit);
@@ -2707,6 +2723,7 @@ function updateUnit(unit,dt,formation=null) {
   if(formation?.positions) {
     if(flyInFormation(unit,formation,dt)) finish(unit);
   } else if(order) switch(order.type) {
+    case 'returnRelief':if(unit.returnLoad) returnReliefCargo(unit,p,dt);else finish(unit);break;
     case 'relief':advanceRelief(unit,order,dt);break;
     case 'move': if(navigate(unit,order,dt,6,formation)) finish(unit); break;
     case 'attackMove': {
@@ -2900,14 +2917,15 @@ function createRelief(p,evacuation) {
 function dispatchRelief(p,ship,ends) {
   const job=p.relief;
   if(!job||job.ends!==ends||game.time>=job.ends||job.ship||!alive(ship)||ship.kind!=='apollo'||
-    ship.owner!==p.id||ship.current||p.bank[job.give]<job.cost) return false;
+    ship.owner!==p.id||ship.current||ship.returnLoad||p.bank[job.give]<job.cost) return false;
   p.bank[job.give]-=job.cost;
   job.ship=ship.id;
+  job.departed=false;
   command(ship,{type:'relief',planet:job.from});
   return true;
 }
 function updateRelief(p) {
-  if(!game.config.events||!p.human||p.defeated||p.stage<2) return;
+  if(!game.config.events||p.defeated||p.stage<2) return;
   const job=p.relief;
   if(!job) {
     p.nextRelief??=game.time+(p.reliefStreak?420+randomState(game)*240:240+randomState(game)*180);
@@ -2922,7 +2940,13 @@ function updateRelief(p) {
   const active=alive(ship)&&ship.owner===p.id&&ship.current?.type==='relief';
   const expired=game.time>=job.ends;
   if(job.ship&&(!active||expired)) {
-    p.bank[job.give]+=job.cost;
+    if(job.cost&&alive(ship)&&ship.owner===p.id) {
+      if(job.departed===false) p.bank[job.give]+=job.cost;
+      else {
+        ship.returnLoad={resource:job.give,amount:job.cost};
+        notifyPlayer(p.id,'Apollo · Reembolso ao retornar à Estação de Comando.');
+      }
+    } else if(job.cost) notifyPlayer(p.id,'Apollo · Carga perdida em trânsito.','warn');
     job.ship=null;
     job.picked=false;
     if(active) finish(ship);
@@ -2932,10 +2956,36 @@ function updateRelief(p) {
     notifyPlayer(p.id,'O pedido de ajuda expirou.');
   }
 }
+function cancelRelief(p,ends) {
+  const job=p.relief;
+  if(!job||job.ends!==ends||!job.ship) return false;
+  const ship=at(job.ship);
+  if(!alive(ship)||ship.owner!==p.id||ship.current?.type!=='relief') return false;
+  finish(ship);
+  updateRelief(p);
+  return true;
+}
+function returnReliefCargo(ship,p,dt) {
+  const load=ship.returnLoad;
+  let base=at(load.destination);
+  if(!alive(base)||base.owner!==p.id||base.kind!=='base') {
+    base=buildingsOf(p.id).filter(b=>b.kind==='base'&&alive(b)&&b.build>=1)
+      .sort((a,b)=>dist(a,ship)-dist(b,ship))[0];
+    if(!base) {ship.mode='wait';cancelWarp(ship);return;}
+    load.destination=base.id;
+  }
+  ship.mode='delivery';
+  if(!navigate(ship,base,dt,base.r+18)) return;
+  p.bank[load.resource]+=load.amount;
+  delete ship.returnLoad;
+  finish(ship);
+  notifyPlayer(p.id,'Apollo · Carga devolvida · '+number(load.amount)+' '+RES[load.resource].short+'.');
+}
 function advanceRelief(ship,order,dt) {
   const p=faction(ship.owner),job=p.relief;
   const world=planetAt(order.planet);
   if(!job||job.ship!==ship.id||!world||game.time>=job.ends) {finish(ship);return;}
+  if(!job.departed) job.departed=true;
   if(!order.approach) {
     const angle=Math.atan2(ship.y-world.y,ship.x-world.x);
     order.approach={x:world.x+Math.cos(angle)*(world.r+38),y:world.y+Math.sin(angle)*(world.r+38)};

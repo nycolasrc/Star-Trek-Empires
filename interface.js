@@ -464,7 +464,7 @@ function entitiesPanel(entities) {
       '" title="'+safe((unit.structure?BUILD[unit.kind].name:unitName(p.civ,unit.kind))+' · '+defFor(unit).role)+'"><canvas width="28" height="28" data-unit-icon="'+unit.id+
       '"></canvas><span>'+Math.round(unit.hp/unit.maxHp*100)+'%</span></button>').join('')+(entities.length>21?'<span>+'+(entities.length-21)+'</span>':'')+'</div>';
   }
-  const shipMode=e.current?.type==='relief'?'Ajuda planetária':e.current?.paintSector!==undefined?'Pintando o mapa':
+  const shipMode=e.returnLoad?'Devolvendo carga':e.current?.type==='relief'?'Ajuda planetária':e.current?.paintSector!==undefined?'Pintando o mapa':
     e.autoScout==='autoPaint'&&!e.current?'Buscando setor para pintar':
     e.autoRepair&&!e.current?'Aguardando reparo':UNIT_MODES[e.mode]||e.mode;
   const mode=e.structure?(e.conversion?'Em conversão · '+Math.max(0,Math.ceil(e.conversion.ends-game.time))+' s':e.build<1?'Em construção · '+Math.round(e.build*100)+'%':e.kind==='bio'&&e.bioStation!==undefined&&!bioStation(e)?'Desconectado':'Operacional'):
@@ -802,7 +802,7 @@ function combatAlertPoint() {
 const meteorAlertTarget = () => (game.config.meteors||game.config.victory==='horde')?game.meteors.findLast(alive):null;
 const threatSounds={combat:false,meteor:null};
 function reliefShip(job) {
-  const idle=ship=>ship.kind==='apollo'&&alive(ship)&&!ship.current;
+  const idle=ship=>ship.kind==='apollo'&&alive(ship)&&!ship.current&&!ship.returnLoad;
   const source=planetAt(job.from);
   return selectedShips().find(idle)||unitsOf(human().id).filter(idle).sort((a,b)=>dist(a,source)-dist(b,source))[0];
 }
@@ -834,11 +834,17 @@ function refreshRelief() {
   const status=job.ship?(job.picked?'Passageiros a bordo':to?'A caminho do embarque':'Entrega em andamento'):
     !reliefShip(job)?'Disponibilize uma Apollo na Estação de Comando (II).':
     p.bank[job.give]<job.cost?'Estoque insuficiente para esta entrega.':'';
+  $('cancelRelief').hidden=!job.ship;
   $('reliefSend').disabled=!!status;
   $('reliefSend').textContent=status||'Enviar Apollo';
 }
 $('reliefAlert').onclick=openRelief;
 $('reliefClose').onclick=()=>$('reliefPanel').hidden=true;
+$('cancelRelief').onclick=()=>{
+  const p=human(),job=p.relief;
+  if(job?.ship) gameAction('cancelRelief',{ends:job.ends},()=>cancelRelief(p,job.ends));
+  refreshRelief();
+};
 $('reliefSend').onclick=()=>{
   const p=human(),job=p.relief;
   if(!job||job.ship) return;
@@ -976,6 +982,8 @@ function applyWarpControl(value) {
   if(!isLanGame()) refreshHud(true);
 }
 function refreshOffers(player) {
+  if(ui.drawer==='registry'&&$('battleTotals')&&$('battleTotals').dataset.losses!==player.battle.shipsLost+':'+player.battle.structuresLost)
+    refreshLossHistory();
   const offer=player.offers?.[0],panel=$('offers');
   panel.hidden=!offer||player.defeated||!!game.result;
   if(panel.hidden) return;

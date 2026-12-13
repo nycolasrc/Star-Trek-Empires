@@ -14,6 +14,7 @@ async function checkUpdates() {
   if(checking||updating||playing) return;
   if(!app.isPackaged) return status('Ambiente de desenvolvimento');
   checking=true;
+  pending=null;
   status('Consultando atualizações…');
   try {await autoUpdater.checkForUpdates();}
   catch {status('Sem conexão com o GitHub. Modo offline disponível.');}
@@ -91,10 +92,28 @@ else {
       webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
     win.removeMenu();
     guard(win);
+    const folder=path.join(app.getPath('downloads'),'Star Trek Empires');
+    ipcMain.on('folder',event=>{
+      if(event.senderFrame?.url!==home) return;
+      require('node:fs').promises.mkdir(folder,{recursive:true})
+        .then(()=>require('electron').shell.openPath(folder)).catch(()=>status('Pasta indisponível.'));
+    });
+    win.webContents.session.on('will-download',(event,item,source)=>{
+      if(source!==win.webContents||!item.getFilename().endsWith('.json')) return;
+      try {
+        require('node:fs').mkdirSync(folder,{recursive:true});
+        item.setSaveDialogOptions({defaultPath:path.join(folder,path.basename(item.getFilename()))});
+      } catch { /* Keep the system download destination. */ }
+    });
     const gameURL=pathToFileURL(path.join(__dirname,'../meridiano-estelar.html')).href;
     ipcMain.on('check',event=>{if(event.senderFrame?.url===home) checkUpdates();});
     ipcMain.on('menu',event=>{
       if(event.sender!==win.webContents||!playing) return;
+      if(roomWindow&&!roomWindow.isDestroyed()) {
+        roomWindow.focus();
+        dialog.showMessageBox(roomWindow,{message:'Feche a janela LAN antes de voltar ao launcher.'});
+        return;
+      }
       if(server?.listening) {
         if(dialog.showMessageBoxSync(win,{message:'Encerrar o servidor LAN e voltar ao launcher?',buttons:['Cancelar','Encerrar'],cancelId:0})!==1) return;
         server.close();

@@ -377,10 +377,41 @@ function aiCaptureZones(player,ships,visible,scouting=false) {
     command(ship,{type:'move',...navigablePoint(zone.x,zone.y),aiZone:zone.id});
   }
 }
+function aiRelief(p,base,units,buildings,targets,pressure,visible) {
+  const job=p.relief;
+  if(!job||job.ship||pressure||p.defeated) return;
+  const transport=units.find(u=>u.kind==='apollo');
+  const source=planetAt(job.from),destination=planetAt(job.to);
+  if(!source||transport&&(transport.current||transport.returnLoad)) return;
+  const origin=transport||base;
+  const travel=dist(origin,source)+job.distance;
+  if(job.ends-game.time<travel/UNIT.apollo.speed+20+(transport?0:UNIT.apollo.time)) return;
+  const value=i=>i===1?1:MARKET_BASE_PRICES[i]/MARKET_LOT;
+  if(job.reward*value(job.receive)-job.cost*value(job.give)<travel/120) return;
+  if(job.cost&&p.bank[job.give]-job.cost<targets[job.give]) return;
+  const unsafe=(a,b)=>visible.some(enemy=>{
+    if(!defFor(enemy).attack) return false;
+    const dx=b.x-a.x,dy=b.y-a.y;
+    const t=clamp(((enemy.x-a.x)*dx+(enemy.y-a.y)*dy)/(dx*dx+dy*dy||1),0,1);
+    return Math.hypot(enemy.x-a.x-t*dx,enemy.y-a.y-t*dy)<combatRange(enemy)+100;
+  });
+  if(unsafe(origin,source)||destination&&unsafe(source,destination)) return;
+  if(transport) dispatchRelief(p,transport,job.ends);
+  else if(!buildings.some(b=>b.queue.some(task=>task.key==='apollo'))&&base.queue.length<2&&
+    costFor(p,'unit','apollo').every((cost,i)=>p.bank[i]-cost>=targets[i])) enqueue(base,'unit','apollo');
+}
 function aiSurvival(player,workers,combat,buildings) {
   const id=player.id;
   if(workers.length&&!buildings.some(b=>b.kind==='base')) {
     if(!hasCost(player,BUILD.base.cost)&&game.config.commerce) {
+      const market=buildings.find(tradeCenter);
+      if(market) {
+        const cost=BUILD.base.cost;
+        const need=MARKET_RESOURCES.find(i=>player.bank[i]<cost[i]);
+        const spare=MARKET_RESOURCES.find(i=>player.bank[i]>=cost[i]+MARKET_LOT);
+        if(need!==undefined&&player.bank[1]>=cost[1]+marketQuote(need,true,player)) marketExchange(player,market,need,true);
+        else if(spare!==undefined) marketExchange(player,market,spare,false);
+      }
       for(const friend of game.players) {
         if(friend===player||friend.defeated||!ally(friend.id,id)||!hasMarket(friend)) continue;
         if(friend.human) {
@@ -440,6 +471,9 @@ function updateAI(player) {
   const nearThreat=visible.find(e=>(e.structure?BUILD[e.kind]:UNIT[e.kind]).attack&&dist(e,base)<690);
   const attacked=nearThreat||player.combatSignal&&game.time-player.combatSignal.time<28;
   const pressure=Boolean(attacked||meteors.some(({eta})=>eta<26));
+  // Reserve enough for replacement and upkeep before optional spending.
+  const reserves=targets.map((target,i)=>Math.max(target,BUILD.base.cost[i]+(i===1?reserve:0)));
+  aiRelief(player,base,units,buildings,reserves,pressure,visible);
   const pursuingStage=ageCost[0]>0&&!needsAlloyRefinery&&workers.length>=5&&!base.queue.some(task=>task.key==='age');
   const savingForStage=pursuingStage&&!pressure&&(player.stage===1||player.bank[3]>=ageCost[3]*.4);
   const seekingYard=!needsAlloyRefinery&&workers.length>=5&&game.time>(admiral?50:80)&&
@@ -473,7 +507,7 @@ function updateAI(player) {
   const market=buildings.find(tradeCenter);
   if(market&&game.time>=(goals.exchange||0)) {
     if(lowSupplies) {
-      const surplus=[2,3,0].find(resource=>player.bank[resource]>=MARKET_LOT+200);
+      const surplus=[2,3,0].find(resource=>player.bank[resource]>=MARKET_LOT+reserves[resource]);
       if(surplus!==undefined) marketExchange(player,market,surplus,false);
     } else {
       const shortage=MARKET_RESOURCES.find(r=>player.bank[r]<targets[r]*.5&&
@@ -723,6 +757,11 @@ function updateAI(player) {
       aiCaptureZones(player,fleet,visible);
       return;
     }
+  }
+  if(goals.regroupUntil>game.time&&!pressure&&!hasOrder&&!rivalMother&&!horde) {
+    const survivors=fleet.filter(ship=>dist(ship,base)>500&&ship.current?.type!=='move');
+    if(survivors.length) moveFleet(survivors,navigablePoint(base.x+180,base.y),'move');
+    return;
   }
   const threshold=Math.max(2,[8,6,5,3][player.difficulty]-(player.civ===1?3:player.civ===2?-1:0));
   const cooperating=game.players.some(p=>p.id!==player.id&&ally(p.id,player.id)&&p.aiGoals.attack&&

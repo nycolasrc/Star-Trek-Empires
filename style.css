@@ -1305,7 +1305,10 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 #miniTeams{display:inline-grid;place-items:center;padding:2px}
 #miniTeams[aria-pressed=false] svg{filter:hue-rotate(120deg)}
 @media(min-width:640px){#viewport:has(#drawer:not([hidden]) .registry-heading) #notices{right:339px}}
-#lossHistory{max-height:160px;overflow:auto}
+#lossHistory{max-height:min(32vh,270px);overflow:auto;scrollbar-width:thin;display:grid;gap:4px;font-size:12px}
+#logFilter{width:100%;padding:5px;border:1px solid #706492;background:#1d1b31;color:#fff}
+#battleTotals{color:#ffadab}
+#cancelRelief{width:100%;font-size:12px;min-height:24px;padding:2px;color:#ffb9af}
 #lossHistory>b{display:block;color:var(--console-lilac);font:600 15px var(--console-display);text-transform:uppercase}
 .ship-loss{display:flex;align-items:center;gap:6px;font-size:12px}
 .ship-loss canvas{flex:none;image-rendering:pixelated}

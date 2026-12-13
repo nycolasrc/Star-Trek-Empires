@@ -145,16 +145,18 @@ function startRoom(room) {
   const config=roomMapConfig(room);
   const roster=lobbyRoster(room);
   if(config.victory==='conquest'&&roster[0].team&&roster.every(slot=>slot.team===roster[0].team)) config.victory='sandbox';
-  const notices=[];
+  const notices=new Map();
   let noticeId=0;
   const context=vm.createContext({
-    recordLanNotice(owner,message,type,sound,loss) {
+    recordLanNotice(owner,message,type,sound,loss,group) {
+      if(!notices.has(owner)) notices.set(owner,[]);
+      const history=notices.get(owner);
       if(loss) {
-        const batch=notices.findLast(n=>n.type===type&&n.owner===owner&&n.kind===loss.kind&&n.time===loss.time);
+        const batch=history.findLast(n=>n.type===type&&n.owner===owner&&n.kind===loss.kind&&n.time===loss.time);
         if(batch) {batch.count++;return;}
       }
-      notices.push({id:++noticeId,owner,message,type,sound,...loss,count:1});
-      if(notices.length>220) notices.shift();
+      history.push({id:++noticeId,owner,message,type,sound,group,time:context.engine.state()?.time??0,...loss,count:1});
+      if(history.length>500) history.shift();
     }
   });
   core.runInContext(context);
@@ -375,7 +377,7 @@ function matchState(room,member,input) {
     scanFlashes:[...frame.engine.runtime().scanFlashes].filter(([id])=>replica.records.planets.get(id)?.value&&
       engine.visibleEntity(member.id,game.planets[id]))};
   return {version:frame.version,meta:since?null:frame.meta,summary,records,planetSignals,
-    notices:frame.notices.filter(notice=>notice.owner===member.id&&notice.id>(Number(input.notice)||0))};
+    notices:(frame.notices.get(member.id)||[]).filter(notice=>!since||notice.id>(Number(input.notice)||0))};
 }
 function networkAdapters() {
   const virtualName=/radmin|hamachi|zerotier|tailscale|wireguard|wintun|openvpn|vpn|virtual|vethernet|hyper-v|vmware|vbox|docker|wsl|^(?:tun|tap|wg)\d|^br-/i;

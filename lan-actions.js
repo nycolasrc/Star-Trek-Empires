@@ -151,6 +151,7 @@ function applyLanAction(owner,action) {
   const ship=owned&&!entity.structure?entity:null;
   const building=owned&&entity.structure?entity:null;
   switch(action.type) {
+    case 'cancelRelief':return cancelRelief(p,action.ends);
     case 'relief':return dispatchRelief(p,ship,action.ends);
     case 'cheatResources':return grantCheatResources(p);
     case 'planetSignal':return sendMapSignal(owner,'planet',action.planet,action.kind);

@@ -1,6 +1,8 @@
 const statusLine=document.getElementById('status');
 const check=document.getElementById('check');
-check.hidden=!window.client;
+const folder=document.getElementById('folder');
+folder.hidden=check.hidden=!window.client;
+folder.onclick=()=>window.client.folder();
 check.onclick=()=>window.client.check();
 const bar=document.getElementById('progress');
 new MutationObserver(()=>{

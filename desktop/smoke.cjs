@@ -11,6 +11,13 @@ async function launch(mode) {
     await page.click('#'+mode);
     await page.waitForSelector('#home');
     assert.equal(await page.evaluate(()=>typeof window.require),'undefined');
+    if(mode==='solo') {
+      await page.click('.hero-lan');
+      await page.waitForSelector('#lanEntry input[placeholder*="192.168"]');
+      await page.click('#lanBack');
+      await page.click('.mast-actions button:has-text("Launcher")');
+      await page.waitForSelector('#check:visible');
+    }
     if(mode==='lan') {
       assert.equal(await page.evaluate(async()=> (await fetch('/api/lan/info')).status),200);
       await page.click('.hero-lan');
