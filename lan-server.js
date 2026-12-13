@@ -14,14 +14,15 @@ if(!Number.isInteger(PORT)||PORT<1||PORT>65535) {
   console.error('Defina PORT com um número de 1 a 65535.');
   process.exit(1);
 }
+function createServer(content=__dirname,version=require('./package.json').version) {
 const MAX_ROOMS=8;
 const ONLINE_MS=12000;
 const IDLE_MS=120000; // Disconnected players have two minutes to resume the match.
 const MAX_BODY=512*1024;
 const REPLICA_HISTORY=240;
-const html=path.join(__dirname,'meridiano-estelar.html');
+const html=path.join(content,'meridiano-estelar.html');
 const core=new vm.Script(['data','simulation','stellar','meteors','walls','game-modes','ai','lan-actions']
-  .map(name=>fs.readFileSync(path.join(__dirname,name+'.js'),'utf8')).join('\n')+
+  .map(name=>fs.readFileSync(path.join(content,name+'.js'),'utf8')).join('\n')+
   '\nglobalThis.engine={createGame,generateGalaxy,generateCaptureZones,moveMapPreviewPoint,startPlacements:START_PLACEMENTS,zoneLayouts:ZONE_LAYOUTS,tick,applyLanAction,ally,visibleEntity,fogAt,known,fogCellSize:FOG_SIZE,activeScanner,scanProgress,planetAt,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
 const template=vm.createContext();
 core.runInContext(template);
@@ -420,7 +421,7 @@ async function readMessage(req) {
   fail('Mensagem LAN inválida.');
 }
 function handleMessage(input) {
-  if(input.version!==require('./package.json').version) fail('Versões incompatíveis. Atualize o jogo ou reabra o convite do anfitrião.',409);
+  if(input.version!==version) fail('Versões incompatíveis. Atualize o jogo ou reabra o convite do anfitrião.',409);
   if(input.op==='create') return createRoom(input.name);
   const room=rooms.get(input.code);
   if(!room) fail('Sala não encontrada.',404);
@@ -513,7 +514,7 @@ const server=http.createServer(async(req,res)=>{
     const pathname=new URL(req.url,'http://localhost').pathname;
     if(pathname==='/api/lan/info'&&req.method==='GET') {
       const adapters=networkAdapters();
-      send(res,200,{port:PORT,addresses:adapters.map(adapter=>adapter.address),adapters},req);return;
+      send(res,200,{version,port:PORT,addresses:adapters.map(adapter=>adapter.address),adapters},req);return;
     }
     if(pathname==='/api/lan'&&req.method==='POST') {
       send(res,200,handleMessage(await readMessage(req)),req);return;
@@ -532,7 +533,7 @@ const server=http.createServer(async(req,res)=>{
     else res.end();
   }
 });
-setInterval(()=>{
+const timer=setInterval(()=>{
   const now=performance.now(), current=Date.now();
   for(const [code,room] of rooms) {
     if([...room.members.values()].every(member=>current-member.seen>IDLE_MS)) {rooms.delete(code);continue;}
@@ -565,10 +566,17 @@ server.on('error',error=>{
   } else console.error('Não foi possível iniciar o servidor LAN na porta '+PORT+'.',error.message);
   process.exitCode=1;
 });
-if(require.main!==module) module.exports=server;
-else server.listen(PORT,'0.0.0.0',()=>{
+server.once('close',()=>{clearInterval(timer);rooms.clear();});
+server.addresses=networkAdapters;
+return server;
+}
+module.exports=createServer;
+if(require.main===module) {
+const server=createServer();
+server.listen(PORT,'0.0.0.0',()=>{
   console.log('Star Trek Empires LAN · http://localhost:'+PORT);
-  for(const adapter of networkAdapters()) {
+  for(const adapter of server.addresses()) {
     console.log((adapter.preferred?'Rede local':'Outro adaptador')+' · '+adapter.name+' · http://'+adapter.address+':'+PORT);
   }
 });
+}

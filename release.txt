@@ -1,0 +1,1 @@
+Atualizações de conteúdo sem reiniciar, verificação de arquivos e recuperação automática. O novo painel mostra o tamanho e o progresso do download.

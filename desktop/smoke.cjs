@@ -7,6 +7,8 @@ async function launch(mode) {
     const page=await client.firstWindow();
     page.setDefaultTimeout(15000);
     await page.waitForSelector('#solo');
+    await page.click('#verify');
+    await page.locator('#status').filter({hasText:'Integridade verificada'}).waitFor({timeout:22000});
     assert(await page.evaluate(()=>!!window.client));
     await page.click('#'+mode);
     await page.waitForSelector('#home');

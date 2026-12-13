@@ -1,6 +1,6 @@
 const {contextBridge,ipcRenderer}=require('electron');
 if(location.protocol==='file:'&&location.pathname.endsWith('/desktop/launcher.html')) {
-  contextBridge.exposeInMainWorld('client',{play:mode=>ipcRenderer.send('play',mode),check:()=>ipcRenderer.send('check'),folder:()=>ipcRenderer.send('folder')});
+  contextBridge.exposeInMainWorld('client',{install:()=>ipcRenderer.send('install'),cancel:()=>ipcRenderer.send('cancel'),verify:()=>ipcRenderer.send('verify'),onUpdate:fn=>ipcRenderer.on('update',(_,data)=>fn(data)),play:mode=>ipcRenderer.send('play',mode),check:()=>ipcRenderer.send('check'),folder:()=>ipcRenderer.send('folder')});
   ipcRenderer.on('version',(_,value)=>document.getElementById('version').textContent=value);
   ipcRenderer.on('status',(_,value)=>document.getElementById('status').textContent=value);
 }
@@ -29,3 +29,35 @@ if(location.protocol==='file:'&&location.pathname.endsWith('/meridiano-estelar.h
     },true);
   });
 }
+window.addEventListener('DOMContentLoaded',()=>{
+  const head=document.createElement('div');
+  head.id='desktopStrip';
+  head.textContent='✦    STAR TREK EMPIRES';
+  const style=document.createElement('style');
+  style.textContent=`
+    #desktopStrip{display:none}
+    @media(display-mode:window-controls-overlay) {
+      #desktopStrip{display:block;position:fixed;inset:0 0 auto;height:32px;padding-left:16px;z-index:99999;background:#091529;color:#a3e6fa;letter-spacing:3px;font:600 11px/32px system-ui;-webkit-app-region:drag}
+      body{padding-top:32px!important}
+      #operation{height:calc(100dvh - 32px)!important}
+      body:has(#solo){padding-top:60px!important}
+    }
+    dialog#bridgePrompt{padding:26px;color:#eef9ff;background:#0b192c;border:1px solid #6ebddd;border-radius:10px;max-width:min(440px,88vw);font:16px/1.6 system-ui}
+    #bridgePrompt::backdrop{background:#020915be;backdrop-filter:blur(6px)}
+    #bridgePrompt button{display:inline-block;background:#122943;border:1px solid #62badc;color:#d9f6ff;padding:9px 16px;margin:20px 8px 0 0;border-radius:4px}
+    #bridgePrompt button:last-child{background:#91e6ff;color:#001328}
+  `;
+  document.head.append(style);document.body.prepend(head);
+});
+ipcRenderer.on('prompt',(_,data)=>{
+  const box=document.createElement('dialog');
+  box.id='bridgePrompt';
+  box.innerHTML='<strong>COMANDO ESTELAR</strong><div></div>';
+  box.querySelector('div').textContent=data.message;
+  for(const label of data.button?['Cancelar',data.button]:['Entendi']) {
+    const button=document.createElement('button');
+    button.textContent=label;button.onclick=()=>box.close(label);box.append(button);
+  }
+  box.onclose=()=>{ipcRenderer.send('answer',box.returnValue===data.button);box.remove();};
+  document.body.append(box);box.showModal();
+});

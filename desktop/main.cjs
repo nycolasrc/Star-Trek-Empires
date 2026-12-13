@@ -1,4 +1,4 @@
-const {app,BrowserWindow,ipcMain,dialog}=require('electron');
+const {app,BrowserWindow,ipcMain}=require('electron');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {autoUpdater}=require('electron-updater');
@@ -9,49 +9,95 @@ let win,server,updating=false,playing=false;
 function status(text) {
   if(win&&!win.isDestroyed()&&!playing) win.webContents.send('status',text);
 }
-let checking=false,pending=null;
+const content=require('./content.cjs');
+const fs=require('node:fs');
+const builtin=path.resolve(__dirname,'..');
+let library,current,base,checking=false,pending,controller,installing=false;
+function send(data) {
+  if(!playing&&win&&!win.isDestroyed()) win.webContents.send('update',data);
+}
+function version() {
+  send({state:'version',client:app.getVersion(),version:current.m.version,notes:current.m.notes});
+}
 async function checkUpdates() {
   if(checking||updating||playing) return;
-  if(!app.isPackaged) return status('Ambiente de desenvolvimento');
-  checking=true;
-  pending=null;
+  checking=true;pending=null;
   status('Consultando atualizações…');
-  try {await autoUpdater.checkForUpdates();}
-  catch {status('Sem conexão com o GitHub. Modo offline disponível.');}
+  try {
+    const response=await fetch(content.origin+'latest/download/game.json',{signal:AbortSignal.timeout(15000)});
+    if(!response.ok) throw Error('Sem conexão');
+    const envelope=await response.json(),m=content.verify(envelope);
+    if(!content.newer(m.version,current.m.version)) return status('Jogo atualizado');
+    const restart=m.shell!==base.shell;
+    const job=restart?null:content.plan(current.dir,m);
+    pending={envelope,job,restart};
+    if(!playing) send({state:'available',restart,notes:m.notes,version:m.version,total:restart?m.installer.size:job.size});
+  } catch {status('Consulta indisponível. Você pode jogar offline ou tentar novamente.');}
   finally {checking=false;}
+}
+async function install() {
+  if(!pending||playing||updating||checking) return;
+  const {envelope,job,restart}=pending,m=envelope.manifest;
+  controller=new AbortController();
+  const {signal}=controller;
+  updating=true;
+  send({state:'busy',message:'Preparando download…'});
+  try {
+    if(restart) {
+      const result=await autoUpdater.checkForUpdates();
+      signal.throwIfAborted();
+      const info=result?.updateInfo;
+      if(!result?.isUpdateAvailable||info.version!==m.version||info.files.length!==1||
+        info.files[0].sha512!==m.installer.sha512) throw Error('Instalador divergente');
+      signal.addEventListener('abort',()=>result.cancellationToken.cancel(),{once:true});
+      const [file]=await autoUpdater.downloadUpdate(result.cancellationToken);
+      signal.throwIfAborted();
+      send({state:'validating',message:'Validando o instalador…'});
+      if(require('node:crypto').createHash('sha512').update(fs.readFileSync(file)).digest('base64')!==m.installer.sha512)
+        throw Error('Assinatura divergente');
+      installing=true;
+      send({state:'validating',message:'Reiniciando o cliente…'});
+      autoUpdater.quitAndInstall(true,true);
+      return;
+    }
+    await content.download(m,job,signal,p=>send({state:'progress',...p}));
+    signal.throwIfAborted();
+    send({state:'validating',message:'Verificando e aplicando os arquivos…'});
+    current=library.activate(envelope,job,current);
+    pending=null;
+    version();
+    send({state:'done',message:'Jogo atualizado para v'+m.version+'. Tudo pronto para jogar.'});
+  } catch {
+    installing=false;
+    send({state:'done',message:signal.aborted?'Download cancelado. Versão anterior mantida.':'Falha na atualização. Verifique os arquivos e tente novamente.'});
+  } finally {updating=installing;controller=null;}
 }
 function updates() {
   autoUpdater.autoDownload=false;
   autoUpdater.autoInstallOnAppQuit=false;
   autoUpdater.allowPrerelease=false;
-  autoUpdater.on('error',()=>status('Atualização indisponível. Você pode jogar offline.'));
-  autoUpdater.on('update-not-available',()=>status('Jogo atualizado'));
-  autoUpdater.on('download-progress',p=>status('Baixando atualização · '+Math.floor(p.percent)+'%'));
-  autoUpdater.on('update-available',async info=>{
-    if(win.isDestroyed()||updating) return;
-    if(playing) {
-      pending=info.version;
-      win.setTitle('Star Trek Empires · Atualização '+pending+' disponível no launcher');
-      return;
+  autoUpdater.on('error',()=>{
+    if(installing) {
+      updating=installing=false;
+      send({state:'done',message:'Não foi possível iniciar o instalador.'});
     }
-    updating=true;
-    try {
-      const choice=await dialog.showMessageBox(win,{type:'info',title:'Atualização disponível',
-        message:'Star Trek Empires  '+app.getVersion()+' → '+info.version,
-        detail:'Baixar a nova versão e reiniciar o cliente? Seus jogos salvos serão mantidos.',
-        buttons:['Atualizar agora','Mais tarde'],cancelId:1});
-      if(choice.response!==0) return status('Versão '+info.version+' disponível na próxima abertura');
-      status('Preparando atualização…');
-      await autoUpdater.downloadUpdate();
-      autoUpdater.quitAndInstall(false,true);
-    } catch {status('Falha na atualização. Tente novamente ao abrir o cliente.');}
-    finally {updating=false;}
   });
+  autoUpdater.on('download-progress',p=>send({state:'progress',transferred:p.transferred,total:p.total,bytesPerSecond:p.bytesPerSecond}));
+  for(const [name,fn] of Object.entries({
+    install,cancel:()=>controller?.abort(),
+    verify:()=>{
+      if(playing||updating) return;
+      try {
+        current=library.resolve();version();
+        status(current.recovered?'Arquivos restaurados. Versão '+current.m.version:'Integridade verificada · v'+current.m.version);
+      } catch {status('Arquivos originais danificados. Reinstale o cliente.');}
+    }
+  })) ipcMain.on(name,event=>{if(event.senderFrame?.url===home) fn();});
 }
 async function host(target=win) {
   process.env.PORT='3000';
-  server=require('../lan-server.js');
-  if(!server.listening) await new Promise((resolve,reject)=>{
+  server=require('../lan-server.js')(current.dir,current.m.version);
+  await new Promise((resolve,reject)=>{
     server.once('error',reject);
     server.listen(3000,'0.0.0.0',()=>{server.off('error',reject);resolve();});
   });
@@ -60,11 +106,30 @@ async function host(target=win) {
 function guard(window) {
   window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   window.webContents.on('will-navigate',event=>event.preventDefault());
-  window.webContents.on('will-prevent-unload',event=>{
-    if(dialog.showMessageBoxSync(window,{message:'Fechar a partida? O progresso não salvo será perdido.',
-      buttons:['Continuar jogando','Sair'],cancelId:0,defaultId:0})===1) event.preventDefault();
+  window.webContents.on('will-prevent-unload',()=>{
+    ask(window,'Fechar a partida? O progresso não salvo será perdido.','Sair').then(ok=>{
+      if(ok&&!window.isDestroyed()) window.destroy();
+    });
   });
 }
+const prompts=new Map();
+ipcMain.on('answer',(event,answer)=>{
+  if(event.senderFrame===event.sender.mainFrame) prompts.get(event.sender.id)?.(answer===true);
+});
+function ask(target,message,button) {
+  const id=target.webContents.id;
+  if(prompts.has(id)) return Promise.resolve(false);
+  return new Promise(resolve=>{
+    const close=()=>finish(false);
+    function finish(value) {
+      prompts.delete(id);target.off('closed',close);resolve(value);
+    }
+    prompts.set(id,finish);
+    target.once('closed',close);
+    target.webContents.send('prompt',{message,button});
+  });
+}
+const windowChrome={titleBarStyle:'hidden',titleBarOverlay:{color:'#091529',symbolColor:'#a3e6fa',height:32}};
 function localInvite(raw) {
   const url=new URL(raw.includes('://')?raw:'http://'+raw);
   const [a,b]=url.hostname.split('.').map(Number);
@@ -74,11 +139,12 @@ function localInvite(raw) {
   if(!url.port&&!raw.includes('://')) url.port='3000';
   return url.href;
 }
-async function launchMenu() {
+async function launchMenu(message) {
   playing=false;
   await win.loadFile(launcher);
-  win.webContents.send('version',app.getVersion());
-  if(pending) status('Versão '+pending+' disponível. Clique em Verificar atualizações.');
+  version();
+  if(message) status(message);
+  else if(current.recovered) status('Conteúdo recuperado · v'+current.m.version);
   else checkUpdates();
 }
 if(!app.requestSingleInstanceLock()) app.quit();
@@ -87,7 +153,11 @@ else {
   app.on('window-all-closed',()=>{server?.close();app.quit();});
   app.whenReady().then(async()=>{
     app.setAppUserModelId('io.github.nycolasrc.startrekempires');
-    win=new BrowserWindow({width:1280,height:800,minWidth:900,minHeight:600,icon,
+    base=app.isPackaged?require('./base.json'):content.pack(builtin,app.getVersion(),'dev',fs.readFileSync(path.join(builtin,'release.txt'),'utf8')).manifest;
+    library=content.store(path.join(app.getPath('userData'),'content'),builtin,base);
+    try {current=library.resolve();}
+    catch {current={dir:builtin,m:base};}
+    win=new BrowserWindow({...windowChrome,width:1280,height:800,minWidth:900,minHeight:600,icon,
       backgroundColor:'#080c16',autoHideMenuBar:true,
       webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
     win.removeMenu();
@@ -105,29 +175,36 @@ else {
         item.setSaveDialogOptions({defaultPath:path.join(folder,path.basename(item.getFilename()))});
       } catch { /* Keep the system download destination. */ }
     });
-    const gameURL=pathToFileURL(path.join(__dirname,'../meridiano-estelar.html')).href;
+    const gamePath=()=>path.join(current.dir,'meridiano-estelar.html');
     ipcMain.on('check',event=>{if(event.senderFrame?.url===home) checkUpdates();});
-    ipcMain.on('menu',event=>{
+    ipcMain.on('menu',async event=>{
       if(event.sender!==win.webContents||!playing) return;
       if(roomWindow&&!roomWindow.isDestroyed()) {
         roomWindow.focus();
-        dialog.showMessageBox(roomWindow,{message:'Feche a janela LAN antes de voltar ao launcher.'});
+        await ask(roomWindow,'Feche a janela LAN antes de voltar ao launcher.');
         return;
       }
       if(server?.listening) {
-        if(dialog.showMessageBoxSync(win,{message:'Encerrar o servidor LAN e voltar ao launcher?',buttons:['Cancelar','Encerrar'],cancelId:0})!==1) return;
+        if(!await ask(win,'Encerrar o servidor LAN e voltar ao launcher?','Encerrar')) return;
         server.close();
       }
       launchMenu();
     });
     let roomWindow;
     ipcMain.handle('network',async(event,invite)=>{
-      if(event.senderFrame?.url!==gameURL) return false;
+      if(event.senderFrame?.url!==pathToFileURL(gamePath()).href) return false;
       if(roomWindow&&!roomWindow.isDestroyed()){roomWindow.focus();return true;}
       try {
         const url=invite?localInvite(invite):null;
-        roomWindow=new BrowserWindow({width:1200,height:760,parent:win,autoHideMenuBar:true,icon,
-          webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
+        if(url) {
+          const info=await fetch(new URL('/api/lan/info',url),{redirect:'error',signal:AbortSignal.timeout(5000)});
+          if((await info.json()).version!==current.m.version) {
+            await ask(win,'Versões LAN diferentes. Atualizem os dois jogos para a mesma versão.');
+            return false;
+          }
+        }
+        roomWindow=new BrowserWindow({...windowChrome,width:1200,height:760,parent:win,autoHideMenuBar:true,icon,
+          webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
         guard(roomWindow);
         roomWindow.on('closed',()=>{if(!url&&server?.listening) server.close();});
         if(url) await roomWindow.loadURL(url);
@@ -147,14 +224,19 @@ else {
       if(event.senderFrame?.url!==home||playing||updating) return;
       playing=true;
       try {
+        content.validate(current.dir,current.m);
         if(mode==='lan') await host();
-        else await win.loadFile(path.join(__dirname,'../meridiano-estelar.html'));
-        win.webContents.send('version',app.getVersion());
-        if(pending) win.setTitle('Star Trek Empires · Atualização '+pending+' disponível no launcher');
+        else await win.loadFile(gamePath());
+        win.webContents.send('version',current.m.version);
+        if(current.id&&!await win.webContents.executeJavaScript("!!document.getElementById('home') && typeof createGame==='function'"))
+          throw Error('Falha ao iniciar conteúdo');
       } catch {
-        playing=false;
-        await dialog.showMessageBox(win,{message:'Não foi possível iniciar. Para hospedar, libere a porta 3000 ou jogue offline.'});
-        await launchMenu();
+        if(server?.listening) server.close();
+        let message='Não foi possível iniciar. Confira a porta 3000 ou verifique os arquivos.';
+        if(current.id&&mode!=='lan') {
+          try {current=library.resolve(current.id);message='Conteúdo restaurado para v'+current.m.version+'. Tente jogar novamente.';} catch {}
+        }
+        await launchMenu(message);
       }
     });
     updates();
