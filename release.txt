@@ -1,1 +1,1 @@
-A barra do Windows fica acima do jogo e não cobre os recursos e controles no modo janela.
+Jogar abre a configuração da partida sem exibir o menu anterior durante o carregamento.
