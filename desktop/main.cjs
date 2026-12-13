@@ -12,6 +12,7 @@ function status(text) {
 const content=require('./content.cjs');
 const fs=require('node:fs');
 const builtin=path.resolve(__dirname,'..');
+let checkEpoch=0;
 let library,current,base,checking=false,pending,controller,installing=false;
 function send(data) {
   if(!playing&&win&&!win.isDestroyed()) win.webContents.send('update',data);
@@ -21,18 +22,20 @@ function version() {
 }
 async function checkUpdates() {
   if(checking||updating||playing) return;
+  const epoch=++checkEpoch;
   checking=true;pending=null;
   status('Consultando atualizações…');
   try {
     const response=await fetch(content.origin+'latest/download/game.json',{signal:AbortSignal.timeout(15000)});
     if(!response.ok) throw Error('Sem conexão');
     const envelope=await response.json(),m=content.verify(envelope);
+    if(epoch!==checkEpoch) return;
     if(!content.newer(m.version,current.m.version)) return status('Jogo atualizado');
     const restart=m.shell!==base.shell;
     const job=restart?null:content.plan(current.dir,m);
     pending={envelope,job,restart};
     if(!playing) send({state:'available',restart,notes:m.notes,version:m.version,total:restart?m.installer.size:job.size});
-  } catch {status('Consulta indisponível. Você pode jogar offline ou tentar novamente.');}
+  } catch {if(epoch===checkEpoch) status('Consulta indisponível. Você pode jogar offline ou tentar novamente.');}
   finally {checking=false;}
 }
 async function install() {
@@ -88,7 +91,7 @@ function updates() {
     verify:()=>{
       if(playing||updating) return;
       try {
-        current=library.resolve();version();
+        checkEpoch++;current=library.resolve();version();
         status(current.recovered?'Arquivos restaurados. Versão '+current.m.version:'Integridade verificada · v'+current.m.version);
       } catch {status('Arquivos originais danificados. Reinstale o cliente.');}
     }

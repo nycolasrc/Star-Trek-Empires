@@ -1,3 +1,4 @@
+(()=>{
 const el=id=>document.getElementById(id),client=window.client;
 const panel=el('update'),bar=el('progress'),statusLine=el('status');
 const size=n=>n<1024?Math.round(n)+' B':(n/1048576).toLocaleString('pt-BR',{maximumFractionDigits:2})+' MB';
@@ -54,7 +55,7 @@ function update(data) {
   }
 }
 function preview() {
-  update({state:'available',version:'1.3.1',notes:'Demonstração interativa do atualizador. O progresso é simulado e nenhum arquivo será alterado.',total:4810000});
+  update({state:'available',version:'1.3.2',notes:'Demonstração interativa do atualizador. O progresso é simulado e nenhum arquivo será alterado.',total:4810000});
 }
 el('accept').onclick=()=>{
   if(state==='done') return panel.close();
@@ -84,3 +85,4 @@ else {
   statusLine.textContent='Prévia no navegador · Jogue sem instalar';
   if(location.hash==='#atualizar') preview();
 }
+})();
