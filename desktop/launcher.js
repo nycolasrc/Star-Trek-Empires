@@ -55,7 +55,7 @@ function update(data) {
   }
 }
 function preview() {
-  update({state:'available',version:'1.3.4',notes:'Demonstração interativa do atualizador. O progresso é simulado e nenhum arquivo será alterado.',total:4810000});
+  update({state:'available',version:'1.3.6',notes:'Demonstração interativa do atualizador. O progresso é simulado e nenhum arquivo será alterado.',total:4810000});
 }
 el('accept').onclick=()=>{
   if(state==='done') return panel.close();
@@ -78,7 +78,12 @@ el('check').onclick=()=>client?client.check():preview();
 el('verify').onclick=()=>client?client.verify():statusLine.textContent='A verificação dos arquivos está disponível no cliente Windows.';
 el('folder').hidden=!client;
 el('folder').onclick=()=>client.folder();
-el('solo').onclick=()=>client?client.play('solo'):location.href='../';
+function openPage(page) {
+  if(client) client.play(page);
+  else location.href='../#preview-'+page;
+}
+el('solo').onclick=()=>openPage('lobby');
+document.querySelectorAll('[data-page]').forEach(button=>button.onclick=()=>openPage(button.dataset.page));
 el('lan').onclick=()=>client?client.play('lan'):statusLine.textContent='Para hospedar na rede local, abra o cliente Windows.';
 if(client) client.onUpdate(update);
 else {

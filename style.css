@@ -1559,5 +1559,11 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 
 @media (min-width:800px) and (min-aspect-ratio:4/3){
   #home h1{font-size:clamp(42px,min(6vw,15dvh),145px)}
-  #home .hero-copy p{max-width:min(415px,30vw)}
 }
+#home .hero-actions{max-width:420px}
+#home .hero-actions .primary{width:min(165px,100%)}
+#home .hero-actions .secondary{width:min(178px,100%)}
+#home #continueGame:disabled{display:none}
+#home .hero-links{max-width:390px}
+#home .hero-links .quiet{padding:8px 12px;background:#211e36ed;border-color:#a898ca}
+#home .hero-links .quiet:hover{background:var(--console-lilac)}

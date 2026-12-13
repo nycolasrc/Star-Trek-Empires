@@ -8,7 +8,7 @@
 <style>
 @font-face{font-family:Barlow;src:url(../assets/barlow-condensed-semibold.woff2)}
 *{box-sizing:border-box}
-body{margin:0;background:linear-gradient(90deg,#060b19f5,#090e1cb0 43%,transparent 90%),linear-gradient(0deg,#060b19,transparent 52%),url(../assets/home-background.jpg) center/cover fixed #080d19;color:#ecf6ff;font:15px/1.5 system-ui;padding:5vh 7vw;min-height:100vh;display:flex;flex-direction:column}
+body{margin:0;background:linear-gradient(90deg,#060b19f5,#090e1cb0 29%,transparent 52%),linear-gradient(0deg,#060b19,transparent 52%),url(../assets/menu-cover.jpg) 14% 12%/cover fixed #080d19;color:#ecf6ff;font:15px/1.5 system-ui;padding:5vh 7vw;min-height:100vh;display:flex;flex-direction:column}
 header,footer{display:flex;align-items:center;gap:14px;font:16px Barlow;letter-spacing:2px;text-transform:uppercase}
 header:after{content:'';height:1px;background:#8acddd55;flex:1}
 main{margin:auto 0;padding:6vh 0}
@@ -51,17 +51,37 @@ body{padding:5vh 7vw 3vh}main{padding:4vh 0}header img{width:36px}
 button:disabled{opacity:.5;cursor:default}
 @media(max-height:700px){main{padding:14px 0}h2{margin-top:18px}p{margin-bottom:18px}details{margin:10px 0}h1{font-size:40px}}
 header img{width:76px;height:44px;object-fit:cover}dialog header img{width:48px;height:30px}
+main{padding:1vh 0;max-width:490px;text-shadow:0 2px 5px #050912}
+main h1{font:clamp(44px,min(6vw,12vh),112px)/.93 Barlow;letter-spacing:.015em;transform:skewX(-6deg);color:#fff0dc;margin-bottom:4vh}
+main h1 span{font-size:1em}
+.play,.links{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+main button,main button:first-of-type{min-width:0;margin:0;background:#211e36ec;color:#f1edff;border-color:#a898ca;font:16px Barlow;padding:9px 15px}
+#solo{background:#ffb28b;color:#160f22;border:none;border-radius:25px 5px 5px 25px;min-width:165px;font-size:21px}
+.play button:last-child{border-radius:5px 25px 25px 5px}
+.links{max-width:410px}
+.links button,#check,#verify,#folder{font-size:14px;padding:6px 10px}
+main button:hover,#solo:hover{background:#fff;color:#101829}
+details[open]{background:#111328ee;padding:12px;max-height:30vh;overflow:auto}
+details p{margin:8px 0}
+#status{font-size:13px}
+@media(max-height:700px){body{padding-bottom:8px}footer{padding-top:5px}main h1{margin-bottom:14px}}
 </style>
 <header><img src="icon.png" width="40" alt="">Comando estelar</header>
 <main>
 <h1>STAR TREK<span>EMPIRES</span></h1>
-<h2>Novidades · v<span id="version">1.3.3</span></h2>
-<p id="notes">Novo ícone da Enterprise no launcher e no Windows. Menus de pesquisa, comércio, órbita e comandos rápidos seguem o tema do jogo.</p>
-<button id="solo">Jogar &nbsp; ▶︎</button><button id="lan">Hospedar LAN</button>
+<div class="play"><button id="solo">Jogar &nbsp; →</button><button data-page="load">Carregar partida</button></div>
+<nav class="links">
+<button data-page="network">Multiplayer LAN</button><button id="lan">Hospedar LAN</button>
+<button data-page="settings">Configurações</button><button data-page="shortcuts">Atalhos</button>
+<button data-page="civs">Civilizações</button><button data-page="tech">Tecnologias</button><button data-page="guide">Manual</button>
+</nav>
 <div><button id="check">Verificar atualizações</button><button id="verify">Verificar integridade</button></div>
 <div id="status" role="status">Consultando atualizações…</div>
-<details><summary>Histórico de atualizações</summary>
+<details><summary>Novidades · v<span id="version">1.3.5</span></summary>
+<p id="notes">Jogar abre diretamente a configuração da partida.</p>
 <ul id="history">
+<li>1.3.5 · Menu inicial unificado.</li>
+<li>1.3.4 · Nova capa do jogo.</li>
 <li>1.3.3 · Novo ícone e menus unificados.</li>
 <li>1.3.2 · Grade opcional e comandos compactos.</li>
 <li>1.3.1 · Atualizador integrado e recuperação de conteúdo.</li>
@@ -86,6 +106,6 @@ header img{width:76px;height:44px;object-fit:cover}dialog header img{width:48px;
 <small id="notice"></small>
 <nav><button id="accept">Atualizar agora</button><button id="later">Mais tarde</button></nav>
 </section></dialog>
-<footer><span id="build">Cliente 1.3.3 · Jogo 1.3.3</span><span>F11 · Tela cheia</span></footer>
+<footer><span id="build">Cliente 1.3.5 · Jogo 1.3.5</span><span>F11 · Tela cheia</span></footer>
 <script src="launcher.js"></script>
 </html>

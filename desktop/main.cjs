@@ -104,7 +104,7 @@ async function host(target=win) {
     server.once('error',reject);
     server.listen(3000,'0.0.0.0',()=>{server.off('error',reject);resolve();});
   });
-  await target.loadURL('http://127.0.0.1:3000/');
+  await target.loadURL('http://127.0.0.1:3000/'+(target===win?'#client-lan':''));
 }
 function guard(window) {
   window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
@@ -195,7 +195,7 @@ else {
     });
     let roomWindow;
     ipcMain.handle('network',async(event,invite)=>{
-      if(event.senderFrame?.url!==pathToFileURL(gamePath()).href) return false;
+      if(event.senderFrame?.url?.split('#')[0]!==pathToFileURL(gamePath()).href) return false;
       if(roomWindow&&!roomWindow.isDestroyed()){roomWindow.focus();return true;}
       try {
         const url=invite?localInvite(invite):null;
@@ -229,7 +229,10 @@ else {
       try {
         content.validate(current.dir,current.m);
         if(mode==='lan') await host();
-        else await win.loadFile(gamePath());
+        else {
+          const page=['load','civs','tech','settings','shortcuts','guide','network'].includes(mode)?mode:'lobby';
+          await win.loadFile(gamePath(),{hash:'client-'+page});
+        }
         win.webContents.send('version',current.m.version);
         if(current.id&&!await win.webContents.executeJavaScript("!!document.getElementById('home') && typeof createGame==='function'"))
           throw Error('Falha ao iniciar conteúdo');

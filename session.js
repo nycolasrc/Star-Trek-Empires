@@ -941,7 +941,7 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
-showPage('home');
+showPage(startRoute?.[2]==='network'?'lan':startRoute?.[2]||'home');
 accessBrowserSave('readonly',games=>games.getKey(SAVE_KEY)).then(key=>{
   hasIndexedSave=key!==undefined;
   $('continueGame').disabled=!game&&!savedGameAvailable();

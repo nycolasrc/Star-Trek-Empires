@@ -23,7 +23,12 @@ const colorOptions=TEAMS.slice(1).map((color,index)=>[index+1,color.name.toUpper
 const teamOptions=range(8,index=>[index+1,String(index+1)]);
 const availableColors=(participant,roster)=>colorOptions.filter(([id])=>
   !roster.some(other=>other!==participant&&other.colorId===id));
+const startRoute=/^#(client|preview)-(lobby|network|lan|load|civs|tech|settings|shortcuts|guide)$/.exec(location.hash);
 function showPage(page) {
+  if(page==='home'&&startRoute&&!game) {
+    if(window.returnToLauncher) return window.returnToLauncher();
+    if(startRoute[1]==='preview') return location.replace('desktop/launcher.html');
+  }
   currentPage=page;
   $('front').hidden=false;$('operation').hidden=true;
   $('home').hidden=page!=='home';$('lan').hidden=page!=='lan';$('lobby').hidden=page!=='lobby';$('library').hidden=!['shortcuts','guide','civs','tech','settings','campaign','load','exit'].includes(page);

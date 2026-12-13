@@ -1,1 +1,1 @@
-Nova capa permanente no menu inicial do jogo.
+Menu inicial unificado. Jogar abre diretamente as configurações da partida.

@@ -7,6 +7,7 @@ if(location.protocol==='file:'&&location.pathname.endsWith('/desktop/launcher.ht
 
 if(location.protocol==='file:'&&location.pathname.endsWith('/meridiano-estelar.html')||
    location.origin==='http://127.0.0.1:3000') {
+  contextBridge.exposeInMainWorld('returnToLauncher',()=>ipcRenderer.send('menu'));
   ipcRenderer.on('version',(_,version)=>{
     const button=document.querySelector('.hero-tools .download-game');
     if(!button) return;

@@ -12,18 +12,18 @@ async function launch(mode) {
     await page.locator('#status').filter({hasText:'Integridade verificada'}).waitFor({timeout:22000});
     assert(await page.evaluate(()=>!!window.client));
     await page.click('#'+mode);
-    await page.waitForSelector('#home');
+    await page.waitForSelector(mode==='solo'?'#lobby':'#lan');
+    assert.equal(await page.isVisible('#home'),false);
     assert.equal(await page.evaluate(()=>typeof window.require),'undefined');
     if(mode==='solo') {
-      await page.click('.hero-lan');
+      await page.click('#lobby [data-page=home]');
+      await page.click('[data-page=network]');
       await page.waitForSelector('#lanEntry input[placeholder*="192.168"]');
       await page.click('#lanBack');
-      await page.click('.hero-tools button:has-text("Launcher")');
       await page.waitForSelector('#check:visible');
     }
     if(mode==='lan') {
       assert.equal(await page.evaluate(async()=> (await fetch('/api/lan/info')).status),200);
-      await page.click('.hero-lan');
       await page.waitForSelector('#lanCreate');
     }
   } finally {await client.close();}
