@@ -828,7 +828,7 @@ function refreshRelief() {
   $('reliefTitle').textContent=(to?'Evacuação':'Entrega')+' · '+remaining;
   $('reliefRoute').textContent=route;
   const amount=(index,n)=>gem(index)+' '+number(n)+' '+RES[index].short;
-  updateMarkup($('reliefOffer'),(to?'Resgate os habitantes':'Entregue '+amount(job.give,job.cost))+
+  updateMarkup($('reliefOffer'),(to?'Resgate os habitantes':'Envie '+amount(job.give,job.cost))+
     '<br>Receba '+amount(job.receive,job.reward));
   const status=job.ship?(job.picked?'Passageiros a bordo':to?'A caminho do embarque':'Entrega em andamento'):
     !reliefShip(job)?'Disponibilize uma Apollo na Estação de Comando (II).':
