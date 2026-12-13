@@ -11,7 +11,7 @@ const UNIT_MODES={idle:'Ociosa',tow:'Rebocando',travel:'Em trânsito',approach:'
 const RELATION_COLORS={ally:'#92e4c3',enemy:'#fb9a9e',neutral:'#e9c592'};
 const BUILD_CATALOGS={
   civil:['hangar','post',...MINERAL_REFINERIES,'lab','bio','market','base','spaceport'],
-  military:['shipyard','turret','watch','wall','wallgate']
+  military:['shipyard','turret','laserTower','watch','wall','wallgate']
 };
 const clockLabel=seconds=>String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(Math.floor(seconds%60)).padStart(2,'0');
 const formatWarpFactor = speed => warpFactor(speed).toLocaleString('pt-BR',{maximumFractionDigits:1});
@@ -498,7 +498,7 @@ function entitiesPanel(entities) {
   const slowdown=speedFactor<1?'<span class="stellar-slow">Pulso estelar · −'+Math.round((1-speedFactor)*100)+'% velocidade</span>':'';
   const support=p.civ===2&&!e.structure&&(e.kind==='worker'||def.attack)?'<span>Coletivo Borg · +'+Math.round(borgSupportBonus(e)*100)+
     '% '+(e.kind==='worker'?'extração':'dano')+'</span>':'';
-  const armament=e.kind==='turret'&&p.tech.guided_missiles?'<span>Armamento · '+TECH.guided_missiles.name+'</span>':'';
+  const armament=p.initialBase===e.id?'<span>⚑ Base inicial</span>':def.continuous?'<span>Laser · '+def.attack+' de dano/s</span>':e.kind==='turret'&&p.tech.guided_missiles?'<span>Armamento · '+TECH.guided_missiles.name+'</span>':'';
   const hull=selectionMetric('repairShip',1,'Casco',number(e.hp)+'/'+number(e.maxHp));
   const shield=selectionMetric('shield',0,'Escudo',number(e.shield)+'/'+number(e.maxShield));
   const hullBar=statsBar(e.hp/e.maxHp);
@@ -841,7 +841,7 @@ function compactScoreboard(viewer,goal,unit,required,formatScore=number) {
     const teamNumber=team.team??player.team;
     const score=formatScore(team.score);
     const label=(team.label||(teamNumber?'Equipe '+teamNumber:player.name))+(own?' (sua)':'')+
-      ' · '+score+(required?' de '+number(required):'')+' '+(goal==='sudden'&&team.score===1?'nave-mãe':unit);
+      ' · '+score+(required?' de '+number(required):'')+' '+(goal==='suddenBase'&&team.score===1?'base':goal==='sudden'&&team.score===1?'nave-mãe':unit);
     const short=teamNumber?'#'+teamNumber:team.label||player.name;
     return '<li class="mission-standing" style="--standing-color:'+standingColor(player)+'"'+
       (own?' aria-current="true"':'')+'><span class="visually-hidden">'+safe(label)+'</span>'+
@@ -1071,12 +1071,13 @@ function refreshHud(force=false) {
       '<span class="mission-scan-key">Em escaneamento</span>');
     return;
   }
-  if(goal==='zones'||goal==='sudden') {
+  if(goal==='zones'||goal==='sudden'||goal==='suddenBase') {
     const zones=goal==='zones',required=zones?game.zones.length:0;
     const heading=zones?'<b>Zonas</b><span>Meta <b>'+required+'</b></span>':
+      goal==='suddenBase'?'<b>Base súbita</b><span>⚑ '+number(at(p.initialBase)?.hp||0)+' HP</span>':
       '<b>Nave-mãe</b>'+(p.defeated?'<span>Nave-mãe perdida</span>':'');
     updateMarkup($('mission'),'<div class="domination-heading">'+heading+'</div>'+
-      compactScoreboard(p,goal,zones?'zonas':'naves-mãe',required)+(treatyStatus?'<small>'+treatyStatus+'</small>':''));
+      compactScoreboard(p,goal,zones?'zonas':goal==='suddenBase'?'bases':'naves-mãe',required)+(treatyStatus?'<small>'+treatyStatus+'</small>':''));
     return;
   }
   if(goal==='paint') {

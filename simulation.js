@@ -252,6 +252,10 @@ function createGame(config, slots, mission=null) {
   initRuntime();
   for (const p of players) {
     const base=addBuilding(p.id,'base',p.x,p.y,true);
+    if(config.victory==='suddenBase') {
+      p.initialBase=base.id;
+      applyFortification(base);
+    }
     if(config.victory==='horde') p.hordeStation=base.id;
     if(config.victory==='sudden') {
       const point=navigablePoint(p.x-base.r-70,p.y-55);
@@ -411,7 +415,7 @@ const reindex = () => { runtime.nextIndex=0; };
 function applyFortification(building) {
   const tech=faction(building.owner).tech,def=BUILD[building.kind];
   const factor=tech.fortification_2?1.30:tech.fortification?1.15:1;
-  const hp=Math.round(def.hp*factor),shield=Math.round(def.shield*factor);
+  const hp=Math.round(def.hp*factor*(faction(building.owner).initialBase===building.id?3:1)),shield=Math.round(def.shield*factor);
   building.hp*=hp/building.maxHp;
   building.shield*=shield/building.maxShield;
   building.maxHp=hp;
@@ -2355,6 +2359,7 @@ function destroy(target,{announce=true}={}) {
   if(!target.structure) p.battle.shipsLost++;
   if(target.structure) runtime.layoutVersion++;
   if((game.config.victory==='horde'&&p.hordeStation===target.id)||
+    (game.config.victory==='suddenBase'&&p.initialBase===target.id)||
     (game.config.victory==='sudden'&&p.mothership===target.id)) runtime.nextVictory=0;
   runtime.effects.push({type:'explosion',x:target.x,y:target.y,time:game.time,style:CIVS[p.civ].weapon,size:target.r});
   if(announce&&p.human&&(target.structure||target.cargo>1)) {
@@ -2382,17 +2387,23 @@ const attackable = (attacker,target,respectTreaty=true) => alive(target)&&
   (target.meteor||canDetectEntity(attacker.owner,target)&&
     (respectTreaty?hostile(attacker.owner,target.owner):opposed(attacker.owner,target.owner))&&!protectedByConversionArea(target));
 const weaponsReady=unit=>!unit.cloak&&game.time>=(unit.uncloakAt||0);
-function fireAt(unit,target) {
+function fireAt(unit,target,dt=SIMULATION_STEP) {
   const def=defFor(unit);
   const p=faction(unit.owner);
   if(!def.attack||!unit.structure&&!shipOperational(unit)||unit.attackAt>game.time||!attackable(unit,target)||
     unit.warp&&unit.warp!=='idle'||!weaponsReady(unit)) return;
   const reach=combatRange(unit);
   if(dist(unit,target)>reach+target.r) return;
-  unit.attackAt=game.time+def.fire/(!unit.structure&&p.tech.fire_control?1.15:1);
+  if(!def.continuous) unit.attackAt=game.time+def.fire/(!unit.structure&&p.tech.fire_control?1.15:1);
   const damage=def.attack*(p.civ===1?1.1:1)*(p.tech.weapons?1.25:1)*(unit.kind==='turret'&&p.tech.defense_grid?1.25:1)*
     (1+borgSupportBonus(unit));
   if(!unit.structure&&!unit.nav&&unit.mode!=='patrol') unit.angle=Math.atan2(target.y-unit.y,target.x-unit.x);
+  if(def.continuous) {
+    unit.beamTarget=target.id;
+    applyDamage(unit,target,damage*dt,def.damage);
+    if(!alive(target)) unit.beamTarget=null;
+    return;
+  }
   const guided=unit.kind==='turret'&&p.tech.guided_missiles;
   const kind=guided?'torpedo':def.damage;
   if(guided) {
@@ -2609,8 +2620,13 @@ function updateBuilding(building,dt) {
     }
   }
   if(BUILD[building.kind].attack&&building.attackAt<=game.time) {
-    const target=acquire(building,combatRange(building));
-    if(target) fireAt(building,target);
+    const range=combatRange(building);
+    let target=building.beamTarget?at(building.beamTarget):null;
+    if(!target||!attackable(building,target)||target.warp==='cruise'||dist(building,target)>range+target.r) {
+      if(building.beamTarget) building.beamTarget=null;
+      target=acquire(building,range);
+    }
+    if(target) fireAt(building,target,dt);
   }
 }
 function recover(entity,dt) {
@@ -2758,13 +2774,13 @@ function updateVictory() {
       other.bank[0]>=BUILD.base.cost[0]&&other.bank[1]>=BUILD.base.cost[1]&&other.bank[2]>=BUILD.base.cost[2];
     const military=unitsOf(other.id).some(u=>alive(u)&&UNIT[u.kind].attack)||
       buildingsOf(other.id).some(b=>alive(b)&&b.build>=1&&BUILD[b.kind].attack);
-    const survives=goal==='sudden'?alive(at(other.mothership)):
+    const survives=goal==='suddenBase'?alive(at(other.initialBase)):goal==='sudden'?alive(at(other.mothership)):
       goal==='horde'?hordeCommandStation(other):ownsBase||canRebuild||military;
     if(survives) continue;
     other.defeated=true;
-    if(goal==='sudden') {
-      for(const entity of [...unitsOf(other.id),...buildingsOf(other.id)]) if(alive(entity)) destroy(entity,{announce:false});
-      for(const player of game.config.lan?game.players:[p]) notifyPlayer(player.id,other.name+' perdeu a Nave-mãe e foi eliminado.','warn');
+    if(goal==='sudden'||goal==='suddenBase') {
+      for(const entity of [...game.units,...game.buildings]) if(entity.owner===other.id&&alive(entity)) destroy(entity,{announce:false});
+      for(const player of game.config.lan?game.players:[p]) notifyPlayer(player.id,other.name+' perdeu a '+(goal==='suddenBase'?'Estação de Comando inicial':'Nave-mãe')+' e foi eliminado.','warn');
       continue;
     }
     if(goal==='domination') for(const planet of game.planets) {

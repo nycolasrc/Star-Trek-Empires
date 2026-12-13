@@ -231,6 +231,7 @@ function replicaEntity(entity,owner,visibleIds,engine) {
     }
   }
   return {id,owner:entity.owner,kind,x,y,r,angle,structure,build,hp,maxHp,shield,maxShield,warp,travelSpeed,cloak,mode,openUntil,
+    beamTarget:visibleIds.has(entity.beamTarget)?entity.beamTarget:undefined,
     bioStation:visibleIds.has(bioStation)?bioStation:undefined,wallLinks,wallGates,conversion,survey,current,drop,cargoType,queue:[]};
 }
 const emptyResources=[0,0,0,0],emptyIds=[];
@@ -309,7 +310,7 @@ function publishMember(frame,member) {
   const visibleFog=publishMemberFog(replica,runtime,viewer,allies,allyKey);
   publishRecords(replica,'players',game.players.map(player=>{
     const {id,name,civ,color,team,human,defeated}=player;
-    if(id!==owner) return {id,name,civ,color,team,human,defeated,tech:{},knowledge:[]};
+    if(id!==owner) return {id,name,civ,color,team,human,defeated,initialBase:player.initialBase,tech:{},knowledge:[]};
     const {explored,deliveries,discoveries,aiGoals,rememberedBuildings,...own}=player;
     return {...own,sharedKnowledge};
   }));

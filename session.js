@@ -259,6 +259,8 @@ function validSnapshot(candidate) {
       zone.x<0||zone.y<0||zone.x>candidate.size||zone.y>candidate.size||zone.r<=0||
       zone.progress<0||zone.progress>modeSetting('zoneSeconds',candidate.config.zoneSeconds)||
       typeof zone.contested!=='boolean'||[zone.owner,zone.claimant].some(owner=>owner!==null&&!ids.has(owner))))) return false;
+  if(candidate.config.victory==='suddenBase'&&candidate.players.some(p=>!Number.isSafeInteger(p.initialBase)||
+    !p.defeated&&!candidate.buildings.some(b=>b.id===p.initialBase&&b.owner===p.id&&b.kind==='base'&&b.hp>0))) return false;
   if(candidate.config.victory==='sudden'&&candidate.players.some(p=>!Number.isSafeInteger(p.mothership)||
     !p.defeated&&!candidate.units.some(unit=>unit.id===p.mothership&&unit.owner===p.id&&unit.kind==='mothership'&&unit.hp>0))) return false;
   const cells=paintGridSize(candidate.size)**2;

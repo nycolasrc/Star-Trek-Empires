@@ -1192,6 +1192,48 @@ function drawRememberedBuildings(ctx,viewer,thin,[left,top,right,bottom]) {
   }
   ctx.restore();
 }
+function drawLaserTowerBeam(ctx,tower,t) {
+  const target=at(tower.beamTarget);
+  if(!alive(target)||(!target.meteor&&!visibleEntity(human().id,target))) return;
+  const end=renderShipPose(target);
+  const width=clamp(1/view.zoom,.7,3);
+  ctx.save();
+  ctx.globalCompositeOperation='lighter';
+  ctx.lineCap='round';
+  ctx.beginPath();
+  ctx.moveTo(tower.x,tower.y);
+  ctx.lineTo(end.x,end.y);
+  for(const [size,color] of [[10,'#f4143226'],[4,'#ff204999'],[1.4,'#fff2e6']]) {
+    ctx.lineWidth=size*width;
+    ctx.strokeStyle=color;
+    ctx.stroke();
+  }
+  const radius=(14+2*Math.sin(t*21))*width;
+  for(const {x,y} of [tower,end]) {
+    const light=ctx.createRadialGradient(x,y,0,x,y,radius);
+    light.addColorStop(0,'#fffddd');
+    light.addColorStop(.3,'#ff4667aa');
+    light.addColorStop(1,'#ff183000');
+    ctx.fillStyle=light;
+    ctx.fillRect(x-radius,y-radius,2*radius,2*radius);
+  }
+  ctx.restore();
+}
+function drawBaseFlag(ctx,x,y,color) {
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.scale(1/view.zoom,1/view.zoom);
+  ctx.fillStyle='#101322';
+  ctx.fillRect(-2,-22,4,23);
+  ctx.fillStyle='#fff6cf';
+  ctx.fillRect(-1,-21,2,21);
+  ctx.beginPath();
+  ctx.moveTo(1,-21);ctx.lineTo(20,-21);ctx.lineTo(15,-15);ctx.lineTo(20,-9);ctx.lineTo(1,-9);ctx.closePath();
+  ctx.fillStyle=color;ctx.fill();
+  ctx.strokeStyle='#101322';ctx.lineWidth=3;ctx.stroke();
+  ctx.strokeStyle='#ffe5a4';ctx.lineWidth=1;ctx.stroke();
+  ctx.restore();
+}
 function drawEntities(ctx,entities,thin,t,attackTargets) {
   for(const e of entities) {
     const {x,y,angle}=renderShipPose(e);
@@ -1321,6 +1363,8 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
       drawProbeProgress(ctx,x,y+(thin?8/view.zoom:e.r*1.1),conversionProgress(e.conversion),'Conversão · '+left+' s','#83f3d6');
     }
     if(target||inspected||e.structure) drawEngagementMarker(ctx,e,x,y,relationTo(human().id,e.owner),target,inspected,thin);
+    if(p.initialBase===e.id) drawBaseFlag(ctx,x,y-(thin?10/view.zoom:displayRadius+5/view.zoom),color);
+    if(e.beamTarget) drawLaserTowerBeam(ctx,e,t);
     if(e.structure&&e.rally&&selected) {
       const point=e.rally.planet===undefined?e.rally:planetAt(e.rally.planet);
       if(point) {

@@ -19,6 +19,13 @@ const FACILITY_ART = {
     '#o**#..#..#..#**o#.','#oo@@@@++@@@@@oo#.',
     '.#o++++++++++++o#..','..##o********o##...','....##########.....'
   ]},
+  laserTower:{color:'#ff4666',rows:[
+    '.........##.........','........#@@#........','.......#o!!o#.......','..###..#o!!o#..###..',
+    '..#@o###+**+###o@#..','..#o++oo####oo++o#..','..##+o##oooo##o+##..','...#o#oo+**+oo#o#...',
+    '...#o#o+*!!*+o#o#...','..##o#o*!@@!*o#o##..','..##o#o*!@@!*o#o##..','...#o#o+*!!*+o#o#...',
+    '...#o#oo+**+oo#o#...','..##+o##oooo##o+##..','..#o++oo####oo++o#..','..#@o###+**+###o@#..',
+    '..###..#o!!o#..###..','.......#o!!o#.......','........#@@#........','.........##.........'
+  ]},
   turret:{color:'#ffb16f',rows:[
     '.......#o##o#.......','.......#!##!#.......',
     '...##..#o##o#..##...','..#o+###@##@###+o#..',
@@ -49,6 +56,7 @@ const STRUCTURE_MARKER_ART = {
   shipyard:['....o....','...o@o...','...ooo...','oo.o@o.oo','o@ooooo@o','o..ooo..o','o..ooo..o','oo.ooo.oo','.oo.o.oo.'],
   hangar:['..ooooo..','.ooooooo.','ooooooooo','o..o.o..o','o..o.o..o','o..o.o..o','o..o.o..o','ooooooooo','.ooooooo.'],
   lab:['..o...@..','.oo..o...','oo.o.o...','ooo.o....','.ooooo...','..oo.....','...o.....','..ooo....','.ooooo...'],
+  laserTower:['....@....','.o..o..o.','..ooooo..','..o@@@o..','.oo@@@oo.','..o@@@o..','..ooooo..','.o..o..o.','....@....'],
   turret:['.oo...oo.','.oo...oo.','.oo...oo.','.oo...oo.','..ooooo..','.oo@@@oo.','ooo@@@ooo','.ooooooo.','..ooooo..']
 };
 const structureMarkerCache=new Map();
@@ -579,7 +587,7 @@ function drawCommandIcon(icon,civ) {
   }
   if(category==='build'||category==='train') {
     const sprite=shipSprite(civ,key,category==='build');
-    if(category==='build'&&(hasStationArt(key)||key==='turret')) {
+    if(category==='build'&&(hasStationArt(key)||key==='turret'||key==='laserTower')) {
       ctx.drawImage(sprite,1,1,26,26);
     } else {
       ctx.drawImage(sprite,-2,-2,32,32);

@@ -101,6 +101,7 @@ const VICTORY_HELP={
   horde:'Proteja a Estação de Comando e sobreviva a todas as hordas de meteoros.',
   paint:'Conduza naves pelo mapa para pintar setores e atingir a meta territorial.',
   zones:'Mantenha naves nas zonas até capturá-las. Controle todas ao mesmo tempo para vencer.',
+  suddenBase:'Defenda a Estação de Comando com a bandeira. Ela tem o triplo do casco. Perdê-la elimina você, mesmo com outras estações.',
   sudden:'Proteja sua nave-mãe. Perdê-la elimina sua civilização da partida.',
   sandbox:'Explore e desenvolva sua civilização livremente, sem meta de vitória.'
 };

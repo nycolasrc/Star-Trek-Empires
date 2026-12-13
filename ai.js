@@ -98,7 +98,7 @@ function aiMeteorThreats(base) {
   }).sort((a,b)=>a.eta-b.eta);
 }
 function aiBuildDefense(player,base,buildings,workers,front,turretGoal,wallGoal) {
-  const turrets=buildings.filter(b=>b.kind==='turret'&&dist(b,base)<630);
+  const turrets=buildings.filter(b=>(b.kind==='turret'||b.kind==='laserTower')&&dist(b,base)<630);
   const direction=front?Math.atan2(front.y-base.y,front.x-base.x):player.id*2.4;
   if(turrets.length<turretGoal) {
     const sites=range(20,index=>{
@@ -110,6 +110,7 @@ function aiBuildDefense(player,base,buildings,workers,front,turretGoal,wallGoal)
       return score(b)-score(a);
     });
     const worker=workers.find(unit=>unit.current?.type!=='build'&&unit.current?.type!=='repair');
+    if(worker&&player.stage>=4&&hasCost(player,BUILD.laserTower.cost)&&sites.some(site=>placeBuilding(player.id,'laserTower',site,[worker]))) return true;
     if(worker&&hasCost(player,BUILD.turret.cost)&&sites.some(site=>placeBuilding(player.id,'turret',site,[worker]))) return true;
   }
   if(!wallGoal) return false;
