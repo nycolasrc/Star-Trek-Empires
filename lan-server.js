@@ -148,8 +148,12 @@ function startRoom(room) {
   const notices=[];
   let noticeId=0;
   const context=vm.createContext({
-    recordLanNotice(owner,message,type,sound) {
-      notices.push({id:++noticeId,owner,message,type,sound});
+    recordLanNotice(owner,message,type,sound,loss) {
+      if(loss) {
+        const batch=notices.findLast(n=>n.type===type&&n.owner===owner&&n.kind===loss.kind&&n.time===loss.time);
+        if(batch) {batch.count++;return;}
+      }
+      notices.push({id:++noticeId,owner,message,type,sound,...loss,count:1});
       if(notices.length>220) notices.shift();
     }
   });

@@ -2354,10 +2354,25 @@ function applyDamage(attacker,target,damage,kind) {
     destroy(target);
   }
 }
+function logShipLoss(kind,time,count=1) {
+  const logs=game.logs;
+  const index=logs.findLastIndex(log=>log.type==='ship-loss'&&log.kind===kind&&time-log.time<=5);
+  if(index>=0) count+=logs.splice(index,1)[0].count;
+  const loss={type:'ship-loss',kind,time,count,message:unitName(human().civ,kind)+' · ↓ '+number(count)};
+  logs.push(loss);
+  if(logs.length>130) logs.shift();
+  if(typeof showShipLoss==='function') showShipLoss(loss);
+}
 function destroy(target,{announce=true}={}) {
   target.hp=0;
   const p=faction(target.owner);
-  if(!target.structure) p.battle.shipsLost++;
+  if(!target.structure) {
+    p.battle.shipsLost++;
+    if(p.human) {
+      if(typeof recordLanNotice==='function') recordLanNotice(p.id,unitName(p.civ,target.kind),'ship-loss',null,{kind:target.kind,time:game.time});
+      else logShipLoss(target.kind,game.time);
+    }
+  }
   if(target.structure) runtime.layoutVersion++;
   if((game.config.victory==='horde'&&p.hordeStation===target.id)||
     (game.config.victory==='suddenBase'&&p.initialBase===target.id)||

@@ -440,6 +440,40 @@ function hideDrawer() {ui.drawer=null;$('drawer').hidden=true;}
 function openDrawer(name,content) {
   ui.drawer=name;$('drawer').innerHTML=content;$('drawer').hidden=false;
 }
+function lossRow(loss,history=false) {
+  const row=document.createElement('div');
+  row.className=history?'ship-loss':'notice warn ship-loss';
+  row.dataset.lossKind=loss.kind;
+  if(history) {
+    const time=document.createElement('small');
+    time.textContent=clockLabel(loss.time);
+    row.append(time);
+  }
+  const icon=canvas(24),ctx=icon.getContext('2d');
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(shipSprite(human().civ,loss.kind),0,0,24,24);
+  const name=document.createElement('span'),total=document.createElement('strong');
+  name.textContent=unitName(human().civ,loss.kind);
+  total.textContent='↓ '+number(loss.count);
+  total.setAttribute('aria-label','Perdas de naves: '+number(loss.count));
+  row.append(icon,name,total);
+  return row;
+}
+function refreshLossHistory() {
+  const panel=$('lossHistory');
+  if(!panel) return;
+  const losses=game.logs.filter(log=>log.type==='ship-loss'&&Object.hasOwn(UNIT,log.kind));
+  panel.hidden=!losses.length;
+  const title=document.createElement('b');
+  title.textContent='Naves destruídas';
+  panel.replaceChildren(title,...losses.reverse().map(loss=>lossRow(loss,true)));
+}
+function showShipLoss(loss) {
+  if($('operation').hidden) return;
+  $('notices').querySelector('[data-loss-kind="'+loss.kind+'"]')?.remove();
+  addNotice(lossRow(loss),5200);
+  if(ui.drawer==='registry') refreshLossHistory();
+}
 function showRegistry() {
   const p=human();
   const planets=game.planets.filter(planet=>known(p.id,planet)>0);
@@ -454,11 +488,12 @@ function showRegistry() {
     '</strong><span>Estágio '+report.stage+' · '+report.ships+' naves militares · '+clockLabel(report.time)+'</span><span>Pesquisas · '+
     (report.tech.map(t=>safe(TECH[t]?.name||t)).join(', ')||'—')+'</span><span>Instalações · '+(report.stations.map(safe).join(', ')||'—')+'</span></section>').join('');
   const scientific=p.reports.slice(-4).map(report=>'<div class="action-hint">'+safe(planetAt(report.planet).name)+' · '+safe(report.note)+'</div>').join('');
-  openDrawer('registry','<header class="registry-heading"><h2>Registro estelar</h2></header><button class="list-button" data-new-marker>Nomear posição da câmera</button>'+
+  openDrawer('registry','<header class="registry-heading"><h2>Registro estelar</h2></header><section id="lossHistory" hidden></section><button class="list-button" data-new-marker>Nomear posição da câmera</button>'+
     (markers?'<b>Marcadores</b>'+markers:'')+(rich.length?'<b>Reservas mais ricas</b>'+discover(rich):'')+
     (recent.length?'<b>Sistemas próximos da câmera</b>'+discover(recent):'')+
     (scientific?'<b>Descobertas científicas</b>'+scientific:'')+(intel?'<b>Relatórios de espionagem</b>'+intel:'')+
-    '<b>Ocorrências</b>'+game.logs.slice(-5).reverse().map(log=>'<div class="action-hint'+(['meteor','shortage'].includes(log.type)?' '+log.type+'-notice':'')+'">'+clockLabel(log.time)+' · '+safe(log.message)+'</div>').join(''));
+    '<b>Ocorrências</b>'+game.logs.filter(log=>log.type!=='ship-loss').slice(-5).reverse().map(log=>'<div class="action-hint'+(['meteor','shortage'].includes(log.type)?' '+log.type+'-notice':'')+'">'+clockLabel(log.time)+' · '+safe(log.message)+'</div>').join(''));
+  refreshLossHistory();
 }
 $('markers').addEventListener('click',()=>ui.drawer==='registry'?hideDrawer():showRegistry());
 $('drawer').addEventListener('click',event=>{

@@ -1300,6 +1300,14 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 #commands [data-cmd^="train:"] .cost-items{gap:2px 5px}
 #miniTeams{display:inline-grid;place-items:center;padding:2px}
 #miniTeams[aria-pressed=false] svg{filter:hue-rotate(120deg)}
+@media(min-width:640px){#viewport:has(#drawer:not([hidden]) .registry-heading) #notices{right:339px}}
+#lossHistory{max-height:160px;overflow:auto}
+#lossHistory>b{display:block;color:var(--console-lilac);font:600 15px var(--console-display);text-transform:uppercase}
+.ship-loss{display:flex;align-items:center;gap:6px;font-size:12px}
+.ship-loss canvas{flex:none;image-rendering:pixelated}
+.ship-loss small{color:#aac0d7}
+.ship-loss strong{margin-left:auto;color:#ff697a;font:700 15px var(--mono);white-space:nowrap}
+#notices .ship-loss{padding:3px 8px}
 #notices .notice.survey{color:#c5ffce;border-color:#51ce83;background:#0b3929f5}
 .mode-help{margin:9px 0 0;padding:9px 12px;border-left:3px solid #efb277;background:#211e34;color:#ede6fd;font-size:13px;line-height:1.4}
 .offer-row{display:grid;grid-template-columns:22px 1fr 55px 125px;gap:5px;align-items:center;padding:8px;background:#27233a}

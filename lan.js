@@ -275,6 +275,10 @@ function applyLanFrame(connection,frame) {
   } else if(newlyFinished) revealResult();
   for(const notice of frame.notices) {
     connection.notice=Math.max(connection.notice,notice.id);
+    if(notice.type==='ship-loss') {
+      logShipLoss(notice.kind,notice.time,notice.count);
+      continue;
+    }
     game.logs.push({time:game.time,...notice});
     if(game.logs.length>130) game.logs.shift();
     toast(notice.message,notice.type);
