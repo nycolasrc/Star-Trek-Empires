@@ -869,7 +869,7 @@ function refreshThreatAlerts() {
   if(status.textContent!==message) status.textContent=message;
 }
 function refreshFleetTotals(owner) {
-  const totals={worker:0,scout:0,satellite:0,science:0,anchor:0,combat:0};
+  const totals={worker:0,scout:0,satellite:0,science:0,apollo:0,anchor:0,combat:0};
   const fleet=runtime.nextIndex>0?unitsOf(owner):game.units;
   for(const unit of fleet) {
     if(unit.owner!==owner||!alive(unit)) continue;
