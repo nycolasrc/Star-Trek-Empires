@@ -2847,7 +2847,7 @@ function updateVictory() {
   if(winner) {game.result=winner;if(typeof revealResult==='function') revealResult();}
 }
 function reliefReward(distance) {
-  return 500+Math.round(distance/10);
+  return 250+Math.round(distance/20);
 }
 function createRelief(p,evacuation) {
   const home=game.buildings.find(b=>b.owner===p.id&&b.kind==='base'&&alive(b)&&b.build>=1)||p;
@@ -2857,18 +2857,26 @@ function createRelief(p,evacuation) {
   const from=pick(nearby.length?nearby:game.planets.filter(w=>w.type!==8&&dist(home,w)<=8000));
   if(!from) return;
   const routes=evacuation?worlds.filter(w=>w!==from&&dist(from,w)<=14000):[];
+  if(evacuation&&!routes.length&&p.reliefStreak>=2&&p.lastEvacuation===false) return;
   const to=routes.length?pick(routes):null;
   const ranked=[0,1,2,3].sort((a,b)=>p.bank[a]-p.bank[b]);
   const give=ranked[3],receive=ranked[0];
-  const cost=to?0:Math.min(300,Math.max(50,Math.floor(p.bank[give]/200)*50));
+  const stock=Math.floor(p.bank[give]);
+  if(!to&&stock<1) return;
+  const cost=to?0:Math.min(stock,300,Math.max(50,Math.floor(stock/200)*50));
   const distance=to?Math.round(dist(from,to)):0;
-  const reward=to?reliefReward(distance):cost+200;
+  // Valores em suprimentos, independentes das oscilações do mercado.
+  const price=i=>i===1?1:MARKET_BASE_PRICES[i]/MARKET_LOT;
+  const value=to?reliefReward(distance):cost*price(give)*(1.4+.3*randomState(game))+50;
+  const reward=Math.round(value/price(receive));
+  p.reliefStreak=p.lastEvacuation===!!to?p.reliefStreak+1:1;
+  p.lastEvacuation=!!to;
   for(const w of [from,to]) if(w&&p.knowledge[w.id]<2) {
     if(!p.knowledge[w.id]) p.discoveries.push(w.id);
     p.knowledge[w.id]=2;
     runtime.knowledgeVersion++;
   }
-  p.relief={from:from.id,to:to?.id??null,distance,give,cost,receive,reward,ends:game.time+480,ship:null,picked:false};
+  p.relief={from:from.id,to:to?.id??null,distance,give,cost,receive,reward,ends:game.time+(to?420:300),ship:null,picked:false};
   notifyPlayer(p.id,'Alerta verde · '+(to?'Evacuação de '+from.name+' para '+to.name:from.name+' solicita '+cost+' '+RES[give].short)+
     ' · Recompensa de '+reward+' '+RES[receive].short+'.','survey','scan');
 }
@@ -2885,10 +2893,11 @@ function updateRelief(p) {
   if(!game.config.events||!p.human||p.defeated||p.stage<2) return;
   const job=p.relief;
   if(!job) {
-    p.nextRelief??=game.time+480+randomState(game)*360;
+    p.nextRelief??=game.time+(p.reliefStreak?420+randomState(game)*240:240+randomState(game)*180);
     if(game.time>=p.nextRelief) {
-      createRelief(p,randomState(game)<.5);
-      p.nextRelief=null;
+      const evacuation=p.reliefStreak>=2?!p.lastEvacuation:randomState(game)<.5;
+      createRelief(p,evacuation);
+      p.nextRelief=p.relief?null:game.time+30;
     }
     return;
   }

@@ -15,7 +15,7 @@ function check() {
   assert(!p.nextRelief);
   game.config.events=true;
   updateRelief(p);
-  assert(p.nextRelief>=480&&p.nextRelief<=840);
+  assert(p.nextRelief>=240&&p.nextRelief<=420);
   game.time=p.nextRelief;
   updateRelief(p);
   assert(p.relief);
@@ -29,6 +29,9 @@ function check() {
   const send=()=>applyLanAction(p.id,{type:'relief',entity:ship.id,ends:p.relief.ends});
   createRelief(p,false);
   const job=p.relief;
+  assert.equal(job.ends,game.time+300);
+  assert.equal(job.cost,300);
+  assert(job.reward>=313&&job.reward<=374);
   assert.equal(job.give,1);
   assert.equal(job.receive,2);
   assert(!hasOwnSurvey(p.id,planetAt(job.from)));
@@ -54,6 +57,7 @@ function check() {
   assert(reliefReward(6000)>reliefReward(1000));
   createRelief(p,true);
   const evacuation=p.relief;
+  assert.equal(evacuation.ends,game.time+420);
   assert.notEqual(evacuation.to,null);
   assert.notEqual(evacuation.from,evacuation.to);
   const before=p.bank[evacuation.receive];
@@ -63,6 +67,24 @@ function check() {
   assert(evacuation.picked);
   assert.equal(p.bank[evacuation.receive],before);
   fly();
-  assert.equal(p.bank[evacuation.receive],before+reliefReward(evacuation.distance));
+  assert.equal(p.bank[evacuation.receive],before+Math.round(reliefReward(evacuation.distance)/1.5));
   assert(!p.relief&&!ship.current);
+  assert.equal(reliefReward(14000),950);
+  p.bank=[40,30,20,0];
+  createRelief(p,false);
+  assert.equal(p.relief.cost,40);
+  assert(p.relief.reward>=50&&p.relief.reward<=56);
+  let previous=false,count=1;
+  for(let i=0;i<50;i++) {
+    game.time=p.relief.ends;
+    updateRelief(p);
+    updateRelief(p);
+    assert(p.nextRelief>=game.time+420&&p.nextRelief<=game.time+660);
+    game.time=p.nextRelief;
+    updateRelief(p);
+    const rescue=p.relief.to!==null;
+    count=rescue===previous?count+1:1;
+    assert(count<=2);
+    previous=rescue;
+  }
 }
