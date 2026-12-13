@@ -1023,7 +1023,7 @@ function costFor(player,type,key) {
 }
 const hasCost = (player,cost) => cost.every((value,index)=>player.bank[index]>=value);
 const pay = (player,cost) => cost.forEach((value,index)=>{player.bank[index]-=value;});
-const stationCanTrain = (building,key) => key==='mothership'?false:UNIT[key].tug?building.kind==='spaceport':UNIT[key].collector?building.kind==='bio':UNIT[key].trade?building.kind==='market':
+const stationCanTrain = (building,key) => key==='apollo'?building.kind==='base':key==='mothership'?false:UNIT[key].tug?building.kind==='spaceport':UNIT[key].collector?building.kind==='bio':UNIT[key].trade?building.kind==='market':
   building.kind==='base'?UNIT[key].index<3:building.kind==='shipyard'&&UNIT[key].index>=3;
 const canSetRally=building=>building.structure&&['base','shipyard','market','bio','spaceport'].includes(building.kind);
 function availableTech(building,key) {
@@ -2690,6 +2690,7 @@ function updateUnit(unit,dt,formation=null) {
   if(formation?.positions) {
     if(flyInFormation(unit,formation,dt)) finish(unit);
   } else if(order) switch(order.type) {
+    case 'relief':advanceRelief(unit,order,dt);break;
     case 'move': if(navigate(unit,order,dt,6,formation)) finish(unit); break;
     case 'attackMove': {
       const target=unit.warp==='idle'&&def.attack&&!unit.cloak?acquire(unit,combatRange(unit)+115):null;
@@ -2845,7 +2846,89 @@ function updateVictory() {
   }
   if(winner) {game.result=winner;if(typeof revealResult==='function') revealResult();}
 }
+function reliefReward(distance) {
+  return 500+Math.round(distance/10);
+}
+function createRelief(p,evacuation) {
+  const home=game.buildings.find(b=>b.owner===p.id&&b.kind==='base'&&alive(b)&&b.build>=1)||p;
+  const worlds=game.planets.filter(w=>w.type!==8&&w.startFor==null);
+  const nearby=worlds.filter(w=>dist(home,w)<=8000);
+  const pick=list=>choose(()=>randomState(game),list);
+  const from=pick(nearby.length?nearby:game.planets.filter(w=>w.type!==8&&dist(home,w)<=8000));
+  if(!from) return;
+  const routes=evacuation?worlds.filter(w=>w!==from&&dist(from,w)<=14000):[];
+  const to=routes.length?pick(routes):null;
+  const ranked=[0,1,2,3].sort((a,b)=>p.bank[a]-p.bank[b]);
+  const give=ranked[3],receive=ranked[0];
+  const cost=to?0:Math.min(300,Math.max(50,Math.floor(p.bank[give]/200)*50));
+  const distance=to?Math.round(dist(from,to)):0;
+  const reward=to?reliefReward(distance):cost+200;
+  for(const w of [from,to]) if(w&&p.knowledge[w.id]<2) {
+    if(!p.knowledge[w.id]) p.discoveries.push(w.id);
+    p.knowledge[w.id]=2;
+    runtime.knowledgeVersion++;
+  }
+  p.relief={from:from.id,to:to?.id??null,distance,give,cost,receive,reward,ends:game.time+480,ship:null,picked:false};
+  notifyPlayer(p.id,'Alerta verde · '+(to?'Evacuação de '+from.name+' para '+to.name:from.name+' solicita '+cost+' '+RES[give].short)+
+    ' · Recompensa de '+reward+' '+RES[receive].short+'.','survey','scan');
+}
+function dispatchRelief(p,ship,ends) {
+  const job=p.relief;
+  if(!job||job.ends!==ends||game.time>=job.ends||job.ship||!alive(ship)||ship.kind!=='apollo'||
+    ship.owner!==p.id||ship.current||p.bank[job.give]<job.cost) return false;
+  p.bank[job.give]-=job.cost;
+  job.ship=ship.id;
+  command(ship,{type:'relief',planet:job.from});
+  return true;
+}
+function updateRelief(p) {
+  if(!game.config.events||!p.human||p.defeated||p.stage<2) return;
+  const job=p.relief;
+  if(!job) {
+    p.nextRelief??=game.time+480+randomState(game)*360;
+    if(game.time>=p.nextRelief) {
+      createRelief(p,randomState(game)<.5);
+      p.nextRelief=null;
+    }
+    return;
+  }
+  const ship=at(job.ship);
+  const active=alive(ship)&&ship.owner===p.id&&ship.current?.type==='relief';
+  const expired=game.time>=job.ends;
+  if(job.ship&&(!active||expired)) {
+    p.bank[job.give]+=job.cost;
+    job.ship=null;
+    job.picked=false;
+    if(active) finish(ship);
+  }
+  if(expired) {
+    p.relief=null;
+    notifyPlayer(p.id,'O pedido de ajuda expirou.');
+  }
+}
+function advanceRelief(ship,order,dt) {
+  const p=faction(ship.owner),job=p.relief;
+  const world=planetAt(order.planet);
+  if(!job||job.ship!==ship.id||!world||game.time>=job.ends) {finish(ship);return;}
+  if(!order.approach) {
+    const angle=Math.atan2(ship.y-world.y,ship.x-world.x);
+    order.approach={x:world.x+Math.cos(angle)*(world.r+38),y:world.y+Math.sin(angle)*(world.r+38)};
+  }
+  if(!navigate(ship,order.approach,dt,8)) return;
+  if(job.to!==null&&!job.picked) {
+    job.picked=true;
+    order.planet=job.to;
+    order.approach=null;
+    notifyPlayer(p.id,'Apollo · Passageiros embarcados. Próxima parada em '+planetAt(job.to).name+'.','survey','scan');
+    return;
+  }
+  p.bank[job.receive]+=job.reward;
+  p.relief=null;
+  finish(ship);
+  notifyPlayer(p.id,'Ajuda concluída · +'+job.reward+' '+RES[job.receive].short+'.','survey','scan');
+}
 function updateEvent() {
+  for(const player of game.players) updateRelief(player);
   if(!game.config.events||game.time<game.nextEvent) return;
   game.nextEvent=game.time+60+randomState(game)*75;
   game.hazardUntil=game.time+21+randomState(game)*18;

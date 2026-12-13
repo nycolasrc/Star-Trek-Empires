@@ -102,7 +102,9 @@ const UNITS = [
     hp:190,shield:50,speed:120,vision:280,r:18,time:18,cost:[120,85,38,0],upkeep:4,stage:2,collector:true},
   {key:'anchor',name:'Âncora',role:'Nave rebocadora',description:'Usa um raio trator para mover construções e entregá-las ao Porto Espacial. Dobra máxima 1 durante o reboque. Sem carga, chega a 2 com a pesquisa Propulsão de Reboque.',
     hp:245,shield:120,speed:96,warpSpeed:166,vision:505,r:16,time:26,cost:[480,300,185,45],upkeep:8,stage:1,tug:true},
-  {key:'mothership',name:'Nave-mãe',role:'Comando da civilização',description:'Nave única do modo Nave-mãe. Se ela for destruída, sua civilização é eliminada.',hp:1000,shield:1000,speed:125,warpSpeed:warpSpeedForFactor(3.5),vision:580,r:24,upkeep:0,stage:1}
+  {key:'mothership',name:'Nave-mãe',role:'Comando da civilização',description:'Nave única do modo Nave-mãe. Se ela for destruída, sua civilização é eliminada.',hp:1000,shield:1000,speed:125,warpSpeed:warpSpeedForFactor(3.5),vision:580,r:24,upkeep:0,stage:1},
+  {key:'apollo',name:'Apollo',role:'Nave de transporte',description:'Atende alertas verdes. Entrega cargas e evacua planetas sem precisar escaneá-los.',
+    hp:155,shield:85,speed:115,warpSpeed:warpSpeedForFactor(1),vision:415,r:14,time:24,cost:[175,120,55,0],upkeep:6,stage:2}
 ];
 const SHIP_FORMATIONS = {
   line:{name:'Linha',description:'Alinha as naves lado a lado em fileiras.'},
@@ -155,7 +157,7 @@ const WATCH_VISION_UPGRADES = [
   ['watch_vision_1',800],['watch_vision_2',1050],['watch_vision_3',1360],['watch_vision_4',1740]
 ];
 const BUILD = {
-  base:{role:'Base e doca de suprimentos',description:'Produz operárias e sondas. Recebe suprimentos e pesquisa avanços de estágio e produção civil. Estações adicionais exigem estágio III.',name:'Estação de Comando',hp:1700,shield:420,vision:870,r:65,artScale:1.27,meteorRadiusScale:1.34,cost:[520,260,90,0],time:42,stage:3,accept:[1],attack:28,reach:330,fire:1.4,damage:'feixe'},
+  base:{role:'Base e doca de suprimentos',description:'Produz operárias, sondas e a Apollo (II). Recebe suprimentos e pesquisa avanços de estágio e produção civil. Estações adicionais exigem estágio III.',name:'Estação de Comando',hp:1700,shield:420,vision:870,r:65,artScale:1.27,meteorRadiusScale:1.34,cost:[520,260,90,0],time:42,stage:3,accept:[1],attack:28,reach:330,fire:1.4,damage:'feixe'},
   post:{shortName:'Posto de Extração',role:'Armazém de minério bruto',description:'Recebe minério bruto quando há uma refinaria operacional do mesmo tipo ligada ao posto. Suprimentos entram direto no estoque.',name:'Posto Avançado de Extração',hp:345,shield:80,vision:415,r:27,cost:[105,45,0,0],time:13,stage:1,accept:[0,1,2,3]},
   refinery:{role:'Processa ligas brutas',name:'Refinaria de Ligas',hp:515,shield:110,vision:475,r:30,cost:[105,35,0,0],time:18,stage:1,accept:[],refines:0},
   refinery_crystal:{role:'Processa cristais brutos',name:'Refinaria de Cristais',hp:515,shield:110,vision:475,r:30,cost:[125,55,0,0],time:18,stage:1,accept:[],refines:2},

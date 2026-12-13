@@ -1421,3 +1421,15 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 #keyCapture p{margin:15px 0;line-height:1.5}
 #keyCapture button{margin:3px 0}
 @media(max-width:540px){.shortcut-row{font-size:12px;grid-template-columns:1.4fr 1fr 1fr}}
+
+.relief-alert{--alert-ink:#85ffc0;--alert-bg:#0b3929}
+.relief-alert .hud-alert-icon::before{content:"";width:12px;height:12px;border:1px solid currentColor;border-radius:50%}
+.relief-alert .hud-alert-icon::after{content:"+";font-size:14px}
+#reliefPanel{position:absolute;z-index:12;left:12px;top:12px;width:min(300px,calc(100% - 24px));max-height:95%;overflow:auto;padding:13px 16px;background:#071c20f7;border:1px solid #459875;border-top:4px solid #80efae;border-radius:15px 4px 4px;color:#edfff6;font:14px/1.55 var(--sans);box-shadow:0 6px 20px #0006}
+#reliefTitle{color:#91ffc2;text-transform:uppercase;font:600 19px var(--console-display)}
+#reliefRoute{overflow-wrap:anywhere}
+#reliefOffer{margin:9px 0;padding:8px 0;border-block:1px solid #29514a}
+#reliefOffer .gem{display:inline-block;vertical-align:middle}
+#reliefClose{float:right;padding:2px 8px;min-height:24px}
+#reliefSend{width:100%;padding:8px;font-weight:700;background:#95efb7;color:#082820;white-space:normal}
+#reliefSend:disabled{background:transparent;color:#c2efd7;opacity:1}

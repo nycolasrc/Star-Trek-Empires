@@ -150,6 +150,7 @@
       <time id="clock" datetime="PT0S" title="Tempo de partida">00:00</time>
       <span id="hudSpeed" title="Velocidade da partida">1×</span><span id="hudDifficulty" title="Dificuldade padrão da partida">Normal</span>
       <div id="hudAlerts" class="hud-alerts" role="group" aria-label="Alertas da partida" hidden>
+        <button id="reliefAlert" class="hud-alert relief-alert" type="button" aria-label="Alerta verde. Ver pedido de ajuda" hidden><span class="hud-alert-icon" aria-hidden="true"></span><span class="hud-alert-label">Alerta verde</span></button>
         <button id="combatAlert" class="hud-alert combat-alert" type="button" aria-label="Alerta vermelho. Ir ao combate" title="Ir ao ponto de combate" hidden><span class="hud-alert-icon" aria-hidden="true"></span><span class="hud-alert-label">Alerta vermelho</span></button>
         <button id="meteorAlert" class="hud-alert meteor-alert" type="button" aria-label="Alerta amarelo. Ir ao meteoro" title="Ir à posição atual do meteoro" hidden><span class="hud-alert-icon" aria-hidden="true"></span><span class="hud-alert-label">Alerta amarelo</span></button>
         <span id="resourceAlert" class="hud-alert resource-alert" title="Alerta azul" hidden><span class="hud-alert-icon" aria-hidden="true"></span><span class="hud-alert-label">Alerta azul</span></span>
@@ -185,6 +186,11 @@
       <div id="productionQueue" class="production-queue" role="group" aria-label="Fila de produção e pesquisas" hidden></div>
       <div id="mission"></div>
     </div>
+    <aside id="reliefPanel" hidden aria-label="Pedido de ajuda">
+      <button id="reliefClose" aria-label="Fechar pedido">×</button>
+      <strong id="reliefTitle"></strong><div id="reliefRoute"></div>
+      <div id="reliefOffer"></div><button id="reliefSend"></button>
+    </aside>
     <div id="notices" role="status" aria-live="polite"></div>
     <div id="quick" hidden></div>
     <form id="orbitEditor" class="orbit-editor" aria-label="Ajuste de órbita" hidden>

@@ -219,6 +219,12 @@ function validSnapshot(candidate) {
     !Array.isArray(candidate.players)||candidate.players.length>8||candidate.players.filter(p=>p.human).length!==1||
     !Array.isArray(candidate.units)||!Array.isArray(candidate.buildings)||!Array.isArray(candidate.planets)||candidate.planets.length>MAX_PLANETS||
     candidate.fogCells!==Math.ceil(candidate.size/FOG_SIZE)||!candidate.groups||!candidate.relations) return false;
+  for(const {relief:job} of candidate.players) if(job) {
+    const validWorld=id=>Number.isInteger(id)&&id>=0&&id<candidate.planets.length;
+    if(!validWorld(job.from)||(job.to!==null&&(!validWorld(job.to)||job.to===job.from))||
+      ![job.give,job.receive].every(i=>Number.isInteger(i)&&RES[i])||job.give===job.receive||
+      ![job.ends,job.cost,job.reward,job.distance].every(n=>Number.isFinite(n)&&n>=0)) return false;
+  }
   const ids=new Set(candidate.players.map(p=>p.id));
   if(ids.size!==candidate.players.length||candidate.players.some(p=>!CIVS[p.civ]||!p.tech||
     !Array.isArray(p.bank)||p.bank.length!==4||!p.bank.every(Number.isFinite)||!Array.isArray(p.knowledge)||p.knowledge.length!==candidate.planets.length||

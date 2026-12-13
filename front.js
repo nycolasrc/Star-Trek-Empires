@@ -142,6 +142,7 @@ function showLibrary(page) {
   if(page==='guide') {
     const cards=[
       ['Seleção e ordens',['Com uma operária selecionada, Q abre Construções e E abre Construções militares.','Os botões laterais do mouse percorrem as operárias ociosas. Mouse 4 volta uma e Mouse 5 avança uma. Desative cada atalho em Atalhos para usar a navegação do navegador.','Clique nas unidades ou arraste para selecionar um grupo. Shift acrescenta unidades e cria filas de ordens.','Clique direito para mover, atacar, construir ou atribuir coleta conforme o alvo.','Ao posicionar uma construção, segure Shift e clique em vários pontos para criar uma fila. Clique sem Shift para posicionar a última ou pressione Esc para sair.','Ctrl + 1–9 grava um grupo acima do painel inferior. Atribuir uma nave a outro número move a nave para aquele grupo. Clique no grupo ou pressione seu número para selecionar. Duas vezes centraliza a câmera.']],
+      ['Alerta verde',['Com Eventos aleatórios ativos, pedidos opcionais aparecem a partir do estágio II. Não é preciso escanear os planetas. Produza a nave de transporte Apollo na Estação de Comando. A dobra máxima é 1.','Clique no alerta verde para localizar o planeta, conferir a oferta e enviar uma Apollo ociosa. Uma nave selecionada tem preferência.','A entrega troca um recurso abundante pelo de menor estoque. A carga é reservada no envio e devolvida se a viagem for interrompida. Na evacuação, a Apollo embarca os habitantes e segue automaticamente ao destino. Quanto mais longa a rota entre planetas, maior a recompensa.']],
       ['Mineração orbital',['Selecione operárias, clique com o botão direito em um planeta escaneado e escolha um recurso.',
         'Com várias operárias, a Extração automática divide os recursos disponíveis entre elas.',
         'Use uma sonda sua para liberar a extração, inclusive em planetas mapeados por aliados ou inimigos. Os planetas que você escanear ficam reservados às suas operárias.',
@@ -173,7 +174,7 @@ function showLibrary(page) {
   } else if(page==='civs') {
     contents=CIVS.map((c,i)=>'<article class="pane" style="--accent:'+c.theme+'"><canvas class="civ-icon" data-civ-icon="'+i+'" width="64" height="64"></canvas>'+
       '<div class="overline" style="color:'+c.theme+'">'+c.people+'</div><h3>'+c.name+'</h3><p>'+c.note+'</p><p>'+c.detail+'</p><h4>Frota</h4><ul>'+
-      c.hulls.map(name=>'<li>'+name+'</li>').join('')+'</ul><h4>Pesquisas exclusivas</h4><p>'+c.tech.map(t=>TECH[t].name).join(' · ')+'</p></article>').join('');
+      [...c.hulls,UNIT.apollo.name].map(name=>'<li>'+name+'</li>').join('')+'</ul><h4>Pesquisas exclusivas</h4><p>'+c.tech.map(t=>TECH[t].name).join(' · ')+'</p></article>').join('');
   } else if(page==='tech') {
     contents='<div class="stage-picker" role="group" aria-label="Filtrar por estágio">'+
       ['Todos',...ROMAN_STAGES.map(stage=>'Estágio '+stage)].map((label,i)=>

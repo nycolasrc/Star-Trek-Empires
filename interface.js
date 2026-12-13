@@ -66,6 +66,7 @@ const COMMAND_HELP = {
   intel:['intel','Envia uma sonda para obter dados de uma instalação inimiga.'],
   rally:['rally','Define para onde as novas naves desta instalação serão enviadas.'],
   openResearch:['research','Abre a árvore de pesquisa e mostra o que é liberado a cada estágio.'],
+  relief:['train:apollo','Confira a rota e a recompensa antes de enviar a Apollo.'],
   discard:['redirect','Descarta toda a carga das operárias selecionadas sem creditá-la ao estoque. Interrompe a coleta e a entrega atuais.'],
   redirect:['redirect','Alterna a busca por outro planeta com o mesmo recurso após o esgotamento.'],
   planetBack:['back','Retorna aos comandos da frota ou estação selecionada.'],
@@ -463,7 +464,7 @@ function entitiesPanel(entities) {
       '" title="'+safe((unit.structure?BUILD[unit.kind].name:unitName(p.civ,unit.kind))+' · '+defFor(unit).role)+'"><canvas width="28" height="28" data-unit-icon="'+unit.id+
       '"></canvas><span>'+Math.round(unit.hp/unit.maxHp*100)+'%</span></button>').join('')+(entities.length>21?'<span>+'+(entities.length-21)+'</span>':'')+'</div>';
   }
-  const shipMode=e.current?.paintSector!==undefined?'Pintando o mapa':
+  const shipMode=e.current?.type==='relief'?'Ajuda planetária':e.current?.paintSector!==undefined?'Pintando o mapa':
     e.autoScout==='autoPaint'&&!e.current?'Buscando setor para pintar':
     e.autoRepair&&!e.current?'Aguardando reparo':UNIT_MODES[e.mode]||e.mode;
   const mode=e.structure?(e.conversion?'Em conversão · '+Math.max(0,Math.ceil(e.conversion.ends-game.time))+' s':e.build<1?'Em construção · '+Math.round(e.build*100)+'%':e.kind==='bio'&&e.bioStation!==undefined&&!bioStation(e)?'Desconectado':'Operacional'):
@@ -550,6 +551,7 @@ function shipCommands(ships) {
   const warpFleet=ships.filter(canWarp);
   const following=ships.some(ship=>ship.id===ui.followShip);
   const actions=[];
+  if(human().relief&&ships.some(u=>u.kind==='apollo')) actions.push(cmd('relief','Alerta verde','Ver pedido de ajuda',{hot:true}));
   if(workers.length) actions.push(cmd('buildMenu','Construções','Abrir catálogo',{hot:true}),
     cmd('militaryBuildMenu','Construções militares','Abrir catálogo',{hot:true}));
   if(workers.some(worker=>worker.cargo>0)) actions.unshift(cmd('discard','Descarregar no espaço'));
@@ -798,7 +800,55 @@ function combatAlertPoint() {
 }
 const meteorAlertTarget = () => (game.config.meteors||game.config.victory==='horde')?game.meteors.findLast(alive):null;
 const threatSounds={combat:false,meteor:null};
+function reliefShip(job) {
+  const idle=ship=>ship.kind==='apollo'&&alive(ship)&&!ship.current;
+  const source=planetAt(job.from);
+  return selectedShips().find(idle)||unitsOf(human().id).filter(idle).sort((a,b)=>dist(a,source)-dist(b,source))[0];
+}
+function openRelief() {
+  const job=human().relief;
+  if(!job) return;
+  const target=planetAt(job.picked?job.to:job.from);
+  if(!target) return;
+  if(view.goal<zoomLevels.strategy) setViewMode('strategy');
+  focusPoint(target);
+  $('reliefPanel').hidden=false;
+  refreshRelief();
+}
+function refreshRelief() {
+  const p=human(),job=p.relief,panel=$('reliefPanel');
+  $('reliefAlert').hidden=!job;
+  if(!job) {panel.hidden=true;return;}
+  const from=planetAt(job.from),to=planetAt(job.to);
+  if(!from) return;
+  const remaining=clockLabel(Math.max(0,Math.ceil(job.ends-game.time)));
+  const route=from.name+(to?' → '+to.name+' · '+number(job.distance)+' u':'');
+  $('reliefAlert').title='Alerta verde · '+route+' · '+remaining;
+  if(panel.hidden) return;
+  $('reliefTitle').textContent=(to?'Evacuação':'Entrega')+' · '+remaining;
+  $('reliefRoute').textContent=route;
+  const amount=(index,n)=>gem(index)+' '+number(n)+' '+RES[index].short;
+  updateMarkup($('reliefOffer'),(to?'Resgate os habitantes':'Entregue '+amount(job.give,job.cost))+
+    '<br>Receba '+amount(job.receive,job.reward));
+  const status=job.ship?(job.picked?'Passageiros a bordo':to?'A caminho do embarque':'Entrega em andamento'):
+    !reliefShip(job)?'Disponibilize uma Apollo na Estação de Comando (II).':
+    p.bank[job.give]<job.cost?'Estoque insuficiente para esta entrega.':'';
+  $('reliefSend').disabled=!!status;
+  $('reliefSend').textContent=status||'Enviar Apollo';
+}
+$('reliefAlert').onclick=openRelief;
+$('reliefClose').onclick=()=>$('reliefPanel').hidden=true;
+$('reliefSend').onclick=()=>{
+  const p=human(),job=p.relief;
+  if(!job||job.ship) return;
+  const ship=reliefShip(job);
+  if(ship&&gameAction('relief',{entity:ship.id,ends:job.ends},()=>dispatchRelief(p,ship,job.ends))) {
+    $('reliefPanel').hidden=true;
+    refreshHud(true);
+  }
+};
 function refreshThreatAlerts() {
+  refreshRelief();
   const combat=combatAlertPoint();
   const meteor=meteorAlertTarget();
   const exhausted=criticalResources(human());
@@ -812,7 +862,7 @@ function refreshThreatAlerts() {
   $('meteorAlert').hidden=!meteor;
   $('resourceAlert').hidden=!shortage;
   $('resourceAlert').title=shortageMessage;
-  $('hudAlerts').hidden=!combat&&!meteor&&!shortage;
+  $('hudAlerts').hidden=!combat&&!meteor&&!shortage&&!human().relief;
   $('hudAlerts').classList.toggle('hud-alert-motion',prefs.motion);
   const status=$('hudAlertStatus');
   const message=[combat?'Alerta vermelho. Combate inimigo.':'',meteor?'Alerta amarelo. Meteoro em trânsito.':'',shortageMessage].filter(Boolean).join(' ');
@@ -1279,6 +1329,7 @@ function executeCommand(action,event) {
       break;
     }
     case 'planetBack':closeOrbitSettings();ui.planet=null;ui.meteor=null;ui.star=null;ui.inspectedEntity=null;ui.miniDirty=true;break;
+    case 'relief':openRelief();break;
     case 'discard':{
       const loaded=ships.filter(ship=>ship.kind==='worker'&&ship.cargo>0);
       gameAction('discard',{ships:loaded.map(ship=>ship.id)},()=>discardCargo(loaded));

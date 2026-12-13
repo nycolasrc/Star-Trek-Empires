@@ -227,6 +227,8 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
     polygon([[13,19],[22,10],[31,15],[35,20],[31,25],[22,30]],light);
     mark(2,15,7,3,glow);mark(2,22,7,3,glow);
     mark(20,16,9,8,shadow);mark(22,18,5,4,'#ffe6a1');
+  } else if(kind==='apollo') {
+    paintRoleSprite(ctx,art,civ,art.color);
   } else if(civ===FERENGI&&!structure&&!UNIT[kind]?.collector&&!UNIT[kind]?.tug) {
     paintFerengiShip(ctx,kind,fleetColor);
   } else if(art) {
@@ -552,6 +554,7 @@ function drawWorld() {
   drawMarkers(ctx,thin);
   drawCaptureZones(ctx,[left,top,right,bottom],renderTime);
   drawPlanetSignals(ctx,[left,top,right,bottom]);
+  drawRelief(ctx);
   drawConstructionGhost(ctx,t);
   ctx.restore();
   if(ui.drag&&ui.drag.distance>5&&ui.drag.button===0&&!ui.drag.pan) {
@@ -560,7 +563,7 @@ function drawWorld() {
     ctx.fillRect(startX,startY,x-startX,y-startY);ctx.strokeRect(startX+.5,startY+.5,x-startX,y-startY);
   }
   if(!$('bottomHud').hidden&&(renderTime>=miniAt||ui.miniDirty)&&$('mini').clientWidth) {
-    const interval=game.meteors.length ? .11 : ui.paused ? 1 : .37;
+    const interval=game.meteors.length||p.relief ? .11 : ui.paused ? 1 : .37;
     miniAt=renderTime+interval;
     ui.miniDirty=false;
     drawMini(attackTargets,surveys);
@@ -1655,6 +1658,50 @@ function drawPaintedTerritory(ctx,x,y,size,opacity,bounds=null) {
   }
   ctx.restore();
 }
+function drawRelief(ctx,mini=null) {
+  const job=human().relief;
+  if(!job) return;
+  const from=planetAt(job.from),to=planetAt(job.to);
+  if(!from) return;
+  const scale=mini?mini.d/game.size:view.zoom;
+  const point=w=>({x:w.x*scale,y:w.y*scale,r:mini?5:Math.max(15,w.r*scale+7)});
+  const a=point(from),b=to&&point(to);
+  const pulse=prefs.motion?(1+Math.sin(renderTime*5))/2:1;
+  ctx.save();
+  if(mini) ctx.translate(mini.x,mini.y);
+  else ctx.scale(1/scale,1/scale);
+  ctx.strokeStyle='#65ffc0';
+  ctx.fillStyle='#65ffc0';
+  if(b) {
+    ctx.save();
+    ctx.translate(a.x,a.y);
+    ctx.rotate(Math.atan2(b.y-a.y,b.x-a.x));
+    const length=Math.hypot(b.x-a.x,b.y-a.y);
+    ctx.lineWidth=mini?1:2;
+    ctx.setLineDash(mini?[3,2]:[10,6]);
+    if(prefs.motion) ctx.lineDashOffset=-renderTime*18;
+    ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(length,0);ctx.stroke();
+    const step=mini?32:140,h=mini?3:7;
+    for(let x=Math.min(step/2,length/2);x<length;x+=step) {
+      ctx.beginPath();ctx.moveTo(x+h,0);ctx.lineTo(x-h,-h);ctx.lineTo(x-h,h);ctx.fill();
+    }
+    ctx.restore();
+  }
+  for(const pos of b?[a,b]:[a]) {
+    const active=job.picked?pos===b:pos===a;
+    ctx.globalAlpha=active?.5+.5*pulse:.75;
+    ctx.lineWidth=mini?1.6:2.5;
+    circle(ctx,pos.x,pos.y,pos.r+(active?pulse*(mini?2:6):0));ctx.stroke();
+    const y=pos.y-(mini?0:pos.r+14),size=mini?2:10;
+    ctx.fillStyle='#072d25';circle(ctx,pos.x,y,size);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#97ffca';
+    if(!mini) {
+      ctx.font='bold 16px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(pos===a?'+':'✓',pos.x,y);
+    }
+  }
+  ctx.restore();
+}
 function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSurveys(human().id)) {
   resetCanvas($('mini'),miniCtx,1.25);
   const m=miniLayout(),ctx=miniCtx,p=human(),scale=m.d/game.size;
@@ -1772,6 +1819,7 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
   ctx.strokeStyle='#08121f';ctx.lineWidth=3;ctx.strokeRect(x,y,w,h);
   ctx.strokeStyle='#e2fafc';ctx.lineWidth=1.2;ctx.strokeRect(x,y,w,h);
   ctx.strokeStyle='#3a5665';ctx.strokeRect(m.x-.5,m.y-.5,m.d+1,m.d+1);
+  drawRelief(ctx,m);
   const signals=new Map((game.planetSignals||[]).map(signal=>[mapSignalTarget(signal),signal.kind]));
   ctx.imageSmoothingEnabled=false;
   for(const [target,kind] of signals) {
