@@ -1,6 +1,6 @@
 {
   "name": "star-trek-empires",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Estratégia espacial em tempo real",
   "author": "nycolasrc",
   "private": true,
@@ -21,7 +21,8 @@
     "appId": "io.github.nycolasrc.startrekempires",
     "productName": "Star Trek Empires",
     "files": [
-      "desktop/**","!desktop/smoke.cjs",
+      "desktop/**",
+      "!desktop/smoke.cjs",
       "assets/home-background.jpg",
       "assets/barlow-condensed-semibold.woff2",
       "meridiano-estelar.html",

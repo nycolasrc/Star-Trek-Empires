@@ -522,11 +522,12 @@ function facilityCommands(entities) {
   if(entity.kind==='market') commandButtons.push(cmd('openMarket','Comprar e vender','Abrir câmbio',{hot:true}));
   if(canSetRally(entity)) {
     for(const unit of UNITS) {
-      if(!stationCanTrain(entity,unit.key)||p.stage<unit.stage) continue;
+      const locked=p.stage<unit.stage;
+      if(!stationCanTrain(entity,unit.key)||(locked&&unit.key!=='apollo')) continue;
       const cost=costFor(p,'unit',unit.key);
-      const detail=noSlots?(capacity>=game.config.pop?'Teto da partida atingido':'Requer vagas no hangar'):costText(cost);
+      const detail=locked?'Requer estágio II':noSlots?(capacity>=game.config.pop?'Teto da partida atingido':'Requer vagas no hangar'):costText(cost);
       commandButtons.push(cmd('train:'+unit.key,safe(unitName(p.civ,unit.key)),detail,{
-        disabled:!hasCost(p,cost)||!entities.some(building=>building.build>=1&&building.queue.length<8&&stationCanTrain(building,unit.key))||noSlots,
+        disabled:locked||!hasCost(p,cost)||!entities.some(building=>building.build>=1&&building.queue.length<8&&stationCanTrain(building,unit.key))||noSlots,
         cost,hot:unit.key==='worker'||unit.collector,note:unit.collector?'Produção em '+civilianProductionTime(p,unit).toLocaleString('pt-BR')+' s':unit.role}));
     }
     commandButtons.push(cmd('rally','Ponto de reunião','Selecione o destino'));
