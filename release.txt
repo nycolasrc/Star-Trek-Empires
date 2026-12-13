@@ -1,1 +1,1 @@
-Jogar abre a configuração da partida sem exibir o menu anterior durante o carregamento.
+Descarregar no espaço agora aparece logo após Construções militares nas operárias com carga.

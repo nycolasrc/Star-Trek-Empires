@@ -559,7 +559,7 @@ function shipCommands(ships) {
   if(human().relief&&ships.some(u=>u.kind==='apollo')) actions.push(cmd('relief','Alerta verde','Ver pedido de ajuda',{hot:true}));
   if(workers.length) actions.push(cmd('buildMenu','Construções','Abrir catálogo',{hot:true}),
     cmd('militaryBuildMenu','Construções militares','Abrir catálogo',{hot:true}));
-  if(workers.some(worker=>worker.cargo>0)) actions.unshift(cmd('discard','Descarregar no espaço'));
+  if(workers.some(worker=>worker.cargo>0)) actions.push(cmd('discard','Descarregar no espaço'));
   if(warpFleet.length) {
     const on=warpFleet.filter(ship=>ship.autoWarp).length;
     const state=on===0?false:on===warpFleet.length?true:'mixed';
