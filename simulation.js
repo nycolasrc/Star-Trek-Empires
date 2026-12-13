@@ -483,12 +483,25 @@ function updateVision() {
   const cells=game.fogCells;
   for(const p of game.players) {
     const visible=runtime.fog.get(p.id);
+    const footprints=runtime.footprints??=new Map();
+    const previous=footprints.get(p.id);
+    const layers=Object.values(runtime.fogRasters??{}).filter(layer=>layer.sources.has(p.id));
     if(p.tech.galactic_vision) {
+      if(previous===null) continue;
+      footprints.set(p.id,null);
+      for(const layer of layers) layer.full=true;
       visible.fill(1);
       p.explored.fill(1);
       continue;
     }
-    visible.fill(0);
+    if(previous) {
+      for(const i of previous) visible[i]=0;
+    } else {
+      visible.fill(0);
+      for(const layer of layers) layer.full=true;
+    }
+    const current=[];
+    footprints.set(p.id,current);
     for(const entity of [...unitsOf(p.id),...buildingsOf(p.id)]) {
       if(!alive(entity)||(entity.structure?entity.build<1:!shipOperational(entity))) continue;
       const radius=visionRadius(entity);
@@ -498,7 +511,10 @@ function updateVision() {
       const bottom=clamp(Math.floor((entity.y+radius)/FOG_SIZE),0,cells-1);
       for(let y=top;y<=bottom;y++) for(let x=left;x<=right;x++) {
         if(Math.hypot(x*FOG_SIZE+FOG_SIZE/2-entity.x,y*FOG_SIZE+FOG_SIZE/2-entity.y)>radius+FOG_SIZE*.40) continue;
-        visible[y*cells+x]=1;
+        const index=y*cells+x;
+        if(visible[index]) continue;
+        current.push(index);
+        visible[index]=1;
         p.explored[y*cells+x]=1;
       }
       for(const planet of runtime.staticGrid.candidates(entity,radius+MAX_PLANET_RADIUS/2)) {
@@ -520,6 +536,12 @@ function updateVision() {
           notifyPlayer(p.id,'Primeiro contato com '+faction(other.owner).name+' · '+CIVS[faction(other.owner).civ].name,'contact');
         }
       }
+    }
+    // Each canvas may skip multiple simulation updates.
+    for(const layer of layers) {
+      if(layer.full) continue;
+      for(const i of previous) layer.dirty.add(i);
+      for(const i of current) layer.dirty.add(i);
     }
   }
   updateRememberedBuildings();
@@ -598,7 +620,7 @@ function planetDepletion(planet) {
 }
 
 function nearNavigationBodies(point,radius) {
-  return runtime.staticGrid.near(point,Math.max(radius,MAX_PLANET_RADIUS+85))
+  return runtime.staticGrid.candidates(point,Math.max(radius,MAX_PLANET_RADIUS+85))
     .concat(game.stars.filter(star=>Math.abs(star.x-point.x)<=radius&&Math.abs(star.y-point.y)<=radius));
 }
 function blockingBody(from,to,clearance=18,structures=[]) {
@@ -700,6 +722,10 @@ function warpCrystalRate(speed) {
 }
 const turnDelta = (from,to) => Math.atan2(Math.sin(to-from),Math.cos(to-from));
 function navigate(unit,goal,dt,stop=6,formation=null) {
+  if(goal===unit.current&&runtime.deferredRoutes?.has(unit)) {
+    unit.travelSpeed=0;
+    return false;
+  }
   const destination=navigablePoint(goal.x,goal.y);
   const player=faction(unit.owner);
   const links=wallLinks();
@@ -709,7 +735,12 @@ function navigate(unit,goal,dt,stop=6,formation=null) {
     unit.nav.wallVersion!==wallVersion||unit.nav.gateAccess!==gateAccess;
   if(needed) {
     let from=unit;
-    const path=routePath(unit,destination).flatMap(point=>{
+    const cached=runtime.preparedRoutes?.get(unit);
+    const valid=cached&&cached.x===unit.x&&cached.y===unit.y&&
+      cached.to.x===destination.x&&cached.to.y===destination.y;
+    if(cached) runtime.preparedRoutes.delete(unit);
+    // Wall access is dynamic and always evaluated on the simulation thread.
+    const path=(valid?cached.path:routePath(unit,destination)).flatMap(point=>{
       const leg=routeAroundWalls(unit,from,point);
       from=point;
       return leg;
@@ -1257,6 +1288,7 @@ function updateConversion(building) {
   const former=building.owner;
   cancelQueueTasks(building,[...building.queue]);
   building.owner=job.owner;
+  runtime.targetGroups=null;
   applyFortification(building);
   building.rally=null;
   building.conversion=null;
@@ -1642,7 +1674,8 @@ function moveFleet(ships,point,type,append=false,style=null) {
     moveInFormation(combat,point,style,{type,append});
     fleet=fleet.filter(ship=>!UNIT[ship.kind].attack);
   }
-  fleet.sort((a,b)=>dist(a,point)-dist(b,point));
+  const distances=new Map(fleet.map(ship=>[ship,dist(ship,point)]));
+  fleet.sort((a,b)=>distances.get(a)-distances.get(b));
   const formation=fleet.length>1?game.nextId++:undefined;
   for(const [index,ship] of fleet.entries()) {
     const ring=Math.sqrt(index)*24,angle=index*2.39996;
@@ -1844,6 +1877,18 @@ function refineOre(refinery,dt) {
     }
   }
 }
+// Planets and stars are static. A dock can move when towed.
+function dockDistance(from,dock) {
+  if(runtime.planets.get(from.id)!==from) return pathDistance(from,dock);
+  const routes=runtime.dockRoutes??=new WeakMap();
+  let entry=routes.get(dock);
+  if(!entry||entry.x!==dock.x||entry.y!==dock.y) {
+    entry={x:dock.x,y:dock.y,lengths:new WeakMap()};
+    routes.set(dock,entry);
+  }
+  if(!entry.lengths.has(from)) entry.lengths.set(from,pathDistance(from,dock));
+  return entry.lengths.get(from);
+}
 function bestDrop(owner,resource,from) {
   const choices=[];
   const cargo=from.cargoType===resource?from.cargo:0;
@@ -1858,7 +1903,7 @@ function bestDrop(owner,resource,from) {
   let best=null, distance=Infinity;
   for(const b of choices) {
     if(dist(b,from)>distance) break;
-    const route=pathDistance(from,b);
+    const route=dockDistance(from,b);
     if(route<distance) { distance=route; best=b; }
   }
   return best?{building:best,distance}:null;
@@ -2477,7 +2522,16 @@ function acquire(entity,rangeLimit,excluded=null) {
     const approach=dist(entity,meteor)-meteor.r;
     if(approach<distance) {best=meteor;distance=approach;}
   }
-  for(const other of runtime.dynamicGrid.candidates(entity,rangeLimit+48)) {
+  const nearby=runtime.dynamicGrid.candidates(entity,rangeLimit+48);
+  let targets=nearby;
+  if(nearby.length>24) {
+    const groups=runtime.targetGroups??=new WeakMap();
+    if(!groups.has(nearby)) groups.set(nearby,new Map());
+    const group=groups.get(nearby);
+    if(!group.has(entity.owner)) group.set(entity.owner,nearby.filter(o=>o.owner!==entity.owner));
+    targets=group.get(entity.owner);
+  }
+  for(const other of targets) {
     if(other===excluded||entity.owner===other.owner||other.warp==='cruise') continue;
     const dx=entity.x-other.x,dy=entity.y-other.y;
     if(dx*dx+dy*dy>=(distance+other.r)**2||!attackable(entity,other)) continue;
@@ -2520,6 +2574,7 @@ function assimilate(unit,order,dt) {
   if(order.progress<3.4) return;
   delete target.returnLoad;
   target.owner=unit.owner;
+  runtime.targetGroups=null;
   if(UNIT[target.kind].collector) applySatelliteArmor(target);
   target.assimilated=true;
   target.hp=Math.max(target.hp,target.maxHp*.36);
@@ -3022,6 +3077,25 @@ function updateEvent() {
     for(const player of game.config.lan?game.players:[human()]) notifyPlayer(player.id,'Tempestade iônica · anomalias reduzem temporariamente a extração.','warn','ionStorm');
   }
 }
+// Share the pathfinding budget between simultaneous fleet orders.
+function fleetRouteBudget(flights) {
+  if(game.units.length<=80) return null;
+  const pending=new Map();
+  let count=0;
+  for(const ship of game.units) {
+    const order=ship.current;
+    if(!order?.formation||!alive(ship)||!shipOperational(ship)||faction(ship.owner).defeated||ship.nav||flights.has(order.formation)||ship.warp!=='idle'||
+       !['move','attackMove'].includes(order.type)||dist(ship,order)<3000) continue;
+    if(!pending.has(ship.owner)) pending.set(ship.owner,[]);
+    pending.get(ship.owner).push(ship);
+    count++;
+  }
+  if(count<=80) return null;
+  const deferred=new Set();
+  const quota=Math.ceil(80/pending.size);
+  for(const ships of pending.values()) for(let i=quota;i<ships.length;i++) deferred.add(ships[i]);
+  return deferred;
+}
 function tick(dt) {
   game.time+=dt;
   for(const p of game.players) if(p.offers?.length) {
@@ -3048,6 +3122,7 @@ function tick(dt) {
   else scheduleMeteor();
   for(const building of game.buildings) updateBuilding(building,dt);
   const flights=updateFlightFormations(dt);
+  runtime.deferredRoutes=fleetRouteBudget(flights);
   for(const unit of game.units) {
     let pose=runtime.shipPoses.get(unit.id);
     if(!pose) {pose={};runtime.shipPoses.set(unit.id,pose);}
@@ -3069,7 +3144,11 @@ function tick(dt) {
   updateProductionRates();
   chargeFleetUpkeep(dt);
   for(const player of game.players) {
-    if(!player.human&&!player.defeated&&game.time>=player.aiNext) updateAI(player);
+    if(!player.human&&!player.defeated&&game.time>=player.aiNext) {
+      const start=runtime.monitor?performance.now():0;
+      updateAI(player);
+      if(runtime.monitor) runtime.monitor.ai+=performance.now()-start;
+    }
   }
   if(runtime.effects.length) runtime.effects=runtime.effects.filter(effect=>game.time-effect.time<(effect.type==='shot'?.28:.78));
   const deadline=game.config.victory==='timed'?modeSetting('timeLimit',game.config.timeLimit)*60:Infinity;

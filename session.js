@@ -206,7 +206,7 @@ async function checkAutosave() {
   autoTimes.set(match,match.time+300);
   autoBusy=true;
   try {
-    const record={when:Date.now(),time:match.time,version:CLIENT_VERSION,name:human().name,data:snapshot({compact:true})};
+    const record={when:Date.now(),time:match.time,version:CLIENT_VERSION,name:human().name,data:await backgroundSnapshot()};
     await accessBrowserSave('readwrite',games=>{
       const request=games.get('auto-next');
       request.onsuccess=()=>{
@@ -237,12 +237,45 @@ async function listRecoveries() {
     if(!panel.children.length) panel.textContent='Nenhuma cópia automática neste dispositivo.';
   } catch {panel.textContent='Armazenamento indisponível.';}
 }
+function encodeMatch(match,compact) {
+  return JSON.stringify(match,(_,value)=>value instanceof Uint8Array?
+    (compact?{fogBits:packSaveFog(value)}:Array.from(value)):value);
+}
+async function backgroundSnapshot() {
+  const match=game;
+  prepareSnapshot();
+  const state=runtime;
+  let worker,url;
+  try {
+    const source=[packSaveFog.toString(),encodeMatch.toString(),
+      'onmessage=event=>postMessage(encodeMatch(event.data,true));'].join('\n');
+    url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+    worker=new Worker(url);
+    state.saveMode='Processando';
+    // Structured clone preserves the live fog buffers while the match continues.
+    const data=await new Promise((resolve,reject)=>{
+      worker.onmessage=event=>resolve(event.data);
+      worker.onmessageerror=worker.onerror=reject;
+      worker.postMessage(match);
+    });
+    state.saveMode='Worker';
+    return data;
+  } catch {
+    state.saveMode='Local';
+    return encodeMatch(match,true);
+  } finally {
+    worker?.terminate();
+    if(url) URL.revokeObjectURL(url);
+  }
+}
 function snapshot({compact=false}={}) {
+  prepareSnapshot();
+  return encodeMatch(game,compact);
+}
+function prepareSnapshot() {
   game.clientVersion=CLIENT_VERSION;
   game.cam={...view};
   game.savedRoutes=ui.routes;
-  return JSON.stringify(game,(_,value)=>value instanceof Uint8Array?
-    (compact?{fogBits:packSaveFog(value)}:Array.from(value)):value);
 }
 function decodeSaveFog(candidate) {
   if(!Array.isArray(candidate?.players)||candidate.players.length>8||
@@ -397,12 +430,12 @@ $('modal').addEventListener('click',async event=>{
     case 'close': $('modal').close();break;
     case 'save': {
       button.disabled=true;
-      const saved=await writeBrowserSave(snapshot({compact:true}));
+      const saved=await writeBrowserSave(await backgroundSnapshot());
       if(button.isConnected) $('modal').close();
       toast(saved?'Partida salva neste navegador.':'Armazenamento indisponível. Use Exportar salvamento.',saved?'info':'warn');
       break;
     }
-    case 'export':downloadBlob(snapshot({compact:true}),'application/json','star-trek-empires-'+game.config.seed.replace(/[^a-zA-Z0-9_-]/g,'-')+'.json');break;
+    case 'export':downloadBlob(await backgroundSnapshot(),'application/json','star-trek-empires-'+game.config.seed.replace(/[^a-zA-Z0-9_-]/g,'-')+'.json');break;
     case 'import':$('importSave').click();break;
     case 'leaveLan':leaveLan();break;
     case 'menu':
@@ -748,6 +781,43 @@ function showPlanetSignalNotice(signal) {
 let previousFrame=performance.now(), accumulator=0, hudElapsed=0;
 let backgroundTimer=null, simulationGame=null;
 const activeDiplomacy=()=> $('modal').open && $('modal').querySelector('.diplomacy-menu');
+// Speculatively plan the static legs of long fleet orders. Timing never
+// affects which ships depart on a tick, including on the headless LAN host.
+function prepareFleetRoutes() {
+  const state=runtime,ships=state.deferredRoutes;
+  if(!ships||ships.size<80||state.routeBusy||state.routeDisabled||
+     navigator.hardwareConcurrency<2) return;
+  const cache=state.preparedRoutes??=new WeakMap();
+  const batch=Array.from(ships).filter(ship=>ship.current?.formation&&!cache.has(ship));
+  if(batch.length<40) return;
+  let worker,url;
+  function close(failed) {
+    state.routeBusy=false;
+    state.routeDisabled=failed;
+    worker?.terminate();
+    if(url) URL.revokeObjectURL(url);
+  }
+  try {
+    const source=[Sectors,nearNavigationBodies,blockingBody,navigablePoint,routePath,
+      'const clamp='+clamp+',dist='+dist+',MAX_PLANET_RADIUS='+MAX_PLANET_RADIUS+';',
+      'let game,runtime;',
+      'onmessage=({data})=>{game=data;runtime={staticGrid:new Sectors()};',
+      'for(const p of data.planets) runtime.staticGrid.add(p);',
+      'for(const job of data.jobs) postMessage({...job,path:routePath(job,job.to)});',
+      'postMessage(null);}'].join('\n');
+    url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+    worker=new Worker(url);
+    state.routeBusy=true;
+    worker.onerror=worker.onmessageerror=()=>close(true);
+    worker.onmessage=({data})=>{
+      if(!data||state!==runtime) return close(false);
+      cache.set(batch[data.index],data);
+    };
+    const body=({id,x,y,r})=>({id,x,y,r});
+    worker.postMessage({size:game.size,stars:game.stars.map(body),planets:game.planets.map(body),
+      jobs:batch.map(({x,y,current},index)=>({index,x,y,to:navigablePoint(current.x,current.y)}))});
+  } catch { close(true); }
+}
 function advanceMatch(elapsed) {
   if(simulationGame!==game) {
     simulationGame=game;
@@ -760,6 +830,7 @@ function advanceMatch(elapsed) {
   const deadline=performance.now()+24;
   while(accumulator>=SIMULATION_STEP&&!game.result) {
     tick(SIMULATION_STEP);
+    if(runtime.deferredRoutes) prepareFleetRoutes();
     accumulator-=SIMULATION_STEP;
     if(performance.now()>=deadline) break;
   }
@@ -784,6 +855,31 @@ function syncVisibility() {
 document.addEventListener('visibilitychange',syncVisibility);
 syncVisibility();
 let lastDraw=0;
+window.addEventListener('keydown',event=>{
+  if(event.key!=='F3'||!game||$('operation').hidden) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if(!event.repeat) $('performancePanel').hidden=!$('performancePanel').hidden;
+},true);
+function measureFrame(start,simEnd,networked) {
+  const m=runtime.monitor;
+  const end=performance.now();
+  m.frames++;
+  m.sim+=simEnd-start;
+  m.draw+=end-simEnd;
+  m.peak=Math.max(m.peak,end-start);
+  if(end-m.start<500) return;
+  const avg=value=>(value/m.frames).toFixed(1);
+  $('performancePanel').textContent=[
+    Math.round(m.frames*1000/(end-m.start))+' FPS   ·   F3 para fechar',
+    'Desenho '+avg(m.draw)+' ms   Pico '+m.peak.toFixed(1)+' ms',
+    networked?'LAN · simulação no servidor':'Simulação '+avg(m.sim)+' ms   IA '+avg(m.ai)+' ms',
+    game.units.length+' naves · '+game.players.length+' civilizações',
+    game.planets.length+' planetas · '+runtime.dynamicGrid.cells.size+' setores ativos',
+    networked?'Dados da visão local':'Salvamento · '+(runtime.saveMode||'aguardando')
+  ].join('\n');
+  runtime.monitor=null;
+}
 function frame(now) {
   if(backgroundTimer!==null) {
     requestAnimationFrame(frame);
@@ -796,12 +892,18 @@ function frame(now) {
   previousFrame=now;renderTime+=elapsed;
   if(game&&!$('operation').hidden) {
     const networked=isLanGame();
+    const measuring=!$('performancePanel').hidden;
+    const start=measuring?performance.now():0;
+    if(measuring) runtime.monitor??={start,frames:0,sim:0,draw:0,peak:0,ai:0};
+    else runtime.monitor=null;
     const running=advanceMatch(elapsed);
+    const simEnd=measuring?performance.now():0;
     const diplomacy=activeDiplomacy();
     shipBlend=networked?clamp((now-lan.lastFrame)/105,0,1):running?Math.min(1,accumulator/SIMULATION_STEP):1;
     updateCamera(elapsed);
     ui.waypoints=ui.waypoints.filter(waypoint=>renderTime-waypoint.time<.80);
     drawWorld();
+    if(measuring) measureFrame(start,simEnd,networked);
     hudElapsed+=elapsed;
     if(hudElapsed>.20) {hudElapsed=0;refreshHud();checkAutosave();refreshMarket();if(diplomacy) diplomacy.refreshStock?.();if($('researchPanel').open) refreshResearch();}
   } else if(currentPage!=='home') {

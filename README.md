@@ -70,3 +70,15 @@ Para uma nova versão estável, atualize as novidades do launcher, incremente a 
 - Em Configurações, ajuste a taxa de quadros, o minimapa e os efeitos visuais. No modo individual, a cada cinco minutos de simulação o jogo grava uma das três cópias rotativas disponíveis em Carregar partida. Desativar a opção preserva as cópias existentes. O salvamento manual é separado. A exportação JSON usa névoa compactada e o leitor aceita os dois formatos.
 - A IA pode atender alertas verdes e tenta se reorganizar após perdas. Se cancelar uma entrega em voo, a Apollo devolve os recursos ao chegar a uma Estação de Comando própria. A destruição ou assimilação da nave perde a carga. O cancelamento antes da partida restitui imediatamente os recursos.
 - O Registro Estelar mantém até 500 ocorrências recentes por jogador, com filtros e contadores de perdas independentes. Em partidas anteriores a esta versão o total de estruturas perdidas começa ao carregar.
+
+## Desempenho na versão 1.1.0
+
+Durante a partida, F3 mostra FPS, tempo médio de simulação e desenho por quadro, pico de processamento e setores ocupados. O tempo de IA faz parte da simulação. Na LAN, o cliente mostra a visão local e a simulação continua no servidor.
+
+O navegador pode usar Web Workers para compactar saves e antecipar rotas longas. Ordens simultâneas de grandes frotas podem começar em ondas. A simulação continua processando as batalhas fora da tela.
+
+Execute na raiz com Node.js 24 para comparar o tempo de simulação em milissegundos, sem renderização.
+
+- `node tools/benchmark.js 10` simula cerca de 20 minutos no Universo Profundo com sete IAs e um jogador inativo.
+- `node tools/benchmark.js 10 --fleet` adiciona 2.000 fragatas em deslocamento, acima dos limites normais, durante 300 passos.
+- Troque 10 por 1 para comparar com o mapa pequeno.

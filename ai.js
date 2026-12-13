@@ -454,7 +454,15 @@ function updateAI(player) {
   const storagePressure=postOreCapacity(player)*.6;
   const network=refineryNetwork();
   const needsAlloyRefinery=!buildings.some(b=>b.kind==='refinery'&&b.build>=1&&network.links.has(b.id));
-  const chart=game.planets.filter(p=>known(player.id,p)>=3&&p.reserves.some(amount=>amount>15));
+  // Alliance membership changes independently of survey progress.
+  const sources=game.players.filter(q=>q===player||game.config.vision&&ally(player.id,q.id));
+  const charts=runtime.surveyCharts??=new Map();
+  const key=[runtime.knowledgeVersion,...sources.map(q=>q.id)].join(':');
+  if(charts.get(player.id)?.key!==key) {
+    const worlds=game.planets.filter(p=>player.sharedKnowledge?.[p.id]>=3||sources.some(q=>q.knowledge[p.id]>=3));
+    charts.set(player.id,{key,worlds});
+  }
+  const chart=charts.get(player.id).worlds.filter(p=>p.reserves.some(amount=>amount>15));
   const miningArea=aiMiningArea(player,base);
   const areas=new Map(chart.map(planet=>[planet.id,miningArea(planet)]));
   const miningChart=chart.filter(p=>canMinePlanet(player.id,p)&&(!needsAlloyRefinery||areas.get(p.id)<2));

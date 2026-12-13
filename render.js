@@ -751,7 +751,9 @@ function drawCoordinates(ctx,left,top,right,bottom) {
 }
 function fogRaster(owner,mini=false) {
   const allies=game.config.vision?game.players.filter(player=>player.id!==owner&&ally(owner,player.id)):[];
-  const key=[runtime.visionVersion,owner,...allies.map(player=>player.id)].join(':');
+  const team=[owner,...allies.map(player=>player.id)];
+  const identity=team.join(':');
+  const key=runtime.visionVersion+'|'+identity;
   const cache=runtime.fogRasters??={};
   const slot=mini?'mini':'world';
   const previous=cache[slot];
@@ -766,16 +768,25 @@ function fogRaster(owner,mini=false) {
   const palette=mini?[0,0xff352312,0xff45351c]:[0xaa140a06,0x541b0e08,0x15433f27];
   const visible=runtime.fog.get(owner),explored=faction(owner).explored;
   const layers=allies.map(player=>({visible:runtime.fog.get(player.id),explored:player.explored}));
-  for(let i=0;i<pixels.length;i++) {
+  const full=!previous||previous.identity!==identity||previous.full||game.config.lan;
+  const dirty=previous?.dirty??new Set();
+  let changed=false;
+  function paint(i) {
     let level=visible[i]?2:explored[i];
     for(let layer=0;level<2&&layer<layers.length;layer++) {
       const other=layers[layer];
       level=other.visible[i]?2:Math.max(level,other.explored[i]);
     }
-    pixels[i]=palette[level];
+    if(pixels[i]!==palette[level]) {
+      pixels[i]=palette[level];
+      changed=true;
+    }
   }
-  ctx.putImageData(image,0,0);
-  cache[slot]={key,canvas,image};
+  if(full) for(let i=0;i<pixels.length;i++) paint(i);
+  else for(const i of dirty) paint(i);
+  if(full||changed) ctx.putImageData(image,0,0);
+  dirty.clear();
+  cache[slot]={key,canvas,image,identity,sources:new Set(team),dirty};
   return canvas;
 }
 function drawFog(ctx,owner,left,top,right,bottom) {
@@ -1708,6 +1719,14 @@ function drawRelief(ctx,mini=null) {
   }
   ctx.restore();
 }
+function miniWorlds(player) {
+  if(game.config.lan||hasGalacticVision(player.id)) return game.planets;
+  const team=game.players.filter(p=>p===player||game.config.vision&&ally(player.id,p.id));
+  const key=[player.id,runtime.knowledgeVersion,...team.map(p=>p.id)].join(':');
+  if(runtime.miniChart?.key!==key)
+    runtime.miniChart={key,worlds:game.planets.filter(p=>known(player.id,p)>0)};
+  return runtime.miniChart.worlds;
+}
 function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSurveys(human().id)) {
   resetCanvas($('mini'),miniCtx,1.25);
   const m=miniLayout(),ctx=miniCtx,p=human(),scale=m.d/game.size;
@@ -1735,7 +1754,7 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
   }
   drawPaintedTerritory(ctx,m.x,m.y,m.d,.54);
   const planetDots=new Set();
-  if(ui.miniPlanets) for(const planet of game.planets) {
+  if(ui.miniPlanets) for(const planet of miniWorlds(p)) {
     const level=known(p.id,planet);
     if(level===0) continue;
     const scanned=hasOwnSurvey(p.id,planet);
