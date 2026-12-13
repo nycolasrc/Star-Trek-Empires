@@ -949,7 +949,7 @@ function population(owner) {
 }
 const PLANET_ORBIT_ORDERS = {orbit:'gather',scan:'scan',patrol:'patrol'};
 function shipUpkeep(unit) {
-  if(unit.structure) return 0;
+  if(unit.structure) return unit.kind==='laserTower'&&unit.build>=1?BUILD.laserTower.upkeep:0;
   const upkeep=UNIT[unit.kind].upkeep;
   if(unit.warp==='cruise') return upkeep*WARP_UPKEEP_MULTIPLIER;
   if(!faction(unit.owner).tech.orbital_logistics) return upkeep;
@@ -972,8 +972,9 @@ function countFleetUpkeep() {
     if(alive(unit)) runtime.fleetUpkeep.set(unit.owner,fleetUpkeep(unit.owner)+shipUpkeep(unit));
   }
   for(const building of game.buildings) {
-    if(building.kind==='watch'&&alive(building)) {
-      runtime.fleetUpkeep.set(building.owner,fleetUpkeep(building.owner)+watchUpkeep(building));
+    if(alive(building)&&BUILD[building.kind].upkeep) {
+      const rate=building.kind==='watch'?watchUpkeep(building):shipUpkeep(building);
+      runtime.fleetUpkeep.set(building.owner,fleetUpkeep(building.owner)+rate);
     }
   }
 }
@@ -2387,7 +2388,7 @@ const attackable = (attacker,target,respectTreaty=true) => alive(target)&&
   (target.meteor||canDetectEntity(attacker.owner,target)&&
     (respectTreaty?hostile(attacker.owner,target.owner):opposed(attacker.owner,target.owner))&&!protectedByConversionArea(target));
 const weaponsReady=unit=>!unit.cloak&&game.time>=(unit.uncloakAt||0);
-function fireAt(unit,target,dt=SIMULATION_STEP) {
+function fireAt(unit,target,dt=SIMULATION_STEP,damageFactor=1) {
   const def=defFor(unit);
   const p=faction(unit.owner);
   if(!def.attack||!unit.structure&&!shipOperational(unit)||unit.attackAt>game.time||!attackable(unit,target)||
@@ -2399,7 +2400,7 @@ function fireAt(unit,target,dt=SIMULATION_STEP) {
     (1+borgSupportBonus(unit));
   if(!unit.structure&&!unit.nav&&unit.mode!=='patrol') unit.angle=Math.atan2(target.y-unit.y,target.x-unit.x);
   if(def.continuous) {
-    applyDamage(unit,target,damage*dt,def.damage);
+    applyDamage(unit,target,damage*dt*damageFactor,def.damage);
     return;
   }
   const guided=unit.kind==='turret'&&p.tech.guided_missiles;
@@ -2633,7 +2634,7 @@ function updateBuilding(building,dt) {
     const first=locked(building.beamTarget)||previous||acquire(building,range);
     const second=dual&&first?(previous&&previous!==first?previous:acquire(building,range,first)):null;
     if(first) fireAt(building,first,dt);
-    if(second) fireAt(building,second,dt);
+    if(second) fireAt(building,second,dt,BUILD[building.kind].secondaryFactor);
     building.beamTarget=alive(first)?first.id:null;
     building.secondBeamTarget=alive(second)?second.id:null;
   }
