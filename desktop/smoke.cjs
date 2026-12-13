@@ -30,7 +30,11 @@ async function launch(mode) {
       });
       assert(await hasCaption(),'Window caption must be outside the game');
       for(const fullscreen of [true,false]) {
-        await page.keyboard.press('F11');
+        await client.evaluate(({BrowserWindow})=>{
+          const win=BrowserWindow.getAllWindows()[0];
+          win.focus();
+          for(const type of ['keyDown','keyUp']) win.webContents.sendInputEvent({type,keyCode:'F11'});
+        });
         for(let i=0;i<50;i++){
           if(await client.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].isFullScreen())===fullscreen) break;
           await new Promise(resolve=>setTimeout(resolve,100));
@@ -39,12 +43,14 @@ async function launch(mode) {
         assert.equal(await page.locator('#desktopStrip').count(),0);
       }
       assert(await hasCaption(),'Restore caption after F11');
-      await page.evaluate(()=>showPage('home'));
     }
     if(mode==='lan') {
       assert.equal(await page.evaluate(async()=> (await fetch('/api/lan/info')).status),200);
       await page.waitForSelector('#lanCreate');
     }
-  } finally {await client.close();}
+  } finally {
+    for(const page of client.windows()) await page.evaluate(()=>{const op=document.getElementById('operation');if(op) op.hidden=true;}).catch(()=>{});
+    await client.close();
+  }
 }
 launch('solo').then(()=>launch('lan')).catch(e=>{console.error(e);process.exitCode=1;});
