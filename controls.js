@@ -124,7 +124,7 @@ $('orbitEditor').addEventListener('submit',event=>{
   const edit=ui.orbitEdit;
   if(!edit) return;
   closeOrbitSettings();
-  assignOrbitalPatrol(orbitalBody(edit),edit.radius,edit.append||event.shiftKey,edit.fleet.map(at));
+  assignOrbitalPatrol(orbitalBody(edit),edit.radius,edit.append||queueHeld(event),edit.fleet.map(at));
 });
 function movement(ships,point,type,append) {
   const goal={x:clamp(point.x,0,game.size),y:clamp(point.y,0,game.size)};
@@ -355,7 +355,7 @@ $('world').addEventListener('pointerdown',event=>{
   } else if(ui.orbitEdit&&event.button!==1) closeOrbitSettings();
   $('world').focus({preventScroll:true});
   ui.drag={id:event.pointerId,touch,startX:pos.x,startY:pos.y,x:pos.x,y:pos.y,button:event.button,
-    pan:event.button===1||touch&&(!ui.touchSelect||ui.mode?.build||ui.mode?.order),distance:0,shift:event.shiftKey};
+    pan:event.button===1||touch&&(!ui.touchSelect||ui.mode?.build||ui.mode?.order),distance:0,shift:queueHeld(event)};
   ui.pointer=pos;
   event.preventDefault();
 });
@@ -388,7 +388,7 @@ $('world').addEventListener('pointerup',event=>{
   closeQuick();
   const position=mouseLocal(event);
   const point=screenToWorld(position.x,position.y);
-  const appendOrder=event.shiftKey||drag.shift||drag.touch&&!ui.touchSelect&&ui.touchQueue;
+  const appendOrder=queueHeld(event)||drag.shift||drag.touch&&!ui.touchSelect&&ui.touchQueue;
   if(drag.button===2) {
     if(ui.mode?.build) {
       setMode(null);
@@ -456,7 +456,7 @@ $('world').addEventListener('pointerup',event=>{
     if(entity.owner===human().id) {
       if(!drag.touch&&!appendOrder) ui.entityClick={id:entity.id,repeated:previousClick?.id===entity.id};
       if(drag.touch) $('bottomHud').dataset.panel='orders';
-      setSelection([entity],{append:event.shiftKey||drag.shift});
+      setSelection([entity],{append:queueHeld(event)||drag.shift});
     } else {
       if(!entity.structure) $('bottomHud').dataset.panel='selection';
       inspectEntity(entity);
@@ -474,10 +474,10 @@ $('world').addEventListener('pointerup',event=>{
   }
   if(planet) {
     setMode(null);
-    if(!(event.shiftKey||drag.shift)||!openPlanetExtraction(planet,position,true)) keepSelectionFor(planet);
+    if(!(queueHeld(event)||drag.shift)||!openPlanetExtraction(planet,position,true)) keepSelectionFor(planet);
     return;
   }
-  if(!event.shiftKey&&!drag.shift) {ui.touchSelect=false;setMode(null);setSelection([]);}
+  if(!queueHeld(event)&&!drag.shift) {ui.touchSelect=false;setMode(null);setSelection([]);}
 });
 // Pointer handlers issue game orders. Suppress the browser menu even when an
 // in-game overlay appears between pointerup and contextmenu.
@@ -490,7 +490,7 @@ function ownedInRect(x0,y0,x1,y1) {
   });
 }
 $('world').addEventListener('dblclick',event=>{
-  if(!game||ui.mode||event.shiftKey||!ui.entityClick?.repeated) return;
+  if(!game||ui.mode||queueHeld(event)||!ui.entityClick?.repeated) return;
   const pos=mouseLocal(event),point=screenToWorld(pos.x,pos.y);
   const entity=clickedEntities(point)[0];
   if(entity?.id!==ui.entityClick.id) return;
@@ -514,13 +514,13 @@ $('mini').addEventListener('pointerdown',event=>{
   const point=miniPoint(event);
   const meteor=clickedMeteor(point,6*game.size/miniLayout().d);
   if(meteor&&!ui.mode) {
-    if(event.button===2) interceptMeteor(selectedShips(),meteor,event.shiftKey);
+    if(event.button===2) interceptMeteor(selectedShips(),meteor,queueHeld(event));
     else {focusPoint(meteor);inspectMeteor(meteor);}
     return;
   }
   if(event.button===2||ui.mode?.order) {
     const touch=event.pointerType==='touch';
-    if(orderAt(point,{x:worldWidth*.5,y:worldHeight*.55},event.shiftKey||touch&&ui.touchQueue,ui.mode?.order,ui.miniPlanets,touch,ui.miniStars)&&
+    if(orderAt(point,{x:worldWidth*.5,y:worldHeight*.55},queueHeld(event)||touch&&ui.touchQueue,ui.mode?.order,ui.miniPlanets,touch,ui.miniStars)&&
        !(touch&&ui.touchQueue&&ui.mode?.order==='context')) setMode(null);
   } else {
     const star=clickedStar(point,5*game.size/miniLayout().d,ui.miniStars);
@@ -529,7 +529,7 @@ $('mini').addEventListener('pointerdown',event=>{
       focusPoint(star);inspectStar(star);
     } else {
       const planet=clickedPlanet(point,ui.miniPlanets,5*game.size/miniLayout().d*view.zoom);
-      if(!openAnchorPlanetOrbit(selectedShips(),planet,event.shiftKey||ui.touchQueue)) focusPoint(point);
+      if(!openAnchorPlanetOrbit(selectedShips(),planet,queueHeld(event)||ui.touchQueue)) focusPoint(point);
     }
   }
 });
@@ -579,18 +579,6 @@ function cycleIdleWorker(direction) {
   setSelection([worker]);
   focusPoint(worker);
 }
-function idleMouseShortcut(event) {
-  if(event.button!==3&&event.button!==4) return;
-  if(!game||$('operation').hidden||$('modal').open||$('researchPanel').open) return;
-  const back=event.button===3;
-  if(!(back?prefs.mouseBack:prefs.mouseForward)) return;
-  event.preventDefault();
-  event.stopPropagation();
-  if(event.type==='mousedown') cycleIdleWorker(back?-1:1);
-}
-for(const type of ['mousedown','mouseup','auxclick']) {
-  window.addEventListener(type,idleMouseShortcut,true);
-}
 function togglePause() {if(!isLanGame()) {ui.paused=!ui.paused;refreshHud(true);}}
 function toggleRoutes() {ui.routes=!ui.routes;refreshHud(true);}
 function focusBase() {focusPoint(firstBase()||human());}
@@ -620,7 +608,7 @@ function recallGroup(index,append=false) {
 }
 $('controlGroups').addEventListener('click',event=>{
   const button=event.target.closest('[data-group]');
-  if(button) recallGroup(button.dataset.group,event.shiftKey);
+  if(button) recallGroup(button.dataset.group,queueHeld(event));
 });
 $('homeCam').addEventListener('click',focusBase);
 function bindTouchAction(id,action) {
@@ -692,55 +680,11 @@ document.querySelector('[data-zoom="galaxy"]').addEventListener('click',()=>{
     setViewMode('tactical');
   }
 });
-document.addEventListener('keydown',event=>{
-  if(!game||$('operation').hidden||$('modal').open||$('researchPanel').open) return;
-  const code=event.code;
-  if(code==='Escape'&&ui.orbitEdit) {closeOrbitSettings();event.preventDefault();return;}
-  if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName)) return;
-  if(code==='Space'&&!event.ctrlKey&&!event.metaKey&&!event.altKey) {
-    if(document.activeElement.closest('#hudAlerts')) return;
-    event.preventDefault();
-    if(!event.repeat) focusBase();
-    return;
-  }
-  if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(code)) {
-    ui.keys.add(code);event.preventDefault();return;
-  }
-  if(event.repeat) return;
-  if((event.key==='Delete'||code==='Delete')&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!document.activeElement.isContentEditable) {
-    if(scuttleSelection()) event.preventDefault();
-    return;
-  }
-  if(/^(Digit|Numpad)[1-9]$/.test(code)) {
-    event.preventDefault();
-    const index=code.slice(-1);
-    if(event.ctrlKey) saveControlGroup(index);
-    else recallGroup(index,event.shiftKey);
-    return;
-  }
-  if((code==='KeyQ'||code==='KeyE')&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&
-    !document.activeElement.isContentEditable&&selectedWorkers().length) {
-    event.preventDefault();
-    executeCommand(code==='KeyQ'?'buildMenu':'militaryBuildMenu',event);
-    return;
-  }
-  const actions={KeyI:selectIdle,KeyL:toggleRoutes,KeyP:togglePause,
-    KeyM:()=>executeCommand('move',event),KeyX:()=>executeCommand('stop',event),KeyF:()=>executeCommand('attackMove',event)};
-  if(actions[code]) {actions[code]();event.preventDefault();}
-  if(code==='Escape') {
-    if(ui.quick) closeQuick();
-    else if(ui.mode||ui.touchSelect) {ui.touchSelect=false;setMode(null);refreshHud(true);}
-    else if(ui.drawer) hideDrawer();
-    else gameMenu();
-    event.preventDefault();
-  }
-});
-window.addEventListener('keyup',event=>ui.keys.delete(event.code));
 window.addEventListener('blur',()=>ui.keys.clear());
 function updateCamera(dt) {
-  const pressed=(...codes)=>codes.some(code=>ui.keys.has(code));
-  const x=Number(pressed('ArrowRight','KeyD'))-Number(pressed('ArrowLeft','KeyA'));
-  const y=Number(pressed('ArrowDown','KeyS'))-Number(pressed('ArrowUp','KeyW'));
+  const pressed=id=>shortcutKeys[id].some(key=>key&&ui.keys.has(key));
+  const x=Number(pressed('right'))-Number(pressed('left'));
+  const y=Number(pressed('down'))-Number(pressed('up'));
   if(x||y) {
     const scale=510*dt/view.zoom/Math.max(1,Math.hypot(x,y));
     focusPoint({x:view.x+x*scale,y:view.y+y*scale});

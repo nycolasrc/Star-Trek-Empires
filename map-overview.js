@@ -126,19 +126,15 @@ overviewCanvas.addEventListener('wheel',event=>{
   if(!event.deltaY||mapOverview.gesture) return;
   zoomMapOverview(event.deltaY<0?1.22:1/1.22,overviewPoint(event));
 },{passive:false});
-overviewCanvas.addEventListener('keydown',event=>{
-  const offsets={ArrowLeft:[-70,0],ArrowRight:[70,0],ArrowUp:[0,-70],ArrowDown:[0,70]};
-  const offset=offsets[event.key];
+function overviewShortcut(id) {
+  const offset={mapLeft:[-70,0],mapRight:[70,0],mapUp:[0,-70],mapDown:[0,70]}[id];
   if(offset) {
     const {side}=overviewMetrics();
     positionOverview(mapOverview.x+offset[0]/side,mapOverview.y+offset[1]/side);
     paintMapOverview();
-  } else if(['+','=','-','0'].includes(event.key)) {
-    if(event.key==='0') fitMapOverview();
-    else zoomMapOverview(event.key==='-'?1/1.35:1.35);
-  } else return;
-  event.preventDefault();
-});
+  } else if(id==='fit') fitMapOverview();
+  else zoomMapOverview(id==='zoomOut'?1/1.35:1.35);
+}
 overviewCanvas.addEventListener('pointerdown',event=>{
   if(event.button!==0||mapOverview.gesture) return;
   const point=overviewPoint(event),{side,left,top}=overviewMetrics();

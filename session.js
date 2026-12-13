@@ -363,9 +363,9 @@ $('modal').addEventListener('click',async event=>{
       game.config.victory='sandbox';game.mission=null;game.result=null;ui.paused=false;
       $('operation').classList.remove('domination-mode');ui.miniDirty=true;$('modal').close();break;
     case 'guide':
-      dialog('<h2>Controles da partida</h2><p>WASD / setas movem a câmera. Roda do mouse altera o zoom. Clique para selecionar, clique direito para ordenar e Shift para enfileirar.</p>'+
-        '<p>Ctrl + 1–9 grava grupos acima do painel inferior. Espaço centraliza a base, I seleciona operárias ociosas, L mostra rotas, X cancela ordens e P pausa.</p>'+
-        '<p>Selecione suas naves ou construções e use Autodestruir ou pressione Delete (Del).</p>'+
+      dialog('<h2>Controles da partida</h2><p>Use a roda do mouse para o zoom, clique para selecionar e clique com o botão direito para ordenar. Segure '+queueName()+' para enfileirar.</p>'+
+        Object.entries(shortcutSections).filter(([name])=>name!=='Mapa ampliado').map(([name,rows])=>
+          '<h3>'+name+'</h3><p>'+rows.map(([id,title])=>title+(shortcutHint(id)||' (sem atalho)')).join(' · ')+'</p>').join('')+
         '<div class="cmd-grid"><button data-dialog="close">Retomar partida</button></div>');break;
     case 'mark':{
       const input=$('markerName');const name=input.value.trim();

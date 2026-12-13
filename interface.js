@@ -90,7 +90,7 @@ function cmd(action,text,detail='',options={}) {
   const classes=[options.hot?'highlight':'',help?'command-card':''].filter(Boolean).join(' ');
   const icon=help?'<canvas class="command-icon" data-command-icon="'+safe(help[0])+'" width="28" height="28" aria-hidden="true"></canvas>':'';
   const label=help?'<span class="cmd-label">'+text+'</span>':text;
-  const description=[detail,options.note,help?.[1]].filter(Boolean).join(' · ');
+  const description=[shortcutHint(action),detail,options.note,help?.[1]].filter(Boolean).join(' · ');
   return '<button data-cmd="'+safe(action)+'"'+(options.disabled?' disabled':'')+(classes?' class="'+classes+'"':'')+
     (options.fullName?' data-full-name="'+safe(options.fullName)+'" aria-label="'+safe(options.fullName)+'"':'')+
     (options.pressed===undefined?'':' aria-pressed="'+options.pressed+'"')+
@@ -153,9 +153,9 @@ function renderControlGroups(civ,selection) {
       types.get(kind).count++;
     }
     const breakdown=[...types.values()].map(({kind,structure,count})=>(structure?BUILD[kind].name:UNIT[kind].role)+' × '+count).join(' · ');
-    const label=safe('Grupo '+index+' · '+members.length+(members.length===1?' unidade':' unidades')+' · '+breakdown);
+    const label=safe('Grupo '+index+shortcutHint('recall'+index)+' · '+members.length+(members.length===1?' unidade':' unidades')+' · '+breakdown);
     const icons=[...types.values()].map(({kind,structure})=>'<canvas data-group-icon="'+kind+'"'+(structure?' data-structure':'')+' width="40" height="40"></canvas>').join('');
-    return '<button class="control-group" data-group="'+index+'" aria-label="'+label+'" aria-keyshortcuts="'+index+'" title="'+label+'">'+
+    return '<button class="control-group" data-group="'+index+'" aria-label="'+label+'" title="'+label+'">'+
       '<span class="group-key" aria-hidden="true">'+index+'</span><span class="group-icons" aria-hidden="true">'+icons+'</span>'+
       '<span class="group-count" aria-hidden="true">'+members.length+'</span></button>';
   }).join('');
@@ -550,8 +550,8 @@ function shipCommands(ships) {
   const warpFleet=ships.filter(canWarp);
   const following=ships.some(ship=>ship.id===ui.followShip);
   const actions=[];
-  if(workers.length) actions.push(cmd('buildMenu','Construções','Q · Abrir catálogo',{hot:true}),
-    cmd('militaryBuildMenu','Construções militares','E · Abrir catálogo',{hot:true}));
+  if(workers.length) actions.push(cmd('buildMenu','Construções','Abrir catálogo',{hot:true}),
+    cmd('militaryBuildMenu','Construções militares','Abrir catálogo',{hot:true}));
   if(workers.some(worker=>worker.cargo>0)) actions.unshift(cmd('discard','Descarregar no espaço'));
   if(warpFleet.length) {
     const on=warpFleet.filter(ship=>ship.autoWarp).length;
@@ -951,7 +951,7 @@ function refreshHud(force=false) {
     const scuttleCount=selectedScuttleTargets(entities).length;
     const scuttleButton=$('scuttleButton');
     scuttleButton.hidden=scuttleCount===0;
-    scuttleButton.title=scuttleCount>1?'Autodestruir '+number(scuttleCount)+' unidades (Delete)':'Autodestruir (Delete)';
+    scuttleButton.title=(scuttleCount>1?'Autodestruir '+number(scuttleCount)+' unidades':'Autodestruir')+shortcutHint('scuttle');
     updateWarpControl(planet||targetMeteor||ui.star||inspected?[]:entities);
     const selection=planet?planetPanel(planet,known(p.id,planet)):targetMeteor?meteorPanel(targetMeteor):
       ui.star?starPanel(ui.star):inspected?foreignEntityPanel(inspected,p.id):entitiesPanel(entities);
@@ -1044,7 +1044,7 @@ function refreshHud(force=false) {
   $('pause').disabled=isLanGame();
   $('pause').textContent=ui.paused?'▶':'Ⅱ';
   $('pause').setAttribute('aria-label',ui.paused?'Retomar partida':'Pausar');
-  $('pause').title=isLanGame()?'A partida LAN funciona em tempo real.':ui.paused?'Retomar partida (P)':'Pausar (P)';
+  $('pause').title=isLanGame()?'A partida LAN funciona em tempo real.':(ui.paused?'Retomar partida':'Pausar')+shortcutHint('pause');
   $('touchSelect').setAttribute('aria-pressed',String(ui.touchSelect));
   $('touchOrder').setAttribute('aria-pressed',String(ui.mode?.order==='context'));
   $('touchOrder').disabled=!entities.some(entity=>!entity.structure||canSetRally(entity));
@@ -1195,13 +1195,13 @@ $('quick').addEventListener('click',event=>{
   if(!button||!ui.quick) return;
   const {planet,append,baseOnly}=ui.quick;
   const r=button.dataset.resource;
-  assignGather(planetAt(planet),r==='auto'?r:Number(r),append||event.shiftKey,baseOnly);
+  assignGather(planetAt(planet),r==='auto'?r:Number(r),append||queueHeld(event),baseOnly);
 });
 
 function executeCommand(action,event) {
   const [type,argument]=action.split(':');
   const active=selectedEntities(), p=human();
-  const append=event.shiftKey||ui.touchQueue;
+  const append=queueHeld(event)||ui.touchQueue;
   const ships=active.filter(e=>!e.structure);
   const facilityKind=active.find(e=>e.structure)?.kind;
   const base=active.find(e=>e.structure&&e.kind===facilityKind&&e.build>=1);
@@ -1220,7 +1220,7 @@ function executeCommand(action,event) {
     case 'buildMenu':setMode({catalog:'civil'});break;
     case 'militaryBuildMenu':setMode({catalog:'military'});break;
     case 'build':setMode({build:argument},orderPrompt(argument==='wallgate'?'Escolha o centro de um trecho de muro':argument==='wall'?'Posicione um ponto do muro a até '+WALL_LINK_RANGE+' u de outro ponto':argument==='bio'?'Escolha um encaixe da Estação de Comando':BUILD[argument].refines===undefined?'Posicione a construção':
-      'Refinaria a até '+REFINERY_PIPE_RANGE+' u de um Posto', '+ Fila para repetir')+(touchLayout.matches?'':' · Shift repete'));break;
+      'Refinaria a até '+REFINERY_PIPE_RANGE+' u de um Posto', '+ Fila para repetir')+(touchLayout.matches?'':' · '+queueName()+' repete'));break;
     case 'cancelMode':setMode(null);break;
     case 'hold':for(const ship of ships) orderShip(ship,{type:'hold'},append);break;
     case 'formation': {
@@ -1361,7 +1361,7 @@ $('commands').addEventListener('focusout',event=>{
 $('selectionInfo').addEventListener('click',event=>{
   const chip=event.target.closest('[data-unit]');
   if(chip) {
-    setSelection([at(Number(chip.dataset.unit))],{append:event.shiftKey});return;
+    setSelection([at(Number(chip.dataset.unit))],{append:queueHeld(event)});return;
   }
 });
 for(const element of [$('commands'),$('selectionInfo')]) element.addEventListener('pointerdown',()=>{ui.holdPanel=true;});

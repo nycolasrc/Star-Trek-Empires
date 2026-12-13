@@ -26,7 +26,7 @@ const availableColors=(participant,roster)=>colorOptions.filter(([id])=>
 function showPage(page) {
   currentPage=page;
   $('front').hidden=false;$('operation').hidden=true;
-  $('home').hidden=page!=='home';$('lan').hidden=page!=='lan';$('lobby').hidden=page!=='lobby';$('library').hidden=!['guide','civs','tech','settings','campaign','load','exit'].includes(page);
+  $('home').hidden=page!=='home';$('lan').hidden=page!=='lan';$('lobby').hidden=page!=='lobby';$('library').hidden=!['shortcuts','guide','civs','tech','settings','campaign','load','exit'].includes(page);
   $('continueGame').disabled=!savedGameAvailable()&&!game;
   if(page==='lobby') {
     lobby.centerStarts=DEFAULTS.centerStarts;
@@ -125,7 +125,8 @@ function renderLobby() {
 }
 function showLibrary(page) {
   const headings={
-    guide:['Manual do comandante','Controles e ordens durante a partida.'],civs:['Civilizações','Cinco estilos de jogo e frotas com silhuetas próprias.'],
+    shortcuts:['Atalhos','Escolha um atalho e pressione uma tecla ou botão lateral do mouse. As alterações são salvas neste navegador.'],
+    guide:['Manual do comandante','O manual mostra as teclas padrão. Consulte Atalhos para ver e alterar seus comandos.'],civs:['Civilizações','Cinco estilos de jogo e frotas com silhuetas próprias.'],
     tech:['Tecnologias','Consulte os efeitos e custos das pesquisas por estágio.'],
     settings:['Configurações','Preferências de movimento, áudio e detalhes da interface.'],
     campaign:['Campanha','Três operações independentes contra a inteligência artificial.'],
@@ -136,9 +137,10 @@ function showLibrary(page) {
   $('library').dataset.view=page;
   $('libraryTitle').textContent=title;$('libraryIntro').textContent=intro;
   let contents='';
+  if(page==='shortcuts') {renderShortcuts();return;}
   if(page==='guide') {
     const cards=[
-      ['Seleção e ordens',['Com uma operária selecionada, Q abre Construções e E abre Construções militares.','Os botões laterais do mouse percorrem as operárias ociosas. Mouse 4 volta uma e Mouse 5 avança uma. Desative cada atalho em Configurações para usar a navegação do navegador.','Clique nas unidades ou arraste para selecionar um grupo. Shift acrescenta unidades e cria filas de ordens.','Clique direito para mover, atacar, construir ou atribuir coleta conforme o alvo.','Ao posicionar uma construção, segure Shift e clique em vários pontos para criar uma fila. Clique sem Shift para posicionar a última ou pressione Esc para sair.','Ctrl + 1–9 grava um grupo acima do painel inferior. Atribuir uma nave a outro número move a nave para aquele grupo. Clique no grupo ou pressione seu número para selecionar. Duas vezes centraliza a câmera.']],
+      ['Seleção e ordens',['Com uma operária selecionada, Q abre Construções e E abre Construções militares.','Os botões laterais do mouse percorrem as operárias ociosas. Mouse 4 volta uma e Mouse 5 avança uma. Desative cada atalho em Atalhos para usar a navegação do navegador.','Clique nas unidades ou arraste para selecionar um grupo. Shift acrescenta unidades e cria filas de ordens.','Clique direito para mover, atacar, construir ou atribuir coleta conforme o alvo.','Ao posicionar uma construção, segure Shift e clique em vários pontos para criar uma fila. Clique sem Shift para posicionar a última ou pressione Esc para sair.','Ctrl + 1–9 grava um grupo acima do painel inferior. Atribuir uma nave a outro número move a nave para aquele grupo. Clique no grupo ou pressione seu número para selecionar. Duas vezes centraliza a câmera.']],
       ['Mineração orbital',['Selecione operárias, clique com o botão direito em um planeta escaneado e escolha um recurso.',
         'Com várias operárias, a Extração automática divide os recursos disponíveis entre elas.',
         'Use uma sonda sua para liberar a extração, inclusive em planetas mapeados por aliados ou inimigos. Os planetas que você escanear ficam reservados às suas operárias.',
@@ -185,9 +187,7 @@ function showLibrary(page) {
   } else if(page==='settings') {
     contents='<article class="pane"><h3>Preferências</h3><div class="toggles">'+[['sound','Efeitos sonoros'],['motion','Animações do fundo e da câmera'],
       ['planetMotion','Rotação de planetas e estrelas'],
-      ['theme','Cores da civilização no painel'],
-      ['mouseBack','Mouse 4 (voltar) · Operária ociosa anterior'],
-      ['mouseForward','Mouse 5 (avançar) · Próxima operária ociosa']].map(([key,label])=>'<label><input type="checkbox" data-pref="'+key+'"'+(prefs[key]?' checked':'')+'>'+label+'</label>').join('')+'</div></article>'+soundSettingsMarkup();
+      ['theme','Cores da civilização no painel']].map(([key,label])=>'<label><input type="checkbox" data-pref="'+key+'"'+(prefs[key]?' checked':'')+'>'+label+'</label>').join('')+'</div><button data-page="shortcuts">Configurar atalhos</button></article>'+soundSettingsMarkup();
   } else if(page==='campaign') {
     contents=CAMPAIGNS.map((mission,i)=>'<article class="pane mission-card"><h3>'+mission.name+'</h3><p>'+mission.desc+
       '</p><button class="secondary" data-mission="'+i+'">Jogar operação <span aria-hidden="true">→</span></button></article>').join('');

@@ -49,7 +49,7 @@ function renderProductionQueue(player) {
     for(const {task,index,first,last,count} of groups.values()) {
       const icon=task.type==='tech'?'research':'train:'+task.key;
       const label=(count>1?'Cancelar 1 de '+count+' · ':'Cancelar ')+taskName(player,task)+' · '+BUILD[building.kind].name;
-      const status=tokenStatus(player,task,index)+(count>1?' · Shift + clique cancela o grupo':'');
+      const status=tokenStatus(player,task,index)+(count>1?' · '+queueName()+' + clique cancela o grupo':'');
       const badge=count>1?'<span class="production-count" aria-hidden="true">'+count+'</span>':'';
       tiles.push('<button class="production-tile '+(index===0?'working':'waiting')+'" data-first-job="'+first+
         '" data-cancel-job="'+last+'" title="'+safe(label+' · '+status)+'" aria-label="'+safe(label)+
@@ -84,7 +84,7 @@ function cancelTaskToken(token,all=false) {
 }
 $('productionQueue').addEventListener('click',event=>{
   const button=event.target.closest('[data-cancel-job]');
-  if(button) cancelTaskToken(event.shiftKey?button.dataset.firstJob:button.dataset.cancelJob,event.shiftKey);
+  if(button) cancelTaskToken(queueHeld(event)?button.dataset.firstJob:button.dataset.cancelJob,queueHeld(event));
 });
 
 function researchNodes(building,player) {

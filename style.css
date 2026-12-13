@@ -1402,3 +1402,22 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
   #library .toggles,.sound-row{grid-template-columns:minmax(0,1fr)}
   #libraryContent button{font-size:12px;padding:7px 9px}
 }
+
+#library[data-view="shortcuts"]{max-width:1210px}
+.shortcut-editor{min-width:0}
+.shortcut-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 0}
+.shortcut-toolbar label{font-size:14px}
+.shortcut-toolbar select{margin-left:6px;background:#211e33;color:#fff0dc;border:1px solid #655880;border-radius:5px;padding:7px}
+#keyStatus{min-height:20px;margin:0;color:var(--console-blue);font-size:13px}
+.shortcut-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(410px,100%),1fr));gap:12px;align-items:start}
+#library .shortcut-grid .pane{padding:12px 15px}
+#library .shortcut-grid h3{color:var(--accent)}
+#library .shortcut-grid article:nth-child(even){--accent:var(--console-blue)}
+.shortcut-row{display:grid;grid-template-columns:1.65fr 1fr 1fr;align-items:center;gap:5px;padding:6px 0;border-top:1px solid #312c44;font-size:14px;color:#ede6ff}
+#library .shortcut-row button{padding:6px 3px;min-width:0;overflow-wrap:anywhere;border-radius:7px;font-size:13px;min-height:34px}
+#library .shortcut-row button:hover,#library #applyKey{background:var(--console-gold);color:var(--console-ink)}
+#keyCapture{max-width:min(430px,94vw);padding:22px;border:1px solid #655880;border-top:6px solid var(--console-gold);background:#121321;color:#fff0dc;border-radius:18px 5px 5px}
+#keyCapture::backdrop{background:#050611cf}
+#keyCapture p{margin:15px 0;line-height:1.5}
+#keyCapture button{margin:3px 0}
+@media(max-width:540px){.shortcut-row{font-size:12px;grid-template-columns:1.4fr 1fr 1fr}}
