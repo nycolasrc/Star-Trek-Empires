@@ -303,7 +303,7 @@ function initRuntime() {
   game.marketPrices??=[...MARKET_BASE_PRICES];
   runtime={
     entities:new Map(),players:new Map(game.players.map(p=>[p.id,p])),staticGrid:new Sectors(),dynamicGrid:new Sectors(380),
-    structures:new Map(), unitLists:new Map(), shipPoses:new Map(), fog:new Map(), planets:new Map(game.planets.map(p=>[p.id,p])),
+    structures:new Map(), unitLists:new Map(), shipPoses:new Map(), warpPaths:[], fog:new Map(), planets:new Map(game.planets.map(p=>[p.id,p])),
     effects:[],refineryNetwork:null,fleetUpkeep:new Map(),nextAttackAlert:0,combatAlert:null,scanFlashes:new Map(),
     patrolRadii:new WeakMap(),satelliteRadii:new WeakMap(),nextVision:0,visionVersion:0,knowledgeVersion:0,nextIndex:0,nextLogistics:0,nextVictory:0,layoutVersion:0
   };
@@ -478,6 +478,58 @@ function hasGalacticVision(owner) {
   return Boolean(faction(owner)?.tech.galactic_vision||game.config.vision&&game.players.some(p=>
     p.tech.galactic_vision&&ally(owner,p.id)));
 }
+function discoverPlanets(p,entity,radius,end=null) {
+  const reach=radius+MAX_PLANET_RADIUS/2;
+  const candidates=end?runtime.staticGrid.box(Math.min(entity.x,end.x)-reach,Math.min(entity.y,end.y)-reach,
+    Math.max(entity.x,end.x)+reach,Math.max(entity.y,end.y)+reach):runtime.staticGrid.candidates(entity,reach);
+  for(const planet of candidates) {
+    const distance=(end?distanceToWall(entity,end,planet):dist(entity,planet))-planet.r*.5;
+    if(distance>radius||p.knowledge[planet.id]>=2) continue;
+    const previous=p.knowledge[planet.id];
+    const level=distance<radius*.69?2:1;
+    if(level!==previous) {
+      p.knowledge[planet.id]=level;
+      runtime.knowledgeVersion++;
+    }
+    if(!previous) p.discoveries.push(planet.id);
+  }
+}
+
+// Keep straight runs compact, but never bridge a turn or a jump in position.
+function recordWarpPath(unit,pose) {
+  const dx=unit.x-pose.x,dy=unit.y-pose.y;
+  if(!dx&&!dy) return;
+  const radius=visionRadius(unit),last=pose.segment;
+  if(last&&last.version===runtime.visionVersion&&last.owner===unit.owner&&last.radius===radius&&
+     last.end.x===pose.x&&last.end.y===pose.y&&
+     Math.abs((pose.x-last.x)*dy-(pose.y-last.y)*dx)<1e-5&&
+     (pose.x-last.x)*dx+(pose.y-last.y)*dy>=0) {
+    last.end.x=unit.x;
+    last.end.y=unit.y;
+    return;
+  }
+  const segment={version:runtime.visionVersion,owner:unit.owner,radius,x:pose.x,y:pose.y,end:{x:unit.x,y:unit.y}};
+  pose.segment=segment;
+  (runtime.warpPaths[unit.owner]??=[]).push(segment);
+}
+
+// A passed sector is explored, not currently visible.
+function exploreWarpPath(p,start,layers) {
+  const {end,radius}=start,n=game.fogCells;
+  const left=Math.max(0,Math.floor((Math.min(start.x,end.x)-radius)/FOG_SIZE));
+  const right=Math.min(n-1,Math.floor((Math.max(start.x,end.x)+radius)/FOG_SIZE));
+  const top=Math.max(0,Math.floor((Math.min(start.y,end.y)-radius)/FOG_SIZE));
+  const bottom=Math.min(n-1,Math.floor((Math.max(start.y,end.y)+radius)/FOG_SIZE));
+  for(let y=top;y<=bottom;y++) for(let x=left;x<=right;x++) {
+    const i=y*n+x;
+    if(p.explored[i]) continue;
+    const center={x:(x+.5)*FOG_SIZE,y:(y+.5)*FOG_SIZE};
+    if(distanceToWall(start,end,center)>radius+FOG_SIZE*.40) continue;
+    p.explored[i]=1;
+    for(const layer of layers) if(!layer.full) layer.dirty.add(i);
+  }
+  discoverPlanets(p,start,radius,end);
+}
 function updateVision() {
   runtime.visionVersion++;
   const cells=game.fogCells;
@@ -487,12 +539,18 @@ function updateVision() {
     const previous=footprints.get(p.id);
     const layers=Object.values(runtime.fogRasters??{}).filter(layer=>layer.sources.has(p.id));
     if(p.tech.galactic_vision) {
+      runtime.warpPaths[p.id]=undefined;
       if(previous===null) continue;
       footprints.set(p.id,null);
       for(const layer of layers) layer.full=true;
       visible.fill(1);
       p.explored.fill(1);
       continue;
+    }
+    const paths=runtime.warpPaths[p.id];
+    if(paths) {
+      for(const path of paths) exploreWarpPath(p,path,layers);
+      paths.length=0;
     }
     if(previous) {
       for(const i of previous) visible[i]=0;
@@ -517,17 +575,7 @@ function updateVision() {
         visible[index]=1;
         p.explored[y*cells+x]=1;
       }
-      for(const planet of runtime.staticGrid.candidates(entity,radius+MAX_PLANET_RADIUS/2)) {
-        const distance=dist(entity,planet)-planet.r*.5;
-        if(distance>radius||p.knowledge[planet.id]>=2) continue;
-        const previous=p.knowledge[planet.id];
-        const level=distance<radius*.69?2:1;
-        if(level!==previous) {
-          p.knowledge[planet.id]=level;
-          runtime.knowledgeVersion++;
-        }
-        if(!previous) p.discoveries.push(planet.id);
-      }
+      discoverPlanets(p,entity,radius);
       if(p.human&&game.time>1) {
         for(const other of runtime.dynamicGrid.candidates(entity,radius)) {
           if(other.owner===p.id||p.contacts.includes(other.owner)||!alive(other)||dist(entity,other)>radius*.9) continue;
@@ -3192,6 +3240,7 @@ function tick(dt) {
     pose.x=unit.x;pose.y=unit.y;pose.angle=unit.angle;
     updateUnit(unit,dt,flights.get(unit.current?.formation));
     keepShipOutsideWalls(unit,pose);
+    if((unit.warp==='cruise'||unit.warp==='decel')&&!faction(unit.owner).tech.galactic_vision) recordWarpPath(unit,pose);
     if(game.config.victory==='paint'&&alive(unit)) checkPaintNavigation(unit);
   }
   advanceTowing(dt);

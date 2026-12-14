@@ -1,1 +1,1 @@
-Setor acima dos grupos de controle. Cada mercante mostra o total de suprimentos coletados e a receita do último trecho.
+A exploração em dobra acompanha o trajeto entre leituras dos sensores, inclusive nas curvas e em formação, sem manter visão de áreas já atravessadas.
