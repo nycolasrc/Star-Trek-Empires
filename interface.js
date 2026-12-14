@@ -23,7 +23,9 @@ const shipStatsDescription = def => shipBaseWarp(def)+'. '+shipDamageDescription
 function selectionMetric(icon,palette,label,value='',spoken=label+(value?' '+value:'')) {
   const artwork=icon==='crystals'?gem(2):'<canvas width="28" height="28" data-research-icon="'+icon+
     '" data-research-palette="'+palette+'" aria-hidden="true"></canvas>';
-  return '<span class="selection-metric" title="'+safe(spoken)+'">'+artwork+'<span class="visually-hidden">'+safe(spoken)+
+  const caption={repairShip:'Casco',shield:'Escudo',weapons:'Dano',warp:'Dobra',crystals:'Cristais',cargo:'Manutenção'}[icon];
+  const heading=caption?'<small class="metric-caption" aria-hidden="true">'+caption+'</small>':'';
+  return '<span class="selection-metric" title="'+safe(spoken)+'">'+artwork+heading+'<span class="visually-hidden">'+safe(spoken)+
     '</span>'+(value?'<span aria-hidden="true">'+safe(value)+'</span>':'')+'</span>';
 }
 function costText(cost) {
@@ -473,9 +475,6 @@ function entitiesPanel(entities) {
     e.autoRepair&&!e.current?'Aguardando reparo':UNIT_MODES[e.mode]||e.mode;
   const mode=e.structure?(e.conversion?'Em conversão · '+Math.max(0,Math.ceil(e.conversion.ends-game.time))+' s':e.build<1?'Em construção · '+Math.round(e.build*100)+'%':e.kind==='bio'&&e.bioStation!==undefined&&!bioStation(e)?'Desconectado':'Operacional'):
     shipOperational(e)?shipMode+(e.warp==='cruise'?' · dobra':'')+(e.cloak?' · Camuflada':''):'Inoperante · Sem suprimentos';
-  const count=e.kind==='worker'?'<div>'+selectionMetric('warehouse',2,'Carga',number(e.cargo)+'/'+cargoCapacity(e),
-    'Carga '+number(e.cargo)+' de '+cargoCapacity(e)+(RES[e.cargoType]?' · '+RES[e.cargoType].short:''))+
-    statsBar(e.cargo/cargoCapacity(e),'#f1c786')+'</div>':'';
   const patrol=!def.collector&&e.current?.type==='patrol'?'<span>Raio orbital '+number(e.current.radius)+' u</span>':'';
   const surveying=e.current?.type==='scan'?planetAt(e.current.planet):null;
   const survey=surveying?surveyProgress(e.owner,surveying,unitsOf(e.owner).filter(unit=>alive(unit)&&surveyingPlanet(unit,surveying))):'';
@@ -510,11 +509,23 @@ function entitiesPanel(entities) {
   const shieldBar=statsBar(e.shield/Math.max(1,e.maxShield),'#8bbbf5');
   const health='<div>'+hull+hullBar+'</div><div>'+shield+shieldBar+'</div>';
   const extra=patrol+income+slowdown+support+armament;
-  const wideMetrics=Math.max(e.maxHp,e.maxShield)>=1000?' ship-selection-wide-metrics':'';
-  return '<div class="planet-info'+(e.structure?' structure-selection':' ship-selection'+wideMetrics)+'"><canvas width="64" height="64" data-unit-icon="'+e.id+'" aria-hidden="true"></canvas><div><h3>'+safe(name)+'</h3><p title="'+safe(def.role+' · '+mode)+'">'+
-    '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts">'+health+damage+warp+crystalUse+upkeep+count+
-    '</div>'+queue+(e.structure?economicFacilitySummary(e,p):def.collector?satelliteSummary(e,p):'')+'</div>'+
-    (extra?'<div class="metric-row selection-details">'+extra+'</div>':'')+survey+'</div>';
+  const portrait='<canvas width="64" height="64" data-unit-icon="'+e.id+'" aria-hidden="true"></canvas>';
+  const details=extra?'<div class="metric-row selection-details">'+extra+'</div>':'';
+  if(e.structure) return '<div class="planet-info structure-selection">'+portrait+'<div><h3>'+safe(name)+'</h3><p title="'+safe(def.role+' · '+mode)+'">'+
+    '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts">'+health+'</div>'+economicFacilitySummary(e,p)+'</div>'+details+survey+'</div>';
+  const crystals=crystalUse||selectionMetric('crystals',null,'Sem dobra','—');
+  const maintenance=upkeep||selectionMetric('cargo',1,'Manutenção','0/min');
+  return '<div class="ship-selection"><div class="ship-heading">'+portrait+
+    '<div><h3>'+safe(name)+'</h3><span>'+safe(def.role)+'</span></div><strong title="'+safe(mode)+'">'+safe(mode)+'</strong></div>'+
+    '<div class="ship-health">'+health+'</div><div class="ship-values">'+damage+warp+crystals+maintenance+'</div>'+
+    (e.kind==='worker'?workerCargoPanel(e):'')+queue+(def.collector?satelliteSummary(e,p):'')+details+survey+'</div>';
+}
+function workerCargoPanel(worker) {
+  const capacity=cargoCapacity(worker),resource=worker.cargo>0?RES[worker.cargoType]:null;
+  const color=resource?.color||'#aaa5bf';
+  return '<div class="ship-load"><div><small>Carga</small><strong style="color:'+color+'">'+
+    (resource?gem(worker.cargoType)+resource.name:'Vazia')+'</strong><b>'+number(worker.cargo)+' / '+capacity+'</b></div>'+
+    statsBar(worker.cargo/capacity,color)+'</div>';
 }
 function facilityCommands(entities) {
   const p=human();

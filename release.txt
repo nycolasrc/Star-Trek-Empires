@@ -1,1 +1,1 @@
-Descarregar no espaço agora aparece logo após Construções militares nas operárias com carga.
+Painel de naves com casco, escudo, atributos e carga das operárias identificada por recurso, quantidade e capacidade.
