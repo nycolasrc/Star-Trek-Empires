@@ -17,6 +17,17 @@ async function launch(mode) {
     assert.equal(await page.evaluate(()=>typeof window.require),'undefined');
     if(mode==='solo') {
       await page.click('#lobby [data-page=home]');
+      await page.waitForSelector('#solo');
+      assert.equal(await page.innerText('#status'),'Pronto para jogar');
+      await page.click('#solo');
+      await page.waitForSelector('#lobby');
+      await client.evaluate(({BrowserWindow})=>{
+        const win=BrowserWindow.getAllWindows()[0];
+        win.focus();
+        for(const type of ['keyDown','keyUp']) win.webContents.sendInputEvent({type,keyCode:'Left',modifiers:['alt']});
+      });
+      await page.waitForSelector('#solo');
+      assert.equal(await page.innerText('#status'),'Pronto para jogar');
       await page.click('[data-page=network]');
       await page.waitForSelector('#lanEntry input[placeholder*="192.168"]');
       await page.click('#lanBack');
@@ -43,6 +54,15 @@ async function launch(mode) {
         assert.equal(await page.locator('#desktopStrip').count(),0);
       }
       assert(await hasCaption(),'Restore caption after F11');
+      const seed=await page.evaluate(()=>game.config.seed);
+      await page.click('#gameMenu');
+      await page.click('[data-cmd="dialog:menu"]');
+      await page.waitForSelector('#resume');
+      assert.equal(await page.innerText('#status'),'Pronto para jogar');
+      await page.click('#resume');
+      await page.waitForSelector('#operation');
+      assert.equal(await page.evaluate(()=>game.config.seed),seed);
+      assert.equal(await page.isVisible('#home'),false);
     }
     if(mode==='lan') {
       assert.equal(await page.evaluate(async()=> (await fetch('/api/lan/info')).status),200);

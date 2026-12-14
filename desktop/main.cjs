@@ -12,7 +12,13 @@ function status(text) {
 const content=require('./content.cjs');
 const fs=require('node:fs');
 const builtin=path.resolve(__dirname,'..');
-let checkEpoch=0;
+let checkEpoch=0,checkRequest,suspendedMatch;
+function stopCheck() {
+  checkEpoch++;
+  checkRequest?.abort();
+  checkRequest=null;
+  checking=false;
+}
 let library,current,base,checking=false,pending,controller,installing=false;
 function send(data) {
   if(!playing&&win&&!win.isDestroyed()) win.webContents.send('update',data);
@@ -23,10 +29,11 @@ function version() {
 async function checkUpdates() {
   if(checking||updating||playing) return;
   const epoch=++checkEpoch;
+  checkRequest=new AbortController();
   checking=true;pending=null;
   status('Consultando atualizações…');
   try {
-    const response=await fetch(content.origin+'latest/download/game.json',{signal:AbortSignal.timeout(15000)});
+    const response=await fetch(content.origin+'latest/download/game.json',{signal:AbortSignal.any([checkRequest.signal,AbortSignal.timeout(15000)])});
     if(!response.ok) throw Error('Sem conexão');
     const envelope=await response.json(),m=content.verify(envelope);
     if(epoch!==checkEpoch) return;
@@ -36,7 +43,7 @@ async function checkUpdates() {
     pending={envelope,job,restart};
     if(!playing) send({state:'available',restart,notes:m.notes,version:m.version,total:restart?m.installer.size:job.size});
   } catch {if(epoch===checkEpoch) status('Consulta indisponível. Você pode jogar offline ou tentar novamente.');}
-  finally {checking=false;}
+  finally {if(epoch===checkEpoch) {checking=false;checkRequest=null;}}
 }
 async function install() {
   if(!pending||playing||updating||checking) return;
@@ -91,7 +98,7 @@ function updates() {
     verify:()=>{
       if(playing||updating) return;
       try {
-        checkEpoch++;current=library.resolve();version();
+        stopCheck();current=library.resolve();version();
         status(current.recovered?'Arquivos restaurados. Versão '+current.m.version:'Integridade verificada · v'+current.m.version);
       } catch {status('Arquivos originais danificados. Reinstale o cliente.');}
     }
@@ -148,7 +155,8 @@ async function launchMenu(message) {
   version();
   if(message) status(message);
   else if(current.recovered) status('Conteúdo recuperado · v'+current.m.version);
-  else checkUpdates();
+  else status('Pronto para jogar');
+  send({state:'resume',available:Boolean(suspendedMatch)});
 }
 if(!app.requestSingleInstanceLock()) app.quit();
 else {
@@ -165,6 +173,15 @@ else {
       webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
     win.removeMenu();
     guard(win);
+    // Chromium history cannot restore the launcher's IPC state.
+    win.webContents.on('did-finish-load',()=>win.webContents.navigationHistory.clear());
+    function goBack(event) {
+      event.preventDefault();
+      if(playing) win.webContents.send('back-to-menu');
+    }
+    win.on('app-command',(event,command)=>{
+      if(command==='browser-backward') goBack(event);
+    });
     const folder=path.join(app.getPath('downloads'),'Star Trek Empires');
     ipcMain.on('folder',event=>{
       if(event.senderFrame?.url!==home) return;
@@ -180,18 +197,22 @@ else {
     });
     const gamePath=()=>path.join(current.dir,'meridiano-estelar.html');
     ipcMain.on('check',event=>{if(event.senderFrame?.url===home) checkUpdates();});
-    ipcMain.on('menu',async event=>{
-      if(event.sender!==win.webContents||!playing) return;
+    ipcMain.handle('menu',async(event,save)=>{
+      if(event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||!playing) return false;
+      const local=event.senderFrame.url.split('#')[0]===pathToFileURL(gamePath()).href;
+      if(save!==undefined&&(!local||!(typeof save==='string'||save===null))) return false;
       if(roomWindow&&!roomWindow.isDestroyed()) {
         roomWindow.focus();
         await ask(roomWindow,'Feche a janela LAN antes de voltar ao launcher.');
-        return;
+        return false;
       }
       if(server?.listening) {
-        if(!await ask(win,'Encerrar o servidor LAN e voltar ao launcher?','Encerrar')) return;
+        if(!await ask(win,'Encerrar o servidor LAN e voltar ao launcher?','Encerrar')) return false;
         server.close();
       }
-      launchMenu();
+      if(save!==undefined) suspendedMatch=save;
+      await launchMenu();
+      return true;
     });
     let roomWindow;
     ipcMain.handle('network',async(event,invite)=>{
@@ -218,6 +239,7 @@ else {
       } catch {roomWindow?.destroy();return false;}
     });
     win.webContents.on('before-input-event',(event,key)=>{
+      if(key.alt&&key.key==='ArrowLeft'&&key.type==='keyDown'&&!key.isAutoRepeat) goBack(event);
       if(key.key==='F11'&&key.type==='keyDown'&&!key.isAutoRepeat){
         event.preventDefault();
         win.setFullScreen(!win.isFullScreen());
@@ -225,13 +247,17 @@ else {
     });
     ipcMain.on('play',async(event,mode)=>{
       if(event.senderFrame?.url!==home||playing||updating) return;
+      stopCheck();
+      pending=null;
       playing=true;
       try {
         content.validate(current.dir,current.m);
         if(mode==='lan') await host();
         else {
           const page=['load','civs','tech','settings','shortcuts','guide','network'].includes(mode)?mode:'lobby';
-          await win.loadFile(gamePath(),{hash:'client-'+page});
+          const resume=mode==='resume'&&suspendedMatch;
+          await win.loadFile(gamePath(),{hash:'client-'+(resume?'resume':page)});
+          if(resume) win.webContents.send('resume-match',resume);
         }
         win.webContents.send('version',current.m.version);
         if(current.id&&!await win.webContents.executeJavaScript("!!document.getElementById('home') && typeof createGame==='function'"))
@@ -247,5 +273,6 @@ else {
     });
     updates();
     await launchMenu();
+    if(!current.recovered) checkUpdates();
   });
 }

@@ -13,6 +13,7 @@ function sound() {
   } catch {}
 }
 function update(data) {
+  if(data.state==='resume') {el('resume').hidden=!data.available;return;}
   if(data.state==='version') {
     revision=data.version;
     el('version').textContent=revision;el('notes').textContent=data.notes;
@@ -55,7 +56,7 @@ function update(data) {
   }
 }
 function preview() {
-  update({state:'available',version:'1.3.8',notes:'Demonstração interativa do atualizador. O progresso é simulado e nenhum arquivo será alterado.',total:4810000});
+  update({state:'available',version:'1.3.14',notes:'Demonstração interativa do atualizador. O progresso é simulado e nenhum arquivo será alterado.',total:4810000});
 }
 el('accept').onclick=()=>{
   if(state==='done') return panel.close();
@@ -80,7 +81,7 @@ el('folder').hidden=!client;
 el('folder').onclick=()=>client.folder();
 function openPage(page) {
   if(client) client.play(page);
-  else location.href='../#preview-'+page;
+  else location.replace('../#preview-'+page);
 }
 el('solo').onclick=()=>openPage('lobby');
 document.querySelectorAll('[data-page]').forEach(button=>button.onclick=()=>openPage(button.dataset.page));
@@ -88,6 +89,7 @@ el('lan').onclick=()=>client?client.play('lan'):statusLine.textContent='Para hos
 if(client) client.onUpdate(update);
 else {
   statusLine.textContent='Prévia no navegador · Jogue sem instalar';
+  try {el('resume').hidden=!sessionStorage.getItem('preview-match');} catch {}
   if(location.hash==='#atualizar') preview();
 }
 })();

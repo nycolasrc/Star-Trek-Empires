@@ -419,6 +419,7 @@ function loadSnapshot(text) {
     toast('Partida carregada.');
     if(population(human().id)>populationCapacity(human().id)) toast('Frota acima da capacidade · construa hangares para liberar a produção.','warn');
   } catch {
+    if($('front').hidden&&$('operation').hidden) showPage('load');
     showNoticeDialog('Salvamento incompatível','Escolha um arquivo JSON exportado pelo jogo.');
   }
 }
@@ -941,7 +942,32 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
-showPage(startRoute?.[2]==='network'?'lan':startRoute?.[2]||'home');
+async function backToLauncher() {
+  const inMatch=game&&!$('operation').hidden&&!isLanGame();
+  try {
+    const save=inMatch?(game.result?null:snapshot({compact:true})):undefined;
+    if(window.returnToLauncher) {
+      if(inMatch) $('operation').hidden=true;
+      if(!await window.returnToLauncher(save)&&inMatch) $('operation').hidden=false;
+    } else {
+      if(save) sessionStorage.setItem('preview-match',save);
+      else if(save===null) sessionStorage.removeItem('preview-match');
+      $('operation').hidden=true;
+      location.replace('desktop/launcher.html');
+    }
+  } catch {
+    if(inMatch) $('operation').hidden=false;
+    showNoticeDialog('Retorno interrompido','Salve a partida antes de tentar novamente.');
+  }
+}
+const entryPage=startRoute?.[2];
+if(entryPage==='resume'&&window.onResumeMatch) window.onResumeMatch(loadSnapshot);
+else if(entryPage==='resume') {
+  let saved;
+  try {saved=sessionStorage.getItem('preview-match');} catch {}
+  if(saved) loadSnapshot(saved);
+  else showPage('lobby');
+} else showPage(entryPage==='network'?'lan':entryPage||'home');
 accessBrowserSave('readonly',games=>games.getKey(SAVE_KEY)).then(key=>{
   hasIndexedSave=key!==undefined;
   $('continueGame').disabled=!game&&!savedGameAvailable();

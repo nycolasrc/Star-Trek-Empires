@@ -1,1 +1,1 @@
-A exploração em dobra acompanha o trajeto entre leituras dos sensores, inclusive nas curvas e em formação, sem manter visão de áreas já atravessadas.
+Volte diretamente ao launcher sem repetir a busca de atualizações. Continue a partida em memória enquanto o cliente estiver aberto.

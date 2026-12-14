@@ -7,14 +7,15 @@ if(location.protocol==='file:'&&location.pathname.endsWith('/desktop/launcher.ht
 
 if(location.protocol==='file:'&&location.pathname.endsWith('/meridiano-estelar.html')||
    location.origin==='http://127.0.0.1:3000') {
-  contextBridge.exposeInMainWorld('returnToLauncher',()=>ipcRenderer.send('menu'));
-  ipcRenderer.on('version',(_,version)=>{
-    const button=document.querySelector('.hero-tools .download-game');
-    if(!button) return;
-    button.classList.remove('download-game');
-    button.textContent='Launcher · v'+version;
-    button.onclick=()=>ipcRenderer.send('menu');
+  ipcRenderer.on('back-to-menu',()=>{
+    const front=document.getElementById('front');
+    if(front&&!front.hidden&&!document.querySelector('dialog[open]'))
+      front.querySelector('.page:not([hidden]) .back')?.click();
   });
+  contextBridge.exposeInMainWorld('returnToLauncher',save=>ipcRenderer.invoke('menu',save));
+  if(location.protocol==='file:'&&location.hash==='#client-resume') {
+    contextBridge.exposeInMainWorld('onResumeMatch',fn=>ipcRenderer.once('resume-match',(_,save)=>fn(save)));
+  }
   if(location.protocol==='file:') window.addEventListener('DOMContentLoaded',()=>{
     const entry=document.getElementById('lanEntry');
     entry.innerHTML='<h3>Multiplayer LAN</h3><button type="button" class="primary">Hospedar partida</button>'+
