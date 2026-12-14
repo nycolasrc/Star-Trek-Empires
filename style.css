@@ -1478,7 +1478,8 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 #circuitBar{display:flex;gap:5px;padding:5px;width:max-content;max-width:97%;border-top-width:2px}
 #circuitBar button{padding:5px 10px}
 #viewport:has(#circuitBar:not([hidden])) #offers{top:60px;max-height:calc(100% - 65px)}
-#sectorReadout{position:absolute;left:10px;bottom:8px;font:12px monospace;pointer-events:none;color:#abd6ec;background:#071525dc;padding:4px 7px;border-radius:4px}
+.fleet-dock{display:grid;justify-items:start;gap:5px;min-width:0}
+#sectorReadout{font:12px monospace;pointer-events:none;color:#abd6ec;background:#071525dc;padding:4px 7px;border-radius:4px}
 .minimap-panel{container-type:inline-size}
 #bottomHud .minimap-panel .hud-title{padding-inline:5px;gap:3px}
 #bottomHud .minimap-panel .hud-title>span:first-child{padding-inline:5px;letter-spacing:.02em;font-size:12px}
@@ -1625,3 +1626,6 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
   .ship-values .selection-metric{gap:1px;font-size:12px}
   .ship-values .selection-metric>:first-child{width:13px;height:13px;font-size:13px}
 }
+.trade-collected{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;background:#0f1123;border-radius:5px;padding:3px 6px;color:#d2cde1;font-size:12px}
+.trade-collected span{display:flex;align-items:center;gap:4px}
+.trade-collected b{color:#90e6aa}

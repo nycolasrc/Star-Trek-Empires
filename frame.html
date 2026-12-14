@@ -202,11 +202,13 @@
       <div class="orbit-actions"><button id="orbitCancel" class="quiet" type="button">Cancelar</button><button class="orbit-apply" type="submit">Aplicar</button></div>
     </form>
     <div id="circuitBar" hidden><button id="undoPoint">Desfazer</button><button id="startCircuit">Patrulhar</button><button id="cancelCircuit">Cancelar</button></div>
-    <output id="sectorReadout"></output>
     <div id="placeNotice" hidden></div>
     <div id="drawer" hidden></div>
     <div class="viewport-dock">
-      <div id="controlGroups" class="control-groups" role="group" aria-label="Grupos de controle" hidden></div>
+      <div class="fleet-dock">
+        <output id="sectorReadout"></output>
+        <div id="controlGroups" class="control-groups" role="group" aria-label="Grupos de controle" hidden></div>
+      </div>
       <div class="viewport-controls">
         <div id="touchActions" role="group" aria-label="Controles por toque">
           <button id="touchBase" type="button" aria-label="Centralizar na base"><span aria-hidden="true">⌖</span> Base</button>

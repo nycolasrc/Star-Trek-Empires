@@ -508,6 +508,8 @@ function entitiesPanel(entities) {
   const hullBar=statsBar(e.hp/e.maxHp);
   const shieldBar=statsBar(e.shield/Math.max(1,e.maxShield),'#8bbbf5');
   const health='<div>'+hull+hullBar+'</div><div>'+shield+shieldBar+'</div>';
+  const collected=def.trade?'<div class="trade-collected"><span>'+gem(1)+' Suprimentos coletados <b>'+number(e.tradeCollected??0)+'</b></span>'+
+    (e.lastTradeAmount?'<span>Último trecho <b>+'+number(e.lastTradeAmount)+'</b></span>':'')+'</div>':'';
   const extra=patrol+income+slowdown+support+armament;
   const portrait='<canvas width="64" height="64" data-unit-icon="'+e.id+'" aria-hidden="true"></canvas>';
   const details=extra?'<div class="metric-row selection-details">'+extra+'</div>':'';
@@ -518,7 +520,7 @@ function entitiesPanel(entities) {
   return '<div class="ship-selection"><div class="ship-heading">'+portrait+
     '<div><h3>'+safe(name)+'</h3><span>'+safe(def.role)+'</span></div><strong title="'+safe(mode)+'">'+safe(mode)+'</strong></div>'+
     '<div class="ship-health">'+health+'</div><div class="ship-values">'+damage+warp+crystals+maintenance+'</div>'+
-    (e.kind==='worker'?workerCargoPanel(e):'')+queue+(def.collector?satelliteSummary(e,p):'')+details+survey+'</div>';
+    (e.kind==='worker'?workerCargoPanel(e):collected)+queue+(def.collector?satelliteSummary(e,p):'')+details+survey+'</div>';
 }
 function workerCargoPanel(worker) {
   const capacity=cargoCapacity(worker),resource=worker.cargo>0?RES[worker.cargoType]:null;

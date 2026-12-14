@@ -1,1 +1,1 @@
-Painel de naves com casco, escudo, atributos e carga das operárias identificada por recurso, quantidade e capacidade.
+Setor acima dos grupos de controle. Cada mercante mostra o total de suprimentos coletados e a receita do último trecho.

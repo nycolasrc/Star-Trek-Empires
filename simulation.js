@@ -1939,6 +1939,8 @@ function tradeTrip(unit,order,dt) {
   if(!order.departed) {order.departed=true;return;}
   const player=faction(unit.owner);
   const amount=tradeIncome(player,home,target);
+  unit.tradeCollected=(unit.tradeCollected??0)+amount;
+  unit.lastTradeAmount=amount;
   creditProduction(player,1,amount);
   player.lastTrade=game.time;
   if(!order.back&&target.owner!==unit.owner) creditProduction(faction(target.owner),1,Math.floor(amount*.10));
