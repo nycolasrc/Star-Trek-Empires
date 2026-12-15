@@ -95,6 +95,29 @@ function check() {
     advanceTowing(dt);
   }
   assert(dist(boxed,exit)<=3);
+  // Reverse course with a second tug initially facing the opposite way.
+  const load=build('post',8000,8000);
+  const team=[addUnit(1,'anchor',7910,7970),addUnit(1,'anchor',7910,8030)];
+  for(const [i,ship] of team.entries()) {
+    ship.angle=i*Math.PI;
+    command(ship,{type:'tow',target:load.id,x:7500,y:8000});
+  }
+  for(let i=0;i<400&&team[0].current?.x;i++) {
+    game.time+=dt;
+    const angles=team.map(ship=>ship.angle),x=load.x;
+    for(const ship of team) towStructure(ship,ship.current,dt);
+    advanceTowing(dt);
+    for(const [j,ship] of team.entries()) {
+      assert(inTractorRange(ship,load));
+      assert(Math.abs(turnDelta(angles[j],ship.angle))<=5.7*dt+.0001);
+      if(load.x<x) assert(Math.cos(ship.angle)<-.95);
+    }
+  }
+  assert(Math.abs(load.x-7500)<=3);
+  for(const ship of team) {
+    assert.equal(ship.travelSpeed,0);
+    configureFleetShip(ship,'releaseTow');
+  }
   const fleet=range(10,i=>addUnit(1,'frigate',500,4000+i*3));
   fleet.forEach((ship,i)=>setFleetWarpLimit([ship],i+1));
   moveFleet(fleet,{x:14500,y:4000},'move');

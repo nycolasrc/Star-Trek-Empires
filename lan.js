@@ -220,6 +220,10 @@ function applyLanFrame(connection,frame) {
       else if(entries.has(id)) {
         const previous=entries.get(id);
         if(key==='buildings') {
+          if(previous.x!==value.x||previous.y!==value.y) {
+            const {x,y}=renderShipPose(previous);
+            oldPoses.set(id,{x,y,time:frame.summary.time});
+          }
           const tasks=new Map(previous.queue.map(task=>[task.id,task]));
           value.queue=value.queue.map(task=>tasks.has(task.id)?Object.assign(tasks.get(task.id),task):task);
         }

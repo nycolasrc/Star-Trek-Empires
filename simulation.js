@@ -844,6 +844,11 @@ function navigate(unit,goal,dt,stop=6,formation=null) {
   const normal=formation?.impulse??unitSpeed(unit)*speedFactor;
   const maneuver=tech.fleet_maneuvers?1.22:1;
   const turning=turnDelta(unit.angle,Math.atan2(target.y-unit.y,target.x-unit.x));
+  if(UNIT[unit.kind].tug&&Math.abs(turning)>5.7*maneuver*dt+.08) {
+    unit.angle+=Math.sign(turning)*5.7*maneuver*dt;
+    unit.travelSpeed=0;
+    return false;
+  }
   const multiplier={idle:1,charge:.37,cruise:1,decel:1.7}[unit.warp];
   const isWarp=unit.warp==='cruise';
   const warpLimit=isWarp||unit.warp==='decel'?formation?.warpLimit??warpSpeed(unit)*speedFactor:0;
@@ -1458,6 +1463,50 @@ function towStructure(unit,order,dt) {
   if(!inTractorRange(unit,target)) {finish(unit);return;}
   unit.mode='tow';
 }
+// Approach the rear of the load along short chords inside tractor range.
+// Preserve the original offset when there is no clear arc near walls or edges.
+function towAlignment(unit,target,goal) {
+  const start=Math.atan2(unit.y-target.y,unit.x-target.x);
+  const delta=turnDelta(start,Math.atan2(target.y-goal.y,target.x-goal.x));
+  const radius=clamp(dist(unit,target),target.r+unit.r+18,target.r+tractorRange(unit)-1);
+  if(Math.abs(delta)<.14&&dist(unit,target)>=target.r+unit.r+12) return [];
+  const clear=towCourse(unit,target,false);
+  const count=Math.max(1,Math.ceil(Math.abs(delta)/.55));
+  const points=[];
+  for(let i=1;i<=count;i++) {
+    const angle=start+delta*i/count;
+    const point={x:target.x+Math.cos(angle)*radius,y:target.y+Math.sin(angle)*radius};
+    if(!clear(points.at(-1)||unit,point)) return [];
+    points.push(point);
+  }
+  return points;
+}
+function alignTow(unit,target,goal,dt) {
+  const order=unit.current;
+  if(!order.alignment) {
+    order.alignment=towAlignment(unit,target,goal);
+    order.alignLayout=runtime.layoutVersion;
+  }
+  const point=order.alignment[0];
+  if(!point) return false;
+  if(!inTractorRange(unit,target,point)||order.alignLayout!==runtime.layoutVersion&&!towCourse(unit,target,false)(unit,point)) {
+    order.alignment=[];
+    return false;
+  }
+  order.alignLayout=runtime.layoutVersion;
+  const heading=Math.atan2(point.y-unit.y,point.x-unit.x);
+  const turn=turnDelta(unit.angle,heading),limit=5.7*dt;
+  unit.angle+=clamp(turn,-limit,limit);
+  if(Math.abs(turn)>limit+.12) {unit.travelSpeed=0;return true;}
+  const speed=unitSpeed(unit)*stellarSpeedFactor(unit);
+  const gap=dist(unit,point);
+  unit.travelSpeed=Math.min(speed,unit.travelSpeed+speed*5.8*dt,gap/dt);
+  const fraction=gap?unit.travelSpeed*dt/gap:1;
+  unit.x+=(point.x-unit.x)*fraction;
+  unit.y+=(point.y-unit.y)*fraction;
+  if(gap-unit.travelSpeed*dt<.01) order.alignment.shift();
+  return true;
+}
 function advanceTow(unit,target,partners,dt) {
   const order=unit.current,port=at(order.port);
   if(!port&&order.x===undefined) return;
@@ -1481,6 +1530,7 @@ function advanceTow(unit,target,partners,dt) {
     retryTow(unit,order);
     return;
   }
+  if(!order.tugGoal&&partners.length===1&&order.pathIndex===0&&dist(target,waypoint)>3&&alignTow(unit,target,waypoint,dt)) return;
   if(!order.tugGoal) {
     const offset=navigablePoint(waypoint.x+unit.x-target.x,waypoint.y+unit.y-target.y);
     order.tugGoal=towCourse(unit,target,false)(unit,offset)?offset:waypoint;
@@ -1497,11 +1547,13 @@ function advanceTow(unit,target,partners,dt) {
   if(!inTractorRange(unit,next)) {
     unit.x=before.x;
     unit.y=before.y;
+    unit.travelSpeed=0;
     unit.nav=null;
     order.tugGoal=waypoint;
   }
   const reached=inTractorRange(unit,next)&&relocateStructure(target,next);
   const progress=dist(origin,target);
+  if(progress) runtime.shipPoses?.set(target.id,{...origin,time:game.time});
   order.stalled=progress<.001&&dist(before,unit)<.001?(order.stalled||0)+dt:0;
   order.checkedLayout=runtime.layoutVersion;
   if(order.stalled>1) {retryTow(unit,order);return;}
@@ -1513,6 +1565,7 @@ function advanceTow(unit,target,partners,dt) {
     partner.x=x;
     partner.y=y;
     keepShipOutsideWalls(partner,previous);
+    partner.travelSpeed=dist(partner,previous)/dt;
   }
   if(!reached) {
     unit.x=before.x+target.x-origin.x;
@@ -1590,7 +1643,15 @@ function advanceTowing(dt) {
       ship.travelSpeed=0;
       cancelWarp(ship);
     }
-    if(winner) advanceTow(winner,target,winners,dt);
+    if(winner) {
+      const ready=winners.every(ship=>Math.abs(turnDelta(ship.angle,winner.angle))<=5.7*dt);
+      if(ready) advanceTow(winner,target,winners,dt);
+      else winner.travelSpeed=0;
+      for(const partner of winners) {
+        if(partner===winner) continue;
+        partner.angle+=clamp(turnDelta(partner.angle,winner.angle),-5.7*dt,5.7*dt);
+      }
+    }
   }
 }
 function holdTow(unit) {

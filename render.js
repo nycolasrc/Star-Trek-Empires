@@ -479,12 +479,12 @@ function drawPreviewBase(ctx,x,y,color) {
 }
 
 function renderShipPose(entity) {
-  const previous=entity.structure?null:runtime.shipPoses.get(entity.id);
-  if(!previous||shipBlend===1) return entity;
+  const previous=runtime.shipPoses.get(entity.id);
+  if(!previous||shipBlend===1||entity.structure&&previous.time!==game.time) return entity;
   return {
     x:previous.x+(entity.x-previous.x)*shipBlend,
     y:previous.y+(entity.y-previous.y)*shipBlend,
-    angle:previous.angle+turnDelta(previous.angle,entity.angle)*shipBlend
+    angle:entity.structure?entity.angle:previous.angle+turnDelta(previous.angle,entity.angle)*shipBlend
   };
 }
 const structureSpriteSize=entity=>entity.r*2.22*(entity.artScale??BUILD[entity.kind]?.artScale??1);
@@ -1306,25 +1306,27 @@ function drawBaseFlag(ctx,x,y,color) {
 function drawEntities(ctx,entities,thin,t,attackTargets) {
   for(const e of entities) {
     const {x,y,angle}=renderShipPose(e);
-    let towAngle=null;
+    let towing=false;
     if(e.current?.type==='tow'&&e.current.latched) {
       const target=at(e.current.target);
-      if(alive(target)&&inTractorRange(e,target)&&inTractorRange(e,target,{x,y})&&visibleEntity(human().id,target)) {
-        const delta=Math.atan2(target.y-y,target.x-x);
-        towAngle=delta;
+      if(alive(target)&&inTractorRange(e,target)&&visibleEntity(human().id,target)) {
+        towing=true;
+        const load=renderShipPose(target);
+        const dx=load.x-x,dy=load.y-y;
+        const along=dx*Math.cos(angle)+dy*Math.sin(angle);
+        const across=dy*Math.cos(angle)-dx*Math.sin(angle);
         const tint=CIVS[faction(e.owner).civ].engine;
-        const distance=Math.hypot(target.x-x,target.y-y);
         const scale=thin?0:e.r*2.8/64;
         ctx.save();
         ctx.translate(x,y);
-        ctx.rotate(delta);
-        const light=ctx.createLinearGradient(0,0,distance,0);
+        ctx.rotate(angle);
+        const light=ctx.createLinearGradient(0,0,along,across);
         light.addColorStop(0,tint+'cc');light.addColorStop(1,tint+'55');
         ctx.strokeStyle=light;
         for(const side of [-1,1]) {
           ctx.beginPath();
           ctx.moveTo(28*scale,side*10*scale);
-          ctx.lineTo(distance,side*Math.min(target.r*.35,16));
+          ctx.lineTo(along,across+side*Math.min(target.r*.35,16));
           ctx.lineWidth=4/view.zoom;ctx.globalAlpha=.26;ctx.stroke();
           ctx.lineWidth=1.4/view.zoom;ctx.globalAlpha=1;ctx.stroke();
         }
@@ -1372,10 +1374,11 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
       const sprite=shipSprite(p.civ,e.kind,e.structure,e.structure||e.kind==='worker'?p.color:null,compact);
       ctx.save();
       ctx.translate(x,y);
-      if(!e.structure) ctx.rotate(towAngle??angle);
+      if(!e.structure) ctx.rotate(angle);
       else if(watch) ctx.rotate(renderTime*.65);
-      if(!e.structure&&operating&&e.current&&e.mode!=='wait'&&e.mode!=='build'&&e.mode!=='scan') {
-        const tail=6+3*Math.sin(t*25+e.id)+(e.warp==='cruise'?41:0);
+      const thrust=e.kind==='anchor'?clamp((e.travelSpeed||0)/unitSpeed(e),0,1):1;
+      if(thrust>0&&!e.structure&&operating&&e.current&&e.mode!=='wait'&&e.mode!=='build'&&e.mode!=='scan') {
+        const tail=thrust*(6+3*Math.sin(t*25+e.id)+(e.warp==='cruise'?41:0));
         const twin=e.kind==='scout'||e.kind==='anchor';
         const exhaust=-size*(twin ? .46 : e.kind==='science' ? .48 : .28);
         const flame=ctx.createLinearGradient(exhaust,0,exhaust-tail,0);
@@ -1391,7 +1394,7 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
         }
       }
       ctx.imageSmoothingEnabled=false;ctx.drawImage(sprite,-size/2,-size/2,size,size);
-      if(towAngle!==null) {
+      if(towing) {
         ctx.fillStyle=CIVS[p.civ].engine+'77';
         for(const side of [-1,1]) {
           circle(ctx,size*28/64,side*size*10/64,size*5/64);ctx.fill();
