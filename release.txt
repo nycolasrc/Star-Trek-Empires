@@ -1,1 +1,1 @@
-Continue a partida após fechar o cliente. Salve salas LAN, escolha a política de reconexão e acompanhe o desempenho com F3.
+Novos ícones de diplomacia, registros, pausa, som e menu na barra da partida.

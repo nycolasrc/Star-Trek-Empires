@@ -1629,3 +1629,27 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .trade-collected{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;background:#0f1123;border-radius:5px;padding:3px 6px;color:#d2cde1;font-size:12px}
 .trade-collected span{display:flex;align-items:center;gap:4px}
 .trade-collected b{color:#90e6aa}
+
+/* Comandos rápidos da ponte */
+.hud-top .hud-right .icon{
+  --accent:#e6dcff;
+  padding:0;color:var(--accent);border-radius:6px;
+  background:linear-gradient(#302944,#201c31);
+  box-shadow:inset 0 1px #ffffff0d;
+}
+.hud-right .icon svg{
+  width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;
+  stroke-linejoin:round;stroke-linecap:round;pointer-events:none;
+}
+.hud-right #diplomacy{--accent:#87ddff}
+.hud-right #markers{--accent:#cfb6ff}
+.hud-right #pause{--accent:#ffca83}
+.hud-right #mute,.hud-right #pause[aria-pressed=true]{--accent:#90edcd}
+.hud-right #mute[data-muted=true]{--accent:#ff999f}
+.hud-right .alternate-icon,
+.hud-right :is([aria-pressed=true],[data-muted=true]) .normal-icon{display:none}
+.hud-right :is([aria-pressed=true],[data-muted=true]) .alternate-icon{display:inline}
+.hud-top .hud-right .icon:is(:hover,:focus-visible):not(:disabled){
+  background:#413556;border-color:var(--accent);color:#fff;
+}
+.hud-top .hud-right .icon:active:not(:disabled){background:#19162a}

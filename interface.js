@@ -1163,7 +1163,6 @@ function refreshHud(force=false) {
   refreshThreatAlerts();
   $('lanMatchStatus').hidden=!isLanGame();
   $('pause').disabled=isLanGame();
-  $('pause').textContent=ui.paused?'▶':'Ⅱ';
   $('pause').setAttribute('aria-label',ui.paused?'Retomar partida':'Pausar');
   $('pause').title=isLanGame()?'A partida LAN funciona em tempo real.':(ui.paused?'Retomar partida':'Pausar')+shortcutHint('pause');
   $('touchSelect').setAttribute('aria-pressed',String(ui.touchSelect));
@@ -1172,7 +1171,8 @@ function refreshHud(force=false) {
   $('touchQueue').setAttribute('aria-pressed',String(ui.touchQueue));
   $('touchCancel').hidden=!(ui.mode||ui.touchSelect);
   $('pause').setAttribute('aria-pressed',String(ui.paused));
-  $('mute').textContent=prefs.sound?'◖':'×';
+  $('mute').dataset.muted=String(!prefs.sound);
+  $('mute').title=prefs.sound?'Silenciar':'Ativar som';
   $('mute').setAttribute('aria-label',prefs.sound?'Silenciar':'Ativar som');
   const galaxy=document.querySelector('[data-zoom="galaxy"]');
   galaxy.classList.toggle('active',view.mode==='galaxy');
