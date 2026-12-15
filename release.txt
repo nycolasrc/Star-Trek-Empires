@@ -1,1 +1,1 @@
-Retrato estável no painel de seleção durante mudanças de estado, casco e escudo.
+Imagem estática da nave no painel Seleção, independente da animação do mapa.

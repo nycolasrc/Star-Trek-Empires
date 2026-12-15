@@ -41,19 +41,28 @@ async function launch(mode) {
       await page.click('#solo');
       await page.click('#launch');
       await page.waitForSelector('#operation');
-      assert(await page.evaluate(()=>{
+      assert(await page.evaluate(async()=>{
         const ship=unitsOf(human().id).find(u=>u.kind==='scout')||unitsOf(human().id)[0];
         setSelection([ship]);
         refreshHud(true);
-        const portrait=()=>document.querySelector('.ship-heading canvas');
+        const portrait=()=>document.querySelector('.ship-heading img');
         const before=portrait(),hp=ship.hp;
+        await before.decode();
+        const initial=before.getBoundingClientRect();
         const values=document.querySelector('.ship-health').textContent;
         try {
           ship.hp=hp-1;
           refreshHud(true);
-          return before&&before===portrait()&&document.querySelector('.ship-health').textContent!==values;
+          const updated=portrait().getBoundingClientRect();
+          if(before!==portrait()||updated.x!==initial.x||updated.y!==initial.y||
+            document.querySelector('.ship-health').textContent===values) return false;
+          const other=unitsOf(human().id).find(u=>u.kind!==ship.kind);
+          if(!other) return true;
+          setSelection([other]);refreshHud(true);
+          await portrait().decode();
+          return portrait().src!==before.src;
         } finally {
-          ship.hp=hp;
+          ship.hp=hp;setSelection([ship]);
           refreshHud(true);
         }
       }),'Keep the portrait mounted when hull points change');

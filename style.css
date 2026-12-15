@@ -1570,7 +1570,7 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .ship-heading{min-width:0}
 .ship-heading>div,.ship-heading strong{min-width:0}
 .ship-heading h3,.ship-heading span,.ship-heading strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ship-heading canvas{flex:none;align-self:flex-start;width:40px;height:40px;image-rendering:pixelated;background:#0b1424;border:1px solid #384966;border-radius:6px}
+.ship-heading .ship-portrait{display:block;contain:strict;pointer-events:none;flex:none;align-self:flex-start;width:40px;height:40px;image-rendering:auto;background:#0b1424;border:1px solid #384966;border-radius:6px}
 .ship-heading h3{font:700 17px/1.15 var(--sans);color:#fff1df}
 .ship-heading span{color:#c3c5db;font-size:12px}
 .ship-heading strong,.ship-load small,.ship-selection .metric-caption{display:block;text-transform:uppercase;font:13px/1 var(--console-display);letter-spacing:.04em;color:#c1bcd7}
@@ -1594,14 +1594,14 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .ship-selection .metric-row{margin:0;font-size:12px}
 @media(max-height:800px),(max-width:1200px){
   .ship-selection{gap:4px}
-  .ship-heading canvas{width:33px;height:33px}
+  .ship-heading .ship-portrait{width:33px;height:33px}
   .ship-values{padding-top:3px}
   .ship-selection .metric-caption{font-size:12px}
 }
 #selectionInfo .ship-heading h3{font-family:var(--sans);text-transform:none}
 @media(max-height:700px),(max-width:1050px){
   .ship-selection{gap:2px}
-  .ship-heading canvas{width:27px;height:27px}
+  .ship-heading .ship-portrait{width:27px;height:27px}
   .ship-heading h3{font-size:15px}
   .ship-heading span{font-size:11px}
   .ship-values{padding-top:2px;grid-template-columns: .8fr 1fr 1fr 1.2fr}

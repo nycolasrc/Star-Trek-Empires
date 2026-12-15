@@ -446,6 +446,13 @@ function warpCrystalMetric(entities) {
   return selectionMetric('crystals',null,'Consumo de cristais em dobra',(rate>0?'−':'')+amount+'/s',
     'Consumo de cristais em dobra: '+amount+' por segundo');
 }
+// Freeze one image per hull variant. Flying, turning and HUD refreshes never repaint it.
+const portraitImages=new WeakMap();
+function shipPortrait(ship,player) {
+  const sprite=shipSprite(player.civ,ship.kind,false,ship.kind==='worker'?player.color:null);
+  if(!portraitImages.has(sprite)) portraitImages.set(sprite,sprite.toDataURL('image/png'));
+  return portraitImages.get(sprite);
+}
 function entitiesPanel(entities) {
   if(!entities.length) return '<div class="intro-selection"><span class="symbol">⌖</span><div><b>Nenhuma seleção</b>Selecione uma nave, estação ou planeta no mapa.</div></div>';
   const p=human();
@@ -518,17 +525,18 @@ function entitiesPanel(entities) {
   const crystals=crystalUse||selectionMetric('crystals',null,'Sem dobra','—');
   const maintenance=upkeep||selectionMetric('cargo',1,'Manutenção','0/min');
   return {
-    shell:'<div class="ship-selection" data-civ="'+p.civ+'" data-color="'+safe(p.color)+'"><div class="ship-heading">'+portrait+
+    shell:'<div class="ship-selection" data-kind="'+safe(e.kind)+'" data-civ="'+p.civ+'" data-color="'+safe(p.color)+'"><div class="ship-heading"><img class="ship-portrait" width="64" height="64" draggable="false" alt="">'+
       '<div><h3>'+safe(name)+'</h3><span>'+safe(def.role)+'</span></div><strong></strong></div><div class="ship-readings"></div></div>',
-    mode,
+    mode,ship:e,player:p,
     readings:'<div class="ship-health">'+health+'</div><div class="ship-values">'+damage+warp+crystals+maintenance+'</div>'+
       (e.kind==='worker'?workerCargoPanel(e):collected)+queue+(def.collector?satelliteSummary(e,p):'')+details+survey
   };
 }
 function updateSelection(panel,selection) {
   if(typeof selection==='string') return updateMarkup(panel,selection);
-  // Keep the canvas mounted while readings and flight status change.
+  // Only the readings and flight status change while a ship is selected.
   const changed=updateMarkup(panel,selection.shell);
+  if(changed) panel.querySelector('.ship-portrait').src=shipPortrait(selection.ship,selection.player);
   const status=panel.querySelector('.ship-heading strong');
   if(status.textContent!==selection.mode) status.textContent=status.title=selection.mode;
   const readings=updateMarkup(panel.querySelector('.ship-readings'),selection.readings);
