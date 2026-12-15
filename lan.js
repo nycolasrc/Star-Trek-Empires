@@ -16,6 +16,7 @@ async function lanRequest(op,body={},connection=lan) {
 }
 function persistLan(connection) {
   try {
+    if(connection) localStorage.setItem(lanStorage,JSON.stringify({id:connection.id,code:connection.code,token:connection.token}));
     if(connection) sessionStorage.setItem(lanStorage,JSON.stringify({id:connection.id,code:connection.code,token:connection.token,notice:connection.notice}));
     else sessionStorage.removeItem(lanStorage);
   } catch {}
@@ -90,6 +91,8 @@ function renderLanRoom(connection,room) {
   connection.room=room;
   const mine=room.members.find(member=>member.id===connection.id);
   $('lanEntry').hidden=true;$('lanRoom').hidden=false;
+  $('lanGrace').value=room.settings.reconnect??2;
+  $('lanGrace').disabled=connection.id!==0||room.started;
   $('lanRoomCode').textContent='Sala '+connection.code;
   renderLanInvite(connection);
   const online=room.members.filter(member=>member.online).length;
@@ -247,8 +250,15 @@ function applyLanFrame(connection,frame) {
   }
   if(frame.records.fog.length) runtime.visionVersion++;
   for(const [id,fog] of frame.records.fog) if(fog) {
-    faction(id).explored=unpackLanFog(fog.explored,game.fogCells**2);
-    runtime.fog.set(id,unpackLanFog(fog.visible,game.fogCells**2));
+    const explored=unpackLanFog(fog.explored,game.fogCells**2);
+    const visible=unpackLanFog(fog.visible,game.fogCells**2);
+    const before=faction(id).explored,old=runtime.fog.get(id);
+    const layers=Object.values(runtime.fogRasters||{}).filter(layer=>layer.sources.has(id));
+    if(!geo&&layers.length) for(let i=0;i<visible.length;i++) {
+      if(visible[i]!==old[i]||explored[i]!==before[i]) for(const layer of layers) layer.dirty.add(i);
+    }
+    faction(id).explored=explored;
+    runtime.fog.set(id,visible);
   }
   if(!geo&&frame.records.planets.some(([id,value])=>!value||!runtime.planets.has(id))) {
     runtime.planets=new Map(game.planets.map(planet=>[planet.id,planet]));
@@ -315,10 +325,19 @@ async function pollLan(connection) {
       renderLanRoom(connection,room);
     }
     if(connection.room?.started) {
-      const state=await lanRequest('state',{since:connection.version,notice:connection.notice},connection);
+      const state=await lanRequest('state',{since:connection.version,epoch:connection.epoch,notice:connection.notice},connection);
       if(lan!==connection) return;
-      if(state.version!==connection.version) applyLanFrame(connection,state);
-      $('lanMatchStatus').textContent='LAN';
+      connection.rtt=performance.now()-started;
+      connection.paused=state.paused;
+      if(!state.frozen&&(state.meta||state.version!==connection.version)) {
+        if(state.epoch!==connection.epoch) connection.notice=0;
+        applyLanFrame(connection,state);
+        connection.epoch=state.epoch;
+      }
+      const host=connection.canSave=connection.id===state.hostId;
+      $('lanMatchStatus').textContent=state.paused?(host&&state.paused!=='Reconexão'?'Retomar':state.paused):host?'LAN · Salvar':'LAN';
+      $('lanMatchStatus').title=state.paused||(host?'Salvar partida no servidor':'Partida em rede');
+      $('lanMatchStatus').disabled=!host||state.paused==='Reconexão';
       delay=Math.max(35,105-(performance.now()-started));
     }
   } catch(error) {
@@ -402,7 +421,7 @@ $('lanRoom').addEventListener('change',event=>{
   const settings={...lan.room.settings};
   for(const field of $('lanRoom').querySelectorAll('[data-key]')) {
     const key=field.dataset.key;
-    settings[key]=key==='domination'?dominationPercent(field.valueAsNumber):Object.hasOwn(MODE_SETTINGS,key)?modeSetting(key,field.valueAsNumber):field.type==='checkbox'?field.checked:
+    settings[key]=key==='reconnect'?Number(field.value)||field.value:key==='domination'?dominationPercent(field.valueAsNumber):Object.hasOwn(MODE_SETTINGS,key)?modeSetting(key,field.valueAsNumber):field.type==='checkbox'?field.checked:
       typeof settings[key]==='number'?Number(field.value):field.value;
   }
   normalizeHordeInterval(settings);
@@ -428,7 +447,22 @@ $('lanCopy').addEventListener('click',async()=>{
     else lanMessage('Copie o endereço selecionado e envie aos outros jogadores.');
   }
 });
+$('lanMatchStatus').onclick=async()=>{
+  if(!lan?.canSave) return;
+  try {
+    const result=await lanRequest('checkpoint');
+    toast(result.saved?'Partida salva no servidor.':'Partida retomada.');
+  } catch(error) {toast(error.message,'warn');}
+};
 function restoreLanInvite() {
+  try {
+    const saved=JSON.parse(localStorage.getItem(lanStorage));
+    if(saved&&location.protocol!=='file:') {
+      $('lanResume').hidden=false;
+      $('lanResume').textContent='Retomar '+saved.code;
+      $('lanResume').onclick=()=>{if(!lan) enterLan({...saved});};
+    }
+  } catch {}
   const code=new URLSearchParams(location.search).get('lan')?.toUpperCase();
   if(!code||!/^[A-F0-9]{8}$/.test(code)) return;
   $('lanCode').value=code;

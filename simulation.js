@@ -483,8 +483,9 @@ function discoverPlanets(p,entity,radius,end=null) {
   const candidates=end?runtime.staticGrid.box(Math.min(entity.x,end.x)-reach,Math.min(entity.y,end.y)-reach,
     Math.max(entity.x,end.x)+reach,Math.max(entity.y,end.y)+reach):runtime.staticGrid.candidates(entity,reach);
   for(const planet of candidates) {
+    if(p.knowledge[planet.id]>=2) continue;
     const distance=(end?distanceToWall(entity,end,planet):dist(entity,planet))-planet.r*.5;
-    if(distance>radius||p.knowledge[planet.id]>=2) continue;
+    if(distance>radius) continue;
     const previous=p.knowledge[planet.id];
     const level=distance<radius*.69?2:1;
     if(level!==previous) {
@@ -530,6 +531,15 @@ function exploreWarpPath(p,start,layers) {
   }
   discoverPlanets(p,start,radius,end);
 }
+// Do not consume the live segments. A moving ship can still extend one before the next scan.
+function flushWarpDiscovery() {
+  for(const p of game.players) {
+    const paths=runtime.warpPaths[p.id];
+    if(!paths?.length) continue;
+    const layers=Object.values(runtime.fogRasters||{}).filter(layer=>layer.sources.has(p.id));
+    for(const segment of paths) exploreWarpPath(p,segment,layers);
+  }
+}
 function updateVision() {
   runtime.visionVersion++;
   const cells=game.fogCells;
@@ -559,6 +569,7 @@ function updateVision() {
       for(const layer of layers) layer.full=true;
     }
     const current=[];
+    const contacts=p.human&&game.time>1&&p.contacts.length<game.players.length-1?new Map():null;
     footprints.set(p.id,current);
     for(const entity of [...unitsOf(p.id),...buildingsOf(p.id)]) {
       if(!alive(entity)||(entity.structure?entity.build<1:!shipOperational(entity))) continue;
@@ -567,17 +578,21 @@ function updateVision() {
       const right=clamp(Math.floor((entity.x+radius)/FOG_SIZE),0,cells-1);
       const top=clamp(Math.floor((entity.y-radius)/FOG_SIZE),0,cells-1);
       const bottom=clamp(Math.floor((entity.y+radius)/FOG_SIZE),0,cells-1);
+      const reachSquared=(radius+FOG_SIZE*.40)**2;
       for(let y=top;y<=bottom;y++) for(let x=left;x<=right;x++) {
-        if(Math.hypot(x*FOG_SIZE+FOG_SIZE/2-entity.x,y*FOG_SIZE+FOG_SIZE/2-entity.y)>radius+FOG_SIZE*.40) continue;
         const index=y*cells+x;
         if(visible[index]) continue;
+        const dx=(x+.5)*FOG_SIZE-entity.x,dy=(y+.5)*FOG_SIZE-entity.y;
+        if(dx*dx+dy*dy>reachSquared) continue;
         current.push(index);
         visible[index]=1;
         p.explored[y*cells+x]=1;
       }
       discoverPlanets(p,entity,radius);
-      if(p.human&&game.time>1) {
-        for(const other of runtime.dynamicGrid.candidates(entity,radius)) {
+      if(contacts) {
+        const nearby=runtime.dynamicGrid.candidates(entity,radius);
+        if(!contacts.has(nearby)) contacts.set(nearby,nearby.filter(other=>other.owner!==p.id&&!p.contacts.includes(other.owner)));
+        for(const other of contacts.get(nearby)) {
           if(other.owner===p.id||p.contacts.includes(other.owner)||!alive(other)||dist(entity,other)>radius*.9) continue;
           if(!canDetectEntity(p.id,other)) continue;
           p.contacts.push(other.owner);
@@ -3223,7 +3238,9 @@ function tick(dt) {
   }
   if(game.time>=runtime.nextVision) {
     runtime.nextVision=game.time+.74;
+    const started=runtime.monitor?performance.now():0;
     updateVision();
+    if(runtime.monitor) runtime.visionMs=performance.now()-started;
   }
   if(game.time>=runtime.nextLogistics) {
     runtime.nextLogistics=game.time+.38;
@@ -3255,8 +3272,12 @@ function tick(dt) {
   advanceSurveys(dt);
   updateProductionRates();
   chargeFleetUpkeep(dt);
+  // Bound coincident strategic reviews per simulation step, independent of frame rate.
+  let reviews=0;
   for(const player of game.players) {
     if(!player.human&&!player.defeated&&game.time>=player.aiNext) {
+      if(reviews>=2&&!(player.combatSignal&&game.time-player.combatSignal.time<2)) continue;
+      reviews++;
       const start=runtime.monitor?performance.now():0;
       updateAI(player);
       if(runtime.monitor) runtime.monitor.ai+=performance.now()-start;

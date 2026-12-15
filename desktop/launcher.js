@@ -56,7 +56,7 @@ function update(data) {
   }
 }
 function preview() {
-  update({state:'available',version:'1.3.14',notes:'Demonstração interativa do atualizador. O progresso é simulado e nenhum arquivo será alterado.',total:4810000});
+  update({state:'available',version:'1.4.1',notes:'Demonstração interativa do atualizador. O progresso é simulado e nenhum arquivo será alterado.',total:4810000});
 }
 el('accept').onclick=()=>{
   if(state==='done') return panel.close();
@@ -76,6 +76,7 @@ el('later').onclick=()=>{
 };
 panel.oncancel=e=>{if(busy)e.preventDefault();};
 el('check').onclick=()=>client?client.check():preview();
+el('repair').onclick=()=>client?client.repair():statusLine.textContent='Reparo disponível no cliente Windows.';
 el('verify').onclick=()=>client?client.verify():statusLine.textContent='A verificação dos arquivos está disponível no cliente Windows.';
 el('folder').hidden=!client;
 el('folder').onclick=()=>client.folder();

@@ -6,7 +6,10 @@ async function test(dir) {
   fs.mkdirSync(old);fs.mkdirSync(next);
   const base=C.pack('.','1.3.0','shell','base').manifest;
   for(const file of Object.keys(base.files)) for(const folder of [old,next])
-    fs.copyFileSync(file,path.join(folder,file));
+    {
+      fs.mkdirSync(path.dirname(path.join(folder,file)),{recursive:true});
+      fs.copyFileSync(file,path.join(folder,file));
+    }
   fs.appendFileSync(path.join(next,'ai.js'),'\n// revision');
   const {manifest,archive}=C.pack(next,'1.3.1','shell','updated');
   assert.throws(()=>C.verify({manifest,signature:{messageSignature:{}}}));
@@ -33,6 +36,12 @@ async function test(dir) {
   assert.equal(lib.resolve().m.version,'1.3.1');
   fs.appendFileSync(path.join(active.dir,'simulation.js'),'corrupt');
   assert.equal(lib.resolve().m.version,'1.3.0');
+  const fresh=lib.activate({manifest},job,lib.resolve());
+  assert(lib.maintain()>0);
+  assert(!fs.existsSync(latest.dir));
+  assert(fs.existsSync(fresh.dir));
+  const upgraded=C.store(path.join(dir,'store'),next,v2,x=>x.manifest);
+  assert.equal(upgraded.resolve().recovered,false);
   console.log('Download incremental validado:',job.size,'de',archive.length);
 }
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'ste-test-'));

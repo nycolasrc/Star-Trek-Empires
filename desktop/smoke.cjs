@@ -11,6 +11,12 @@ async function launch(mode) {
     await page.click('#verify');
     await page.locator('#status').filter({hasText:'Integridade verificada'}).waitFor({timeout:22000});
     assert(await page.evaluate(()=>!!window.client));
+    if(mode==='resume') {
+      await page.click('#resume');
+      await page.waitForSelector('#operation');
+      assert(await page.evaluate(()=>Boolean(game?.config)));
+      return;
+    }
     await page.click('#'+mode);
     await page.waitForSelector(mode==='solo'?'#lobby':'#lan');
     assert.equal(await page.isVisible('#home'),false);
@@ -54,6 +60,21 @@ async function launch(mode) {
         assert.equal(await page.locator('#desktopStrip').count(),0);
       }
       assert(await hasCaption(),'Restore caption after F11');
+      assert(await page.evaluate(async()=>{
+        const initial=await backgroundSnapshot();
+        if(!await writeBrowserSave(initial)) return false;
+        const newer=JSON.stringify({...JSON.parse(initial),savedAt:Date.now()+5000});
+        const previous=storage.get(SAVE_KEY);
+        try {
+          storage.set(SAVE_KEY,newer);
+          if(await readBrowserSave()!==newer) return false;
+          storage.set(SAVE_KEY,'invalid');
+          return await readBrowserSave()===initial;
+        } finally {
+          if(previous===null) localStorage.removeItem(SAVE_KEY);
+          else storage.set(SAVE_KEY,previous);
+        }
+      }),'Prefer the newest valid save');
       const seed=await page.evaluate(()=>game.config.seed);
       await page.click('#gameMenu');
       await page.click('[data-cmd="dialog:menu"]');
@@ -73,4 +94,4 @@ async function launch(mode) {
     await client.close();
   }
 }
-launch('solo').then(()=>launch('lan')).catch(e=>{console.error(e);process.exitCode=1;});
+launch('solo').then(()=>launch('resume')).then(()=>launch('lan')).catch(e=>{console.error(e);process.exitCode=1;});

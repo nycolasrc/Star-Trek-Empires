@@ -161,13 +161,33 @@ function aiEconomicRoutes(player,base,units,buildings) {
   const terminals=buildings.filter(tradeCenter);
   const merchants=units.filter(unit=>UNIT[unit.kind].trade);
   const destinations=terminals.length?game.buildings.filter(center=>tradeDestination(player.id,center)):[];
-  const routes=terminals.flatMap(from=>destinations.filter(to=>canTradeRoute(player.id,from,to)).map(to=>({from,to})));
-  routes.sort((a,b)=>dist(b.from,b.to)-dist(a.from,a.to));
-  if(routes.length) for(const merchant of merchants.filter(unit=>!unit.current)) {
-    const {from,to}=routes[0];
-    command(merchant,{type:'trade',target:to.id,from:from.id});
+  const loads=new Map();
+  for(const ship of merchants) if(ship.current?.type==='trade') {
+    const id=ship.current.target;
+    loads.set(id,(loads.get(id)||0)+1);
   }
-  return {collectors,orbits,merchants,route:routes[0]};
+  let route,longest=-1;
+  const choices=merchants.some(ship=>!ship.current)?[]:null;
+  for(const from of terminals) for(const to of destinations) {
+    if(!canTradeRoute(player.id,from,to)) continue;
+    const length=dist(from,to);
+    if(choices) choices.push({from,to,length});
+    if(length>longest) {route={from,to};longest=length;}
+  }
+  if(route&&choices) for(const merchant of merchants) {
+    if(merchant.current) continue;
+    let best=-Infinity,selected=route;
+    for(const pair of choices) {
+      const threat=player.combatSignal;
+      const risk=threat&&game.time-threat.time<20&&dist(threat,pair.to)<1200 ? .35 : 1;
+      const value=risk*pair.length/(1+(loads.get(pair.to.id)||0)*.5)-dist(merchant,pair.from)*.1;
+      if(value>best) {selected=pair;best=value;}
+    }
+    const {from,to}=selected;
+    command(merchant,{type:'trade',target:to.id,from:from.id});
+    loads.set(to.id,(loads.get(to.id)||0)+1);
+  }
+  return {collectors,orbits,merchants,route};
 }
 function aiTowing(player,port,targets,units) {
   const tugs=units.filter(unit=>UNIT[unit.kind].tug);
@@ -466,10 +486,11 @@ function updateAI(player) {
   // Alliance membership changes independently of survey progress.
   const sources=game.players.filter(q=>q===player||game.config.vision&&ally(player.id,q.id));
   const charts=runtime.surveyCharts??=new Map();
-  const key=[runtime.knowledgeVersion,...sources.map(q=>q.id)].join(':');
+  const key=[runtime.knowledgeVersion,Math.floor((game.time+player.id)/15),...sources.map(q=>q.id)].join(':');
   if(charts.get(player.id)?.key!==key) {
     const worlds=game.planets.filter(p=>player.sharedKnowledge?.[p.id]>=3||sources.some(q=>q.knowledge[p.id]>=3));
-    charts.set(player.id,{key,worlds});
+    const rivals=game.planets.filter(p=>p.influence!==null&&opposed(player.id,p.influence)&&fogAt(player.id,p.x,p.y)>0);
+    charts.set(player.id,{key,worlds,rivals});
   }
   const chart=charts.get(player.id).worlds.filter(p=>p.reserves.some(amount=>amount>15));
   const miningArea=aiMiningArea(player,base);
@@ -806,10 +827,14 @@ function updateAI(player) {
   } else if(game.time>(admiral?70:player.civ===1?75:145)&&fleet.length>=threshold&&game.time>=(goals.patrol||0)) {
     const free=fleet.filter(ship=>!ship.current);
     if(free.length) {
-      const knownRivals=game.planets.filter(p=>p.influence!==null&&opposed(player.id,p.influence)&&fogAt(player.id,p.x,p.y)>0);
+      const knownRivals=charts.get(player.id).rivals.filter(p=>p.influence!==null&&opposed(player.id,p.influence)&&fogAt(player.id,p.x,p.y)>0);
       const options=knownRivals.length?knownRivals:chart.filter(p=>dist(p,base)>620);
       const score=planet=>sum(planet.reserves)*.02-dist(planet,base)-(planet.id===goals.lastPatrol?800:0);
-      const target=options.sort((a,b)=>score(b)-score(a))[0]||{x:game.size*.5,y:game.size*.5};
+      let target={x:game.size*.5,y:game.size*.5},best=-Infinity;
+      for(const option of options) {
+        const value=score(option);
+        if(value>best) {target=option;best=value;}
+      }
       goals.lastPatrol=target.id;
       const formation=['line','wedge','box','flank','staggered'][player.civ];
       moveFleet(free,target,'attackMove',false,formation);
@@ -861,7 +886,8 @@ function assessFront(player,fleet,base,visible) {
   goals.reinforce=recent.some(q=>reports[q.id].ships>Math.max(2,fleet.length));
   goals.flank=recent.some(q=>reports[q.id].forts>=2);
   goals.expand=recent.some(q=>reports[q.id].industry>=4);
-  if(!freeDiplomacy()||game.time<120||player.standingOrders) return;
+  if(!freeDiplomacy()||game.time<120||player.standingOrders||game.time<(goals.reviewDiplomacy||0)) return;
+  goals.reviewDiplomacy=game.time+10;
   for(const rival of recent) {
     const strength=reports[rival.id].ships;
     const trust=goals.history?.[rival.id]?.trust||0;

@@ -38,7 +38,7 @@
       <p>Um jogador cria a sala. Os demais entram pelo link do anfitrião ou digitam o código.</p>
       <label class="field">Seu nome<input id="lanName" maxlength="22" autocomplete="nickname" placeholder="Comandante"></label>
       <label class="field">Código da sala<input id="lanCode" maxlength="8" autocomplete="off" spellcheck="false" placeholder="Ex. 2A8D1F54"></label>
-      <div class="lan-actions"><button type="button" id="lanCreate" class="primary">Criar sala</button><button type="submit" class="secondary">Entrar na sala</button></div>
+      <div class="lan-actions"><button type="button" id="lanResume" class="quiet" hidden>Retomar sala</button><button type="button" id="lanCreate" class="primary">Criar sala</button><button type="submit" class="secondary">Entrar na sala</button></div>
     </form>
     <div id="lanRoom" hidden>
       <div class="lobby-panel lan-invite">
@@ -68,6 +68,7 @@
             <div class="map-legend"><span>Planetas</span><span>Inícios das frotas</span><span class="stellar-key">Estrelas</span><span class="zone-key" hidden>Zonas de captura</span></div>
             <p class="map-edit-help" role="status" hidden></p>
           </figure>
+          <label class="field">Reconexão<select id="lanGrace" data-key="reconnect"><option value="2">2 minutos</option><option value="5">5 minutos</option><option value="10">10 minutos</option><option value="pause">Pausar até o retorno</option><option value="ai">IA temporária · 10 min</option></select></label>
           <div id="lanMatchFields"></div>
         </article>
         <article class="lobby-panel lobby-rules" aria-labelledby="lanRulesTitle">
@@ -145,7 +146,7 @@
       </div>
     </div>
     <div class="hud-match" role="group" aria-label="Informações da partida">
-      <span id="lanMatchStatus" class="badge" hidden>LAN</span>
+      <button type="button" id="lanMatchStatus" class="badge" hidden>LAN</button>
       <time id="clock" datetime="PT0S" title="Tempo de partida">00:00</time>
       <span id="hudSpeed" title="Velocidade da partida">1×</span><span id="hudDifficulty" title="Dificuldade padrão da partida">Normal</span>
       <div id="hudAlerts" class="hud-alerts" role="group" aria-label="Alertas da partida" hidden>

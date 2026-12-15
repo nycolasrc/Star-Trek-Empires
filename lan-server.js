@@ -14,7 +14,7 @@ if(!Number.isInteger(PORT)||PORT<1||PORT>65535) {
   console.error('Defina PORT com um número de 1 a 65535.');
   process.exit(1);
 }
-function createServer(content=__dirname,version=require('./package.json').version) {
+function createServer(content=__dirname,version=require('./package.json').version,saveDir=path.join(os.homedir(),'.star-trek-empires','lan')) {
 const MAX_ROOMS=8;
 const ONLINE_MS=12000;
 const IDLE_MS=120000; // Disconnected players have two minutes to resume the match.
@@ -23,7 +23,7 @@ const REPLICA_HISTORY=240;
 const html=path.join(content,'meridiano-estelar.html');
 const core=new vm.Script(['data','simulation','stellar','meteors','walls','game-modes','ai','lan-actions']
   .map(name=>fs.readFileSync(path.join(content,name+'.js'),'utf8')).join('\n')+
-  '\nglobalThis.engine={createGame,generateGalaxy,generateCaptureZones,moveMapPreviewPoint,startPlacements:START_PLACEMENTS,zoneLayouts:ZONE_LAYOUTS,tick,applyLanAction,ally,visibleEntity,fogAt,known,fogCellSize:FOG_SIZE,activeScanner,scanProgress,planetAt,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
+  '\nglobalThis.engine={restore:s=>{game=s;initRuntime();rebuildSectors();updateVision();updateLogistics();return game},flushWarpDiscovery,createGame,generateGalaxy,generateCaptureZones,moveMapPreviewPoint,startPlacements:START_PLACEMENTS,zoneLayouts:ZONE_LAYOUTS,tick,applyLanAction,ally,visibleEntity,fogAt,known,fogCellSize:FOG_SIZE,activeScanner,scanProgress,planetAt,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
 const template=vm.createContext();
 core.runInContext(template);
 const {defaults,colors,civilizations,teams,mapSizes,modeSettings,extraModes,startPlacements,zoneLayouts}=template.engine;
@@ -33,6 +33,7 @@ const defaultAI=()=>({name:'',civ:-1,team:null,colorId:null,difficulty:null});
 const rooms=new Map();
 
 const settingOptions={
+  reconnect:[2,5,10,'pause','ai'],
   map:['frontier','core','islands','void','rich','hostile','quadrants','random'],
   startPlacement:startPlacements.map(([id])=>id),zoneLayout:zoneLayouts.map(([id])=>id),
   size:Array.from({length:mapSizes},(_,index)=>index),density:[.72,1,1.3],deposits:[.6,1,1.65],initial:[.55,1,2.35],
@@ -138,10 +139,44 @@ function roomPreview(room) {
   room.preview={key,map:config.map,sample:geometry};
   return room.preview;
 }
-function startRoom(room) {
+const codec=require('node:v8');
+const checkpointPath=code=>path.join(saveDir,code+'.save');
+function checkpoint(room) {
+  const frame=room.match;
+  frame.engine.flushWarpDiscovery();
+  const members=new Map([...room.members].map(([token,{replica,...member}])=>[token,member]));
+  const {code,settings,ai,revision,automaticSeed}=room;
+  const data=codec.serialize({code,settings,ai,revision,automaticSeed,members,version,game:frame.engine.state()});
+  room.backup=data;
+  room.saved=Date.now();
+  fs.mkdirSync(saveDir,{recursive:true,mode:0o700});
+  const file=checkpointPath(code);
+  fs.writeFileSync(file+'.tmp',data,{mode:0o600});
+  fs.renameSync(file+'.tmp',file);
+}
+function recover(input,backup) {
+  if(typeof input.code!=='string'||!/^[A-F0-9]{8}$/.test(input.code)||typeof input.token!=='string') fail('Sala inválida.');
+  if(!backup&&rooms.size>=MAX_ROOMS) fail('Servidor cheio.',503);
+  let data,record;
+  try {
+    data=backup||fs.readFileSync(checkpointPath(input.code));
+    record=codec.deserialize(data);
+  } catch {fail('Cópia LAN indisponível.',404);}
+  if(record.code!==input.code||!record.members.has(input.token)) fail('Sessão inválida.',401);
+  if(record.version!==version) fail('A cópia exige a versão '+record.version,409);
+  const {game,...room}=record;
+  for(const member of room.members.values()) member.seen=Date.now();
+  startRoom(room,game);
+  room.backup=data;
+  room.saved=Date.now();
+  room.paused='Retomada';
+  rooms.set(room.code,room);
+  return room;
+}
+function startRoom(room,saved) {
   if(room.match) return;
   const members=onlineRoomMembers(room);
-  if(members.size<2) fail('É preciso ter pelo menos dois jogadores conectados.',409);
+  if(!saved&&members.size<2) fail('É preciso ter pelo menos dois jogadores conectados.',409);
   room.members=members;
   const config=roomMapConfig(room);
   const roster=lobbyRoster(room);
@@ -162,12 +197,14 @@ function startRoom(room) {
   });
   core.runInContext(context);
   const engine=context.engine;
-  const game=engine.createGame(config,roster);
+  const game=saved?engine.restore(saved):engine.createGame(config,roster);
   const {seed:requestedSeed,...publicConfig}=game.config;
-  const frame={engine,notices,version:0,elapsed:0,updated:performance.now(),published:0,records:{},fogKey:'',
+  const frame={epoch:crypto.randomUUID(),engine,notices,version:0,elapsed:0,updated:performance.now(),published:0,records:{},fogKey:'',
     meta:{version:game.version,config:publicConfig,seed:0,size:game.size,mode:game.mode,fogCells:game.fogCells,planetCount:game.planets.length,economicTarget:game.economicTarget}};
   publish(frame);
   room.match=frame;
+  room.hostId=Math.min(...[...members.values()].map(m=>m.id));
+  if(!saved) try {checkpoint(room);} catch(e) {console.error('LAN save',e.message);}
   room.revision++;
 }
 function packFog(cells) {
@@ -287,7 +324,8 @@ function sharedPlanetKnowledge(replica,game,runtime,viewer,allies,allyKey) {
 function publishMemberFog(replica,runtime,viewer,allies,allyKey) {
   const key=runtime.visionVersion+':'+allyKey;
   if(key===replica.fogKey) return replica.visibleFog;
-  const explored=viewer.explored.slice(),visible=runtime.fog.get(viewer.id).slice();
+  const explored=allies.length?viewer.explored.slice():viewer.explored;
+  const visible=allies.length?runtime.fog.get(viewer.id).slice():runtime.fog.get(viewer.id);
   for(const player of allies) {
     const allyFog=runtime.fog.get(player.id);
     for(let i=0;i<explored.length;i++) {
@@ -319,6 +357,11 @@ function publishMember(frame,member) {
   // Keep large discovery arrays out of frequently changing economic records.
   if(replica.mapVersion!==runtime.knowledgeVersion||replica.sharedMap!==sharedKnowledge) {
     publishRecords(replica,'charts',[{id:owner,knowledge:viewer.knowledge,sharedKnowledge}]);
+    const levels=sharedKnowledge??viewer.knowledge;
+    replica.discovered=game.planets.filter(p=>levels[p.id]>0);
+    for(const id of replica.planetViews?.keys()||[]) {
+      if(!levels[id]) replica.planetViews.delete(id);
+    }
     replica.mapVersion=runtime.knowledgeVersion;
     replica.sharedMap=sharedKnowledge;
   }
@@ -341,9 +384,8 @@ function publishMember(frame,member) {
   const planets=[],planetViews=replica.planetViews??=new Map();
   const fullView=game.config.visibility==='full'||viewer.tech.galactic_vision;
   const n=game.fogCells,cellSize=engine.fogCellSize;
-  for(const planet of game.planets) {
+  for(const planet of replica.discovered) {
     const level=sharedKnowledge?.[planet.id]??viewer.knowledge[planet.id];
-    if(!level) {planetViews.delete(planet.id);continue;}
     const visible=fullView||Boolean(visibleFog[
       Math.min(n-1,Math.floor(planet.y/cellSize))*n+Math.min(n-1,Math.floor(planet.x/cellSize))
     ]);
@@ -359,7 +401,7 @@ function publishMember(frame,member) {
 function matchState(room,member,input) {
   const frame=room.match;
   if(!frame) fail('A partida ainda está na sala de espera.',409);
-  const since=Number.isInteger(input.since)&&input.since>0&&input.since<=frame.version&&frame.version-input.since<=REPLICA_HISTORY?input.since:0;
+  const since=input.epoch===frame.epoch&&Number.isInteger(input.since)&&input.since>0&&input.since<=frame.version&&frame.version-input.since<=REPLICA_HISTORY?input.since:0;
   const records={};
   const replica=publishMember(frame,member);
   for(const [key,entries] of Object.entries({...frame.records,...replica.records})) {
@@ -377,7 +419,7 @@ function matchState(room,member,input) {
     (effect.toX===undefined||engine.visibleEntity(member.id,{x:effect.toX,y:effect.toY}))),
     scanFlashes:[...frame.engine.runtime().scanFlashes].filter(([id])=>replica.records.planets.get(id)?.value&&
       engine.visibleEntity(member.id,game.planets[id]))};
-  return {version:frame.version,meta:since?null:frame.meta,summary,records,planetSignals,
+  return {hostId:room.hostId,epoch:frame.epoch,paused:room.paused||'',version:frame.version,meta:since?null:frame.meta,summary,records,planetSignals,
     notices:(frame.notices.get(member.id)||[]).filter(notice=>!since||notice.id>(Number(input.notice)||0))};
 }
 function networkAdapters() {
@@ -423,7 +465,8 @@ async function readMessage(req) {
 function handleMessage(input) {
   if(input.version!==version) fail('Versões incompatíveis. Atualize o jogo ou reabra o convite do anfitrião.',409);
   if(input.op==='create') return createRoom(input.name);
-  const room=rooms.get(input.code);
+  let room=rooms.get(input.code);
+  if(!room&&input.token&&['room','state'].includes(input.op)) room=recover(input);
   if(!room) fail('Sala não encontrada.',404);
   if(input.op==='join') {
     if(room.match) fail('A partida já começou.',409);
@@ -435,6 +478,10 @@ function handleMessage(input) {
   const member=room.members.get(input.token);
   if(!member) fail('Sua sessão LAN expirou.',401);
   member.seen=Date.now();
+  if(member.substitute) {
+    room.match.engine.state().players.find(p=>p.id===member.id).human=true;
+    delete member.substitute;
+  }
   switch(input.op) {
     case 'room':return describeRoom(room,member);
     case 'preview':return roomPreview(room);
@@ -486,8 +533,25 @@ function handleMessage(input) {
       if(member.id!==0) fail('Somente o anfitrião pode iniciar.',403);
       startRoom(room);
       return describeRoom(room,member);
-    case 'state':return matchState(room,member,input);
+    case 'state':
+      if(room.paused==='Falha') return {hostId:room.hostId,paused:'Falha',frozen:true};
+      return matchState(room,member,input);
+    case 'checkpoint':
+      if(!room.match||member.id!==room.hostId) fail('Somente o anfitrião pode salvar.',403);
+      if(room.paused) {
+        if(room.paused==='Reconexão') fail('Aguardando reconexão.',409);
+        if(room.paused==='Falha') room=recover(input,room.backup);
+        room.hostId=member.id;
+        room.paused='';
+        room.match.updated=performance.now();
+        return {resumed:true};
+      }
+      if(Date.now()-(room.manual||0)<5000) fail('Aguarde alguns segundos.',429);
+      room.manual=Date.now();
+      checkpoint(room);
+      return {saved:true};
     case 'orders': {
+      if(room.paused) fail('Sala pausada.',409);
       if(!room.match) fail('A partida ainda não começou.',409);
       if(!Array.isArray(input.actions)||input.actions.length>1100||!Number.isInteger(input.batch)||input.batch<=0)
         fail('Ordens LAN inválidas.');
@@ -503,6 +567,7 @@ function handleMessage(input) {
     case 'leave':
       if(room.match) {room.match.engine.surrenderPlayer(member.id);publish(room.match);}
       room.members.delete(input.token);
+      if(room.match&&member.id===room.hostId) room.hostId=Math.min(...[...room.members.values()].map(m=>m.id));
       room.revision++;
       if(!room.members.size||member.id===0&&!room.match) rooms.delete(room.code);
       return {};
@@ -536,24 +601,43 @@ const server=http.createServer(async(req,res)=>{
 const timer=setInterval(()=>{
   const now=performance.now(), current=Date.now();
   for(const [code,room] of rooms) {
-    if([...room.members.values()].every(member=>current-member.seen>IDLE_MS)) {rooms.delete(code);continue;}
+    const grace=room.settings.reconnect;
+    const limit=typeof grace==='number'?grace*60000:grace==='pause'||grace==='ai'?600000:IDLE_MS;
+    if([...room.members.values()].every(member=>current-member.seen>limit)) {rooms.delete(code);continue;}
     const frame=room.match;
     if(!frame||frame.engine.state().lanWinners) continue;
-    for(const [token,member] of room.members) {
-      if(current-member.seen<=IDLE_MS) continue;
-      frame.engine.surrenderPlayer(member.id);
-      room.members.delete(token);
-      room.revision++;
-    }
-    if(frame.engine.state().lanWinners) {publish(frame);continue;}
-    const {engine}=frame, step=engine.step;
-    frame.elapsed+=Math.min(.25,(now-frame.updated)/1000)*engine.state().config.speed;
-    frame.updated=now;
     try {
+      if(grace==='pause'&&(!room.paused||room.paused==='Reconexão')) {
+        room.paused=onlineRoomMembers(room).size<room.members.size?'Reconexão':'';
+      }
+      if(room.paused) {
+        const online=[...onlineRoomMembers(room).values()];
+        if(online.length&&![...room.members.values()].some(m=>m.id===room.hostId&&current-m.seen<=limit)) room.hostId=online[0].id;
+        frame.updated=now;
+        continue;
+      }
+      for(const [token,member] of room.members) {
+        if(grace==='ai'&&current-member.seen>ONLINE_MS) {
+          frame.engine.state().players.find(p=>p.id===member.id).human=false;
+          member.substitute=true;
+        }
+        if(current-member.seen<=limit) continue;
+        frame.engine.surrenderPlayer(member.id);
+        room.members.delete(token);
+        if(member.id===room.hostId) room.hostId=Math.min(...[...room.members.values()].map(m=>m.id));
+        room.revision++;
+      }
+      if(frame.engine.state().lanWinners) {publish(frame);continue;}
+      const {engine}=frame, step=engine.step;
+      frame.elapsed+=Math.min(.25,(now-frame.updated)/1000)*engine.state().config.speed;
+      frame.updated=now;
+      if(current-(room.saved||0)>120000) {
+        try {checkpoint(room);} catch(e) {room.saved=current;console.error('LAN save',e.message);}
+      }
       while(frame.elapsed>=step&&!engine.state().lanWinners) {engine.tick(step);frame.elapsed-=step;}
       if(now-frame.published>=105||engine.state().lanWinners) publish(frame);
     } catch(error) {
-      console.error(error);rooms.delete(code);
+      console.error(error);room.paused='Falha';
     }
   }
 },25).unref();

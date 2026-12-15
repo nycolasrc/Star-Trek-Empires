@@ -40,6 +40,10 @@ function check() {
   Object.assign(pose,corner);
   Object.assign(detour,end);
   recordWarpPath(detour,pose);
+  flushWarpDiscovery();
+  assert.equal(p.explored[trail],1);
+  assert.equal(p.explored[shortcut],0);
+  assert.equal(runtime.fog.get(0)[trail],0);
   updateVision();
   assert.equal(p.explored[shortcut],0);
   assert.equal(p.explored[trail],1);

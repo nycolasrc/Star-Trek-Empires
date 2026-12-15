@@ -814,9 +814,9 @@ function fogRaster(owner,mini=false) {
   const palette=mini?[0,0xff352312,0xff45351c]:[0xaa140a06,0x541b0e08,0x15433f27];
   const visible=runtime.fog.get(owner),explored=faction(owner).explored;
   const layers=allies.map(player=>({visible:runtime.fog.get(player.id),explored:player.explored}));
-  const full=!previous||previous.identity!==identity||previous.full||game.config.lan;
+  const full=!previous||previous.identity!==identity||previous.full;
   const dirty=previous?.dirty??new Set();
-  let changed=false;
+  let minX=n,minY=n,maxX=-1,maxY=-1;
   function paint(i) {
     let level=visible[i]?2:explored[i];
     for(let layer=0;level<2&&layer<layers.length;layer++) {
@@ -825,12 +825,17 @@ function fogRaster(owner,mini=false) {
     }
     if(pixels[i]!==palette[level]) {
       pixels[i]=palette[level];
-      changed=true;
+      if(!full) {
+        const x=i%n,y=Math.floor(i/n);
+        minX=Math.min(minX,x);minY=Math.min(minY,y);
+        maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);
+      }
     }
   }
   if(full) for(let i=0;i<pixels.length;i++) paint(i);
   else for(const i of dirty) paint(i);
-  if(full||changed) ctx.putImageData(image,0,0);
+  if(full) ctx.putImageData(image,0,0);
+  else if(maxX>=0) ctx.putImageData(image,0,0,minX,minY,maxX-minX+1,maxY-minY+1);
   dirty.clear();
   cache[slot]={key,canvas,image,identity,sources:new Set(team),dirty};
   return canvas;

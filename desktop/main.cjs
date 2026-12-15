@@ -2,8 +2,8 @@ const {app,BrowserWindow,ipcMain}=require('electron');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {autoUpdater}=require('electron-updater');
-const launcher=path.join(__dirname,'launcher.html');
-const home=pathToFileURL(launcher).href;
+let launcher=path.join(__dirname,'launcher.html');
+let home=pathToFileURL(launcher).href;
 const icon=path.join(__dirname,'icon.ico');
 let win,server,updating=false,playing=false;
 function status(text) {
@@ -12,6 +12,46 @@ function status(text) {
 const content=require('./content.cjs');
 const fs=require('node:fs');
 const builtin=path.resolve(__dirname,'..');
+const userFile=name=>path.join(app.getPath('userData'),name);
+function diagnostic(stage,error) {
+  try {
+    const log=userFile('startup.log');
+    if(fs.existsSync(log)&&fs.statSync(log).size>512000) fs.renameSync(log,log+'.old');
+    fs.appendFileSync(log,new Date().toISOString()+' '+stage+' '+(error?.stack||'')+'\n');
+  } catch {}
+}
+async function suspend(save) {
+  const file=userFile('continue.json');
+  if(save===null) await fs.promises.rm(file,{force:true});
+  else {
+    await fs.promises.writeFile(file+'.tmp',save,{mode:0o600});
+    await fs.promises.rename(file+'.tmp',file);
+  }
+  suspendedMatch=save;
+}
+function watchRestart() {
+  if(process.platform!=='win32'||!app.isPackaged) return;
+  const flag=userFile('restart.pending');
+  fs.writeFileSync(flag,String(Date.now()));
+  // One bounded retry if NSIS exits without delivering a ready window.
+  const script=`
+    Wait-Process -Id $env:STE_PID -Timeout 45 -ErrorAction SilentlyContinue
+    if (Get-Process -Id $env:STE_PID -ErrorAction SilentlyContinue) {exit}
+    for ($i=0;$i -lt 60;$i++) {
+      Start-Sleep -Seconds 2
+      if (!(Test-Path -LiteralPath $env:STE_FLAG)) {exit}
+      if ($i -ge 19 -and (Test-Path -LiteralPath $env:STE_EXE)) {
+        if (Get-Process -Name 'Star Trek Empires' -ErrorAction SilentlyContinue) {exit}
+        Start-Process -FilePath $env:STE_EXE -ArgumentList '--recover-menu'
+        exit
+      }
+    }`;
+  const helper=require('node:child_process').spawn(path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),
+    ['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,detached:true,stdio:'ignore',
+    cwd:app.getPath('temp'),env:{...process.env,STE_PID:String(process.pid),STE_EXE:process.execPath,STE_FLAG:flag}});
+  helper.on('error',e=>diagnostic('watchdog',e));
+  helper.unref();
+}
 let checkEpoch=0,checkRequest,suspendedMatch;
 function stopCheck() {
   checkEpoch++;
@@ -28,6 +68,7 @@ function version() {
 }
 async function checkUpdates() {
   if(checking||updating||playing) return;
+  if(!library) return status('Armazenamento indisponível. Verifique as permissões da pasta de dados.');
   const epoch=++checkEpoch;
   checkRequest=new AbortController();
   checking=true;pending=null;
@@ -63,10 +104,15 @@ async function install() {
       const [file]=await autoUpdater.downloadUpdate(result.cancellationToken);
       signal.throwIfAborted();
       send({state:'validating',message:'Validando o instalador…'});
-      if(require('node:crypto').createHash('sha512').update(fs.readFileSync(file)).digest('base64')!==m.installer.sha512)
+      const digest=require('node:crypto').createHash('sha512');
+      for await(const chunk of fs.createReadStream(file,{signal})) digest.update(chunk);
+      signal.throwIfAborted();
+      if(digest.digest('base64')!==m.installer.sha512)
         throw Error('Assinatura divergente');
       installing=true;
       send({state:'validating',message:'Reiniciando o cliente…'});
+      diagnostic('installer '+m.version);
+      try {watchRestart();} catch(e) {diagnostic('watchdog',e);}
       autoUpdater.quitAndInstall(true,true);
       return;
     }
@@ -77,7 +123,9 @@ async function install() {
     pending=null;
     version();
     send({state:'done',message:'Jogo atualizado para v'+m.version+'. Tudo pronto para jogar.'});
-  } catch {
+  } catch(error) {
+    diagnostic('install',error);
+    try {fs.rmSync(userFile('restart.pending'),{force:true});} catch {}
     installing=false;
     send({state:'done',message:signal.aborted?'Download cancelado. Versão anterior mantida.':'Falha na atualização. Verifique os arquivos e tente novamente.'});
   } finally {updating=installing;controller=null;}
@@ -89,24 +137,34 @@ function updates() {
   autoUpdater.on('error',()=>{
     if(installing) {
       updating=installing=false;
+      try {fs.rmSync(userFile('restart.pending'),{force:true});} catch {}
       send({state:'done',message:'Não foi possível iniciar o instalador.'});
     }
   });
   autoUpdater.on('download-progress',p=>send({state:'progress',transferred:p.transferred,total:p.total,bytesPerSecond:p.bytesPerSecond}));
   for(const [name,fn] of Object.entries({
     install,cancel:()=>controller?.abort(),
+    repair:async()=>{
+      if(playing||updating) return;
+      try {
+        stopCheck();
+        current=library.resolve();
+        await launchMenu('Arquivos locais verificados. Procurando conteúdo atualizado…');
+        await checkUpdates();
+      } catch(e) {diagnostic('repair',e);status('Reinstale o cliente para restaurar os arquivos originais.');}
+    },
     verify:()=>{
       if(playing||updating) return;
       try {
         stopCheck();current=library.resolve();version();
-        status(current.recovered?'Arquivos restaurados. Versão '+current.m.version:'Integridade verificada · v'+current.m.version);
+        status(current.recovered?'Arquivos restaurados. Versão '+current.m.version:'Integridade verificada · v'+current.m.version+' · Conteúdo adicional '+(library.maintain()/1048576).toFixed(1)+' MB');
       } catch {status('Arquivos originais danificados. Reinstale o cliente.');}
     }
   })) ipcMain.on(name,event=>{if(event.senderFrame?.url===home) fn();});
 }
 async function host(target=win) {
   process.env.PORT='3000';
-  server=require('../lan-server.js')(current.dir,current.m.version);
+  server=require('../lan-server.js')(current.dir,current.m.version,userFile('lan'));
   await new Promise((resolve,reject)=>{
     server.once('error',reject);
     server.listen(3000,'0.0.0.0',()=>{server.off('error',reject);resolve();});
@@ -151,7 +209,17 @@ function localInvite(raw) {
 }
 async function launchMenu(message) {
   playing=false;
-  await win.loadFile(launcher);
+  launcher=path.join(current.dir,'desktop','launcher.html');
+  home=pathToFileURL(launcher).href;
+  try {
+    if(current.id) content.validate(current.dir,current.m);
+    await win.loadFile(launcher);
+  } catch(error) {
+    diagnostic('launcher fallback',error);
+    if(!current.id) throw error;
+    current=library.resolve(current.id);
+    return launchMenu('Launcher recuperado · v'+current.m.version);
+  }
   version();
   if(message) status(message);
   else if(current.recovered) status('Conteúdo recuperado · v'+current.m.version);
@@ -165,9 +233,17 @@ else {
   app.whenReady().then(async()=>{
     app.setAppUserModelId('io.github.nycolasrc.startrekempires');
     base=app.isPackaged?require('./base.json'):content.pack(builtin,app.getVersion(),'dev',fs.readFileSync(path.join(builtin,'release.txt'),'utf8')).manifest;
-    library=content.store(path.join(app.getPath('userData'),'content'),builtin,base);
-    try {current=library.resolve();}
-    catch {current={dir:builtin,m:base};}
+    diagnostic('startup '+app.getVersion());
+    try {
+      library=content.store(userFile('content'),builtin,base);
+      current=process.argv.includes('--recover-menu')?{dir:builtin,m:base,recovered:true}:library.resolve();
+    } catch(e) {
+      diagnostic('fallback',e);
+      content.validate(builtin,base);
+      current={dir:builtin,m:base,recovered:true};
+    }
+    try {suspendedMatch=await fs.promises.readFile(userFile('continue.json'),'utf8');}
+    catch(e) {if(e.code!=='ENOENT') diagnostic('resume',e);}
     win=new BrowserWindow({...windowChrome,width:1280,height:800,minWidth:900,minHeight:600,icon,
       backgroundColor:'#080c16',autoHideMenuBar:true,
       webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
@@ -210,7 +286,7 @@ else {
         if(!await ask(win,'Encerrar o servidor LAN e voltar ao launcher?','Encerrar')) return false;
         server.close();
       }
-      if(save!==undefined) suspendedMatch=save;
+      if(save!==undefined) await suspend(save);
       await launchMenu();
       return true;
     });
@@ -273,6 +349,13 @@ else {
     });
     updates();
     await launchMenu();
-    if(!current.recovered) checkUpdates();
+    diagnostic('ready '+current.m.version);
+    try {fs.rmSync(userFile('restart.pending'),{force:true});} catch {}
+    setImmediate(()=>{try {library?.maintain();} catch(e) {diagnostic('cleanup',e);}});
+    if(library&&!process.argv.includes('--recover-menu')) checkUpdates();
+  }).catch(error=>{
+    diagnostic('startup failed',error);
+    require('electron').dialog.showErrorBox('Star Trek Empires','Falha ao abrir. Verifique o espaço em disco e a instalação. Consulte startup.log na pasta de dados.');
+    app.quit();
   });
 }

@@ -1,6 +1,6 @@
 const {contextBridge,ipcRenderer}=require('electron');
 if(location.protocol==='file:'&&location.pathname.endsWith('/desktop/launcher.html')) {
-  contextBridge.exposeInMainWorld('client',{install:()=>ipcRenderer.send('install'),cancel:()=>ipcRenderer.send('cancel'),verify:()=>ipcRenderer.send('verify'),onUpdate:fn=>ipcRenderer.on('update',(_,data)=>fn(data)),play:mode=>ipcRenderer.send('play',mode),check:()=>ipcRenderer.send('check'),folder:()=>ipcRenderer.send('folder')});
+  contextBridge.exposeInMainWorld('client',{install:()=>ipcRenderer.send('install'),cancel:()=>ipcRenderer.send('cancel'),repair:()=>ipcRenderer.send('repair'),verify:()=>ipcRenderer.send('verify'),onUpdate:fn=>ipcRenderer.on('update',(_,data)=>fn(data)),play:mode=>ipcRenderer.send('play',mode),check:()=>ipcRenderer.send('check'),folder:()=>ipcRenderer.send('folder')});
   ipcRenderer.on('version',(_,value)=>document.getElementById('version').textContent=value);
   ipcRenderer.on('status',(_,value)=>document.getElementById('status').textContent=value);
 }

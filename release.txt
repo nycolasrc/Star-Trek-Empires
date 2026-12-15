@@ -1,1 +1,1 @@
-Volte diretamente ao launcher sem repetir a busca de atualizações. Continue a partida em memória enquanto o cliente estiver aberto.
+Continue a partida após fechar o cliente. Salve salas LAN, escolha a política de reconexão e acompanhe o desempenho com F3.

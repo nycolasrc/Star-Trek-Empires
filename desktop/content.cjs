@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {gzipSync,gunzipSync}=require('node:zlib');
 const repo='nycolasrc/Star-Trek-Empires';
 const origin='https://github.com/'+repo+'/releases/';
-const files=['meridiano-estelar.html','data.js','simulation.js','stellar.js','meteors.js','walls.js','game-modes.js','ai.js','lan-actions.js'];
+const files=['desktop/launcher.html','desktop/launcher.js','desktop/icon.png','assets/menu-cover.jpg','assets/barlow-condensed-semibold.woff2','meridiano-estelar.html','data.js','simulation.js','stellar.js','meteors.js','walls.js','game-modes.js','ai.js','lan-actions.js'];
 const hash=data=>crypto.createHash('sha256').update(data).digest('hex');
 const versionOK=v=>typeof v==='string'&&/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(v);
 function newer(a,b) {
@@ -29,6 +29,7 @@ function verify(envelope) {
 // Isolate large embedded images, fonts and audio so an edit to game logic
 // does not invalidate their hashes. The LAN sources are independent blocks.
 function blocks(data) {
+  if(!require('node:buffer').isUtf8(data)) return [data];
   return data.toString('utf8').split(/(data:[^,\s]{1,80};base64,[A-Za-z0-9+/=]{4096,})/g)
     .filter(Boolean).map(s=>Buffer.from(s));
 }
@@ -106,12 +107,17 @@ function store(root,builtin,base,authenticate=verify) {
   }
   function resolve(skip) {
     const saved=read();
+    let superseded=false;
     for(const id of [saved.active,saved.previous]) {
       if(!id||id===skip||!/^[a-f0-9-]{36}$/.test(id)) continue;
       try {
         const dir=path.join(root,id);
         const m=authenticate(JSON.parse(fs.readFileSync(path.join(dir,'manifest.json'),'utf8')));
-        if(m.shell!==base.shell||!newer(m.version,base.version)) continue;
+        if(!newer(m.version,base.version)) {
+          if(id===saved.active) superseded=true;
+          continue;
+        }
+        if(m.shell!==base.shell) continue;
         validate(dir,m);
         if(id!==saved.active) write({active:id});
         return {dir,m,id,recovered:id!==saved.active};
@@ -119,7 +125,7 @@ function store(root,builtin,base,authenticate=verify) {
     }
     validate(builtin,base);
     if(saved.active) write({});
-    return {...fallback,recovered:!!saved.active};
+    return {...fallback,recovered:!!saved.active&&!superseded};
   }
   function activate(envelope,job,current) {
     const m=authenticate(envelope);
@@ -127,6 +133,7 @@ function store(root,builtin,base,authenticate=verify) {
     const id=crypto.randomUUID(),dir=path.join(root,id);
     fs.mkdirSync(dir);
     for(const file of files) {
+      fs.mkdirSync(path.dirname(path.join(dir,file)),{recursive:true});
       const data=Buffer.concat(m.files[file].ids.map(k=>job.cache.get(k)));
       fs.writeFileSync(path.join(dir,file),data);
     }
@@ -135,6 +142,24 @@ function store(root,builtin,base,authenticate=verify) {
     write({active:id,previous:current.id});
     return {dir,m,id};
   }
-  return {resolve,activate};
+  function maintain() {
+    const saved=read();
+    let bytes=0;
+    for(const item of fs.readdirSync(root,{withFileTypes:true})) {
+      if(!item.isDirectory()||!/^[a-f0-9-]{36}$/.test(item.name)) continue;
+      const dir=path.join(root,item.name);
+      try {
+        const manifest=path.join(dir,'manifest.json');
+        authenticate(JSON.parse(fs.readFileSync(manifest,'utf8')));
+        if(item.name!==saved.active&&item.name!==saved.previous) {
+          fs.rmSync(dir,{recursive:true});
+          continue;
+        }
+        for(const file of files) bytes+=fs.statSync(path.join(dir,file)).size;
+      } catch {}
+    }
+    return bytes;
+  }
+  return {resolve,activate,maintain};
 }
 module.exports={pack,hash,verify,store,validate,plan,download,origin,newer};

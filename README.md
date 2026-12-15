@@ -99,3 +99,11 @@ O launcher verifica o manifesto da última versão estável. A primeira passagem
 Para publicar, atualize a versão no package.json e no lockfile, descreva as novidades em release.txt e crie a tag vX.Y.Z correspondente. O fluxo de distribuição gera o índice base antes de empacotar e assina o manifesto usando a identidade do GitHub Actions. Para uma atualização de conteúdo, mantenha inalterados a pasta desktop, o servidor LAN, o Electron, as dependências de execução e as opções de empacotamento. Mudanças nessas partes exigem atualização do executável e reinício. A versão do jogo controla a compatibilidade LAN.
 
 Para testar localmente, execute npm ci, python build.py e npm start. Para conferir a atualização incremental e a recuperação após corrupção, execute node tests/content.js após a compilação. A demonstração de progresso no navegador usa desktop/launcher.html#atualizar e não modifica arquivos.
+
+### Continuidade na versão 1.4
+
+Voltar ao launcher durante uma partida solo grava uma cópia separada em `continue.json` na pasta de dados do cliente. Fechar o jogo diretamente não cria essa cópia. A inicialização registra falhas em `startup.log`. Em atualizações completas iniciadas pela versão 1.4 ou posterior, o Windows tenta reabrir uma vez com o conteúdo de fábrica se a janela não aparecer. O mecanismo depende do Windows PowerShell. O botão Reparar procura uma cópia local íntegra e consulta o pacote publicado. Arquivos nativos danificados podem exigir reinstalação.
+
+Na LAN, o anfitrião escolhe o prazo de reconexão, a pausa ou a substituição temporária por IA. A desconexão é detectada após 12 segundos. A IA devolve o controle ao reconectar dentro de 10 minutos. Sair explicitamente significa rendição. Para continuar em outro dia, use **LAN · Salvar** e feche a sessão sem sair individualmente. Há também uma cópia a cada dois minutos. Reinicie o servidor com a mesma versão e abra **Retomar sala** no mesmo navegador, perfil e endereço. Cada jogador precisa da própria sessão local. O anfitrião libera a pausa em **Retomar**.
+
+A pasta `lan` nos dados do cliente (ou `~/.star-trek-empires/lan` no servidor independente) guarda uma cópia por código, incluindo credenciais da sala. Mantenha esses arquivos privados. Use apenas redes locais confiáveis. Uma recuperação pode descartar ações posteriores à última cópia.

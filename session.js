@@ -172,16 +172,29 @@ async function accessBrowserSave(mode,operation) {
     });
   } finally {db.close();}
 }
-async function readBrowserSave() {
+function checkedSave(text) {
   try {
-    const saved=await accessBrowserSave('readonly',games=>games.get(SAVE_KEY));
-    if(typeof saved==='string') return saved;
+    const candidate=JSON.parse(text);
+    decodeSaveFog(candidate);
+    if(validSnapshot(candidate)) return {text,revision:Number(candidate.savedAt)||0};
   } catch {}
-  return storage.get(SAVE_KEY);
+}
+async function readBrowserSave() {
+  const copies=[storage.get(SAVE_KEY)];
+  try {
+    copies.unshift(await accessBrowserSave('readonly',games=>games.get(SAVE_KEY)));
+  } catch {}
+  try {copies.push(await accessBrowserSave('readonly',games=>games.get(SAVE_KEY+'-backup')));} catch {}
+  return copies.map(checkedSave).filter(Boolean).sort((a,b)=>b.revision-a.revision)[0]?.text;
 }
 async function writeBrowserSave(saved) {
+  if(!checkedSave(saved)) return false;
   try {
-    await accessBrowserSave('readwrite',games=>games.put(saved,SAVE_KEY));
+    const previous=await accessBrowserSave('readonly',games=>games.get(SAVE_KEY));
+    await accessBrowserSave('readwrite',games=>{
+      if(checkedSave(previous)) games.put(previous,SAVE_KEY+'-backup');
+      return games.put(saved,SAVE_KEY);
+    });
     hasIndexedSave=true;
     return true;
   } catch {
@@ -227,7 +240,7 @@ async function listRecoveries() {
   try {
     const records=await Promise.all([0,1,2].map(i=>accessBrowserSave('readonly',games=>games.get('auto-'+i))));
     panel.textContent='';
-    for(const item of records.filter(Boolean).sort((a,b)=>b.when-a.when)) {
+    for(const item of records.filter(item=>item&&checkedSave(item.data)).sort((a,b)=>b.when-a.when)) {
       const button=document.createElement('button');
       button.className='list-button';
       button.textContent=item.name+' · '+clockLabel(item.time)+' · v'+item.version+' · '+new Date(item.when).toLocaleString('pt-BR');
@@ -273,6 +286,8 @@ function snapshot({compact=false}={}) {
   return encodeMatch(game,compact);
 }
 function prepareSnapshot() {
+  game.savedAt=Math.max(Date.now(),(Number(game.savedAt)||0)+1);
+  flushWarpDiscovery();
   game.clientVersion=CLIENT_VERSION;
   game.cam={...view};
   game.savedRoutes=ui.routes;
@@ -832,11 +847,11 @@ function advanceMatch(elapsed) {
     simulationGame=game;
     accumulator=0;
   }
-  if(!game||$('operation').hidden||isLanGame()||ui.paused||game.result||
+  if(returningToMenu||!game||$('operation').hidden||isLanGame()||ui.paused||game.result||
     ($('modal').open&&!activeDiplomacy()&&!marketBook())) return false;
   accumulator+=elapsed*game.config.speed;
   // Recover throttled timers in batches so input stays responsive after a long absence.
-  const deadline=performance.now()+24;
+  const deadline=performance.now()+(document.hidden?24:12);
   while(accumulator>=SIMULATION_STEP&&!game.result) {
     tick(SIMULATION_STEP);
     if(runtime.deferredRoutes) prepareFleetRoutes();
@@ -883,7 +898,8 @@ function measureFrame(start,simEnd,networked) {
     Math.round(m.frames*1000/(end-m.start))+' FPS   ·   F3 para fechar',
     'Desenho '+avg(m.draw)+' ms   Pico '+m.peak.toFixed(1)+' ms',
     networked?'LAN · simulação no servidor':'Simulação '+avg(m.sim)+' ms   IA '+avg(m.ai)+' ms',
-    game.units.length+' naves · '+game.players.length+' civilizações',
+    'Visão '+(runtime.visionMs||0).toFixed(2)+' ms · '+(networked?'Rede '+Math.round(lan.rtt||0)+' ms':'Fila '+Math.round(accumulator*1000)+' ms'),
+    game.units.length+' naves · '+game.buildings.length+' estruturas · '+game.players.length+' civilizações',
     game.planets.length+' planetas · '+runtime.dynamicGrid.cells.size+' setores ativos',
     'Efeitos · '+(['completos','reduzidos','mínimos'][runtime.detail||0]),
     networked?'Dados da visão local':'Salvamento · '+(runtime.saveMode||'aguardando')
@@ -942,10 +958,14 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
+let returningToMenu=false;
 async function backToLauncher() {
+  if(returningToMenu) return;
+  returningToMenu=true;
   const inMatch=game&&!$('operation').hidden&&!isLanGame();
   try {
-    const save=inMatch?(game.result?null:snapshot({compact:true})):undefined;
+    if(inMatch&&!game.result) toast('Salvando partida…');
+    const save=inMatch?(game.result?null:await backgroundSnapshot()):undefined;
     if(window.returnToLauncher) {
       if(inMatch) $('operation').hidden=true;
       if(!await window.returnToLauncher(save)&&inMatch) $('operation').hidden=false;
@@ -958,7 +978,7 @@ async function backToLauncher() {
   } catch {
     if(inMatch) $('operation').hidden=false;
     showNoticeDialog('Retorno interrompido','Salve a partida antes de tentar novamente.');
-  }
+  } finally {returningToMenu=false;}
 }
 const entryPage=startRoute?.[2];
 if(entryPage==='resume'&&window.onResumeMatch) window.onResumeMatch(loadSnapshot);
