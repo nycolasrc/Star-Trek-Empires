@@ -1566,7 +1566,11 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .metric-caption{display:none}
 .ship-selection{display:grid;gap:6px;min-width:0;font:13px/1.15 var(--sans);font-variant-numeric:tabular-nums}
 .ship-heading,.ship-load>div,.ship-load strong{display:flex;align-items:center;gap:7px}
-.ship-heading canvas{width:40px;height:40px;image-rendering:pixelated;background:#0b1424;border:1px solid #384966;border-radius:6px}
+.ship-readings{display:grid;gap:inherit;min-width:0}
+.ship-heading{min-width:0}
+.ship-heading>div,.ship-heading strong{min-width:0}
+.ship-heading h3,.ship-heading span,.ship-heading strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ship-heading canvas{flex:none;align-self:flex-start;width:40px;height:40px;image-rendering:pixelated;background:#0b1424;border:1px solid #384966;border-radius:6px}
 .ship-heading h3{font:700 17px/1.15 var(--sans);color:#fff1df}
 .ship-heading span{color:#c3c5db;font-size:12px}
 .ship-heading strong,.ship-load small,.ship-selection .metric-caption{display:block;text-transform:uppercase;font:13px/1 var(--console-display);letter-spacing:.04em;color:#c1bcd7}

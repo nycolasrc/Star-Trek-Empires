@@ -517,10 +517,26 @@ function entitiesPanel(entities) {
     '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts">'+health+'</div>'+economicFacilitySummary(e,p)+'</div>'+details+survey+'</div>';
   const crystals=crystalUse||selectionMetric('crystals',null,'Sem dobra','—');
   const maintenance=upkeep||selectionMetric('cargo',1,'Manutenção','0/min');
-  return '<div class="ship-selection"><div class="ship-heading">'+portrait+
-    '<div><h3>'+safe(name)+'</h3><span>'+safe(def.role)+'</span></div><strong title="'+safe(mode)+'">'+safe(mode)+'</strong></div>'+
-    '<div class="ship-health">'+health+'</div><div class="ship-values">'+damage+warp+crystals+maintenance+'</div>'+
-    (e.kind==='worker'?workerCargoPanel(e):collected)+queue+(def.collector?satelliteSummary(e,p):'')+details+survey+'</div>';
+  return {
+    shell:'<div class="ship-selection" data-civ="'+p.civ+'" data-color="'+safe(p.color)+'"><div class="ship-heading">'+portrait+
+      '<div><h3>'+safe(name)+'</h3><span>'+safe(def.role)+'</span></div><strong></strong></div><div class="ship-readings"></div></div>',
+    mode,
+    readings:'<div class="ship-health">'+health+'</div><div class="ship-values">'+damage+warp+crystals+maintenance+'</div>'+
+      (e.kind==='worker'?workerCargoPanel(e):collected)+queue+(def.collector?satelliteSummary(e,p):'')+details+survey
+  };
+}
+function updateSelection(panel,selection) {
+  if(typeof selection==='string') return updateMarkup(panel,selection);
+  // Keep the canvas mounted while readings and flight status change.
+  const changed=updateMarkup(panel,selection.shell);
+  const status=panel.querySelector('.ship-heading strong');
+  if(status.textContent!==selection.mode) status.textContent=status.title=selection.mode;
+  const readings=updateMarkup(panel.querySelector('.ship-readings'),selection.readings);
+  if(!changed&&readings) {
+    fitSelection();
+    for(const icon of panel.querySelectorAll('[data-research-icon]')) drawResearchIcon(icon);
+  }
+  return changed;
 }
 function workerCargoPanel(worker) {
   const capacity=cargoCapacity(worker),resource=worker.cargo>0?RES[worker.cargoType]:null;
@@ -651,10 +667,12 @@ function layoutShipCommands() {
 function fitSelection() {
   const panel=$('selectionInfo'),card=panel.querySelector('.structure-selection,.ship-selection');
   if(!card||!panel.clientHeight) return;
-  card.style.zoom='';
+  const body=card.querySelector('.ship-readings')||card;
+  body.style.zoom='';
   const style=getComputedStyle(panel);
   const height=panel.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom);
-  if(height>0&&card.offsetHeight>height) card.style.zoom=Math.max(.5,(height-2)/card.offsetHeight);
+  const available=height-(card.offsetHeight-body.offsetHeight);
+  if(height>0&&body.offsetHeight>available) body.style.zoom=Math.max(.5,(available-2)/body.offsetHeight);
 }
 function layoutSelectionGroup() {
   fitSelection();
@@ -1084,7 +1102,7 @@ function refreshHud(force=false) {
     updateWarpControl(planet||targetMeteor||ui.star||inspected?[]:entities);
     const selection=planet?planetPanel(planet,known(p.id,planet)):targetMeteor?meteorPanel(targetMeteor):
       ui.star?starPanel(ui.star):inspected?foreignEntityPanel(inspected,p.id):entitiesPanel(entities);
-    const busy=updateMarkup($('selectionInfo'),selection);
+    const busy=updateSelection($('selectionInfo'),selection);
     if(busy) layoutSelectionGroup();
     const portrait=$('portrait');
     if(portrait) {

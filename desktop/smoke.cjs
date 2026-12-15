@@ -41,6 +41,22 @@ async function launch(mode) {
       await page.click('#solo');
       await page.click('#launch');
       await page.waitForSelector('#operation');
+      assert(await page.evaluate(()=>{
+        const ship=unitsOf(human().id).find(u=>u.kind==='scout')||unitsOf(human().id)[0];
+        setSelection([ship]);
+        refreshHud(true);
+        const portrait=()=>document.querySelector('.ship-heading canvas');
+        const before=portrait(),hp=ship.hp;
+        const values=document.querySelector('.ship-health').textContent;
+        try {
+          ship.hp=hp-1;
+          refreshHud(true);
+          return before&&before===portrait()&&document.querySelector('.ship-health').textContent!==values;
+        } finally {
+          ship.hp=hp;
+          refreshHud(true);
+        }
+      }),'Keep the portrait mounted when hull points change');
       const hasCaption=()=>client.evaluate(({BrowserWindow})=>{
         const win=BrowserWindow.getAllWindows()[0];
         return win.getContentBounds().y>win.getBounds().y;
