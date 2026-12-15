@@ -1,1 +1,1 @@
-Imagem estática da nave no painel Seleção, independente da animação do mapa.
+Todas as sondas usam o anel orbital e os motores duplos da Voyager, nas cores de cada civilização.

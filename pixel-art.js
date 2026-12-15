@@ -187,10 +187,12 @@ function paintSatellite(ctx,civ,compact=false) {
   }
 }
 
-// Voyager · anel vazado e dois motores independentes, em grade de 64 px.
-function paintVoyager(ctx,compact) {
-  const ink='#0b1831',steel='#486497',silver='#a9bfde',white='#eef7ff';
-  const blue='#008dc8',ice='#57faff',gold='#ffc663';
+// Sonda orbital · uma silhueta para todas as civilizações, com a pintura original da Voyager.
+function paintScout(ctx,civ,compact=false) {
+  const {hull,engine,theme}=CIVS[civ];
+  const [ink,steel,silver,white,band,core,accent]=civ===0
+    ? ['#0b1831','#486497','#a9bfde','#eef7ff','#008dc8','#57faff','#ffc663']
+    : [...hull,hull[1],engine,theme];
   const rect=(color,x,y,w,h)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
   const disc=(color,r)=>{
     for(let y=-r;y<r;y++) {
@@ -214,8 +216,8 @@ function paintVoyager(ctx,compact) {
     rect(steel,6,y-4,14,8);
     rect(silver,8,y-3,12,5);
     rect(white,9,y-3,10,2);
-    rect(blue,2,y-3,6,6);
-    rect(ice,1,y-2,5,4);
+    rect(band,2,y-3,6,6);
+    rect(core,1,y-2,5,4);
     rect(white,4,y-2,2,3);
   }
   for(let y=-22;y<22;y++) for(let x=-22;x<22;x++) {
@@ -228,76 +230,20 @@ function paintVoyager(ctx,compact) {
   }
   for(const y of [13,51]) {
     rect(ink,35,y-2,12,5);
-    rect(blue,36,y-1,10,3);
-    rect(ice,37,y-1,8,2);
+    rect(band,36,y-1,10,3);
+    rect(core,37,y-1,8,2);
   }
   for(const x of [21,59]) {
     rect(ink,x-4,26,8,12);
     rect(steel,x-3,27,6,10);
     rect(silver,x-3,27,6,2);
-    rect(gold,x-2,30,4,compact?4:2);
-    if(!compact) rect(gold,x-2,33,4,1);
+    rect(accent,x-2,30,4,compact?4:2);
+    if(!compact) rect(accent,x-2,33,4,1);
   }
   disc(ink,9);disc(steel,8);disc(silver,7);disc(ink,5);
-  disc(blue,compact?5:4);disc(ice,3);
+  disc(band,compact?5:4);disc(core,3);
   rect(white,39,30,2,2);
-  if(!compact) rect(gold,39,25,4,2);
-}
-
-function paintScout(ctx,civ,compact=false) {
-  if(civ===0) return paintVoyager(ctx,compact);
-  const {hull:[shadow,mid,light,edge],engine}=CIVS[civ];
-  const fill=(color,x,y,w,h)=>{
-    ctx.fillStyle=color;
-    ctx.fillRect(x,y,w,h);
-  };
-  const outline='#132032';
-  for(const y of [4,48]) {
-    fill(outline,18,y,11,12);
-    fill('#42617d',19,y+1,9,10);
-    if(!compact) {
-      for(const x of [21,24,27]) fill('#7b9cb3',x,y+1,1,10);
-      for(const row of [3,6,9]) fill('#2a435d',19,y+row,9,1);
-    }
-  }
-  fill(shadow,22,15,4,34);
-  for(const y of [18,38]) {
-    fill(outline,8,y-2,17,10);
-    fill(mid,11,y-1,14,8);
-    fill(light,12,y,10,2);
-    fill(engine,7,y+1,4,4);
-  }
-  for(const [x,y,w,h] of [[10,22,24,20],[30,24,12,16],[40,26,11,12],[50,28,7,8],[56,30,4,4]]) {
-    fill(outline,x,y,w,h);
-    fill(light,x+1,y+1,w-1,h-2);
-    fill(mid,x+1,y+h-3,w-1,2);
-  }
-  fill('#24425b',43,28,10,8);
-  fill('#8cc7dc',44,29,7,2);
-  fill(CIVS[civ].theme,37,25,3,2);
-  fill(CIVS[civ].theme,37,37,3,2);
-
-  // Draw the sensor dish in whole-pixel rows.
-  for(let dy=-8;dy<=8;dy++) {
-    const width=Math.floor(Math.sqrt(64-dy*dy));
-    fill(outline,29-width,32+dy,2*width+1,1);
-    if(width>1) fill(dy<0?edge:light,30-width,32+dy,2*width-1,1);
-  }
-  if(compact) {
-    fill(shadow,28,31,3,3);
-    return;
-  }
-  for(let step=1;step<=5;step++) {
-    fill(mid,29-step,32-step,1,1);
-    fill(mid,29+step,32-step,1,1);
-    fill(shadow,29-step,32+step,1,1);
-    fill(shadow,29+step,32+step,1,1);
-  }
-  fill(shadow,27,30,5,5);
-  fill(edge,28,31,3,3);
-  fill(light,47,30,1,5);
-  fill(shadow,14,25,5,1);
-  fill(shadow,14,38,5,1);
+  if(!compact) rect(accent,39,25,4,2);
 }
 
 function paintMerchant(ctx,civ,compact=false) {

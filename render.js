@@ -1365,7 +1365,7 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
       else if(watch) ctx.rotate(renderTime*.65);
       if(!e.structure&&operating&&e.current&&e.mode!=='wait'&&e.mode!=='build'&&e.mode!=='scan') {
         const tail=6+3*Math.sin(t*25+e.id)+(e.warp==='cruise'?41:0);
-        const orbital=e.kind==='scout'&&p.civ===0;
+        const orbital=e.kind==='scout';
         const exhaust=-size*(orbital ? .46 : e.kind==='science' ? .48 : .28);
         const flame=ctx.createLinearGradient(exhaust,0,exhaust-tail,0);
         flame.addColorStop(0,CIVS[p.civ].engine);flame.addColorStop(1,CIVS[p.civ].engine+'00');
