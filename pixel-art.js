@@ -187,7 +187,65 @@ function paintSatellite(ctx,civ,compact=false) {
   }
 }
 
+// Voyager · anel vazado e dois motores independentes, em grade de 64 px.
+function paintVoyager(ctx,compact) {
+  const ink='#0b1831',steel='#486497',silver='#a9bfde',white='#eef7ff';
+  const blue='#008dc8',ice='#57faff',gold='#ffc663';
+  const rect=(color,x,y,w,h)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
+  const disc=(color,r)=>{
+    for(let y=-r;y<r;y++) {
+      const w=Math.round(Math.sqrt(r*r-(y+.5)**2));
+      rect(color,41-w,32+y,2*w,1);
+    }
+  };
+  // Radial struts and the aft fork sit behind the ring.
+  rect(ink,13,28,47,8);
+  rect(steel,14,30,46,4);
+  rect(silver,15,30,44,2);
+  rect(ink,38,13,6,38);
+  rect(steel,39,13,4,38);
+  for(const side of [-1,1]) {
+    for(let i=0;i<10;i++) {
+      rect(ink,13+i,29+side*i,6,6);
+      rect(steel,14+i,30+side*i,5,4);
+    }
+    const y=32+side*9;
+    rect(ink,5,y-5,16,10);
+    rect(steel,6,y-4,14,8);
+    rect(silver,8,y-3,12,5);
+    rect(white,9,y-3,10,2);
+    rect(blue,2,y-3,6,6);
+    rect(ice,1,y-2,5,4);
+    rect(white,4,y-2,2,3);
+  }
+  for(let y=-22;y<22;y++) for(let x=-22;x<22;x++) {
+    const d=Math.hypot(x+.5,y+.5);
+    if(d>22||d<(compact?13:14)) continue;
+    const seam=!compact&&Math.abs(Math.abs(x+.5)-Math.abs(y+.5))<1;
+    const color=d>21||d<15?ink:seam||d<17?steel:
+      y<0&&d>19||y>=0&&d<19?white:silver;
+    rect(color,41+x,32+y,1,1);
+  }
+  for(const y of [13,51]) {
+    rect(ink,35,y-2,12,5);
+    rect(blue,36,y-1,10,3);
+    rect(ice,37,y-1,8,2);
+  }
+  for(const x of [21,59]) {
+    rect(ink,x-4,26,8,12);
+    rect(steel,x-3,27,6,10);
+    rect(silver,x-3,27,6,2);
+    rect(gold,x-2,30,4,compact?4:2);
+    if(!compact) rect(gold,x-2,33,4,1);
+  }
+  disc(ink,9);disc(steel,8);disc(silver,7);disc(ink,5);
+  disc(blue,compact?5:4);disc(ice,3);
+  rect(white,39,30,2,2);
+  if(!compact) rect(gold,39,25,4,2);
+}
+
 function paintScout(ctx,civ,compact=false) {
+  if(civ===0) return paintVoyager(ctx,compact);
   const {hull:[shadow,mid,light,edge],engine}=CIVS[civ];
   const fill=(color,x,y,w,h)=>{
     ctx.fillStyle=color;

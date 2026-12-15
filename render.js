@@ -1365,10 +1365,15 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
       else if(watch) ctx.rotate(renderTime*.65);
       if(!e.structure&&operating&&e.current&&e.mode!=='wait'&&e.mode!=='build'&&e.mode!=='scan') {
         const tail=6+3*Math.sin(t*25+e.id)+(e.warp==='cruise'?41:0);
-        const exhaust=-size*(e.kind==='science'?.48:.28);
+        const orbital=e.kind==='scout'&&p.civ===0;
+        const exhaust=-size*(orbital ? .46 : e.kind==='science' ? .48 : .28);
         const flame=ctx.createLinearGradient(exhaust,0,exhaust-tail,0);
         flame.addColorStop(0,CIVS[p.civ].engine);flame.addColorStop(1,CIVS[p.civ].engine+'00');
-        ctx.fillStyle=flame;ctx.fillRect(exhaust-size*.01-tail,-1.5,tail,3);
+        ctx.fillStyle=flame;
+        if(orbital) {
+          const offset=size*9/64;
+          for(const y of [-offset,offset]) ctx.fillRect(exhaust-tail,y-1.5,tail,3);
+        } else ctx.fillRect(exhaust-size*.01-tail,-1.5,tail,3);
         if(e.warp!=='idle') {
           ctx.strokeStyle=e.warp==='cruise'?'#a5dfff78':'#bdc0f7a1';
           ctx.beginPath();ctx.ellipse(1,0,e.r*(1.5+Math.sin(t*15)*.3),e.r*.82,0,0,TAU);ctx.stroke();
