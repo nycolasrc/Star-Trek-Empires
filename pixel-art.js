@@ -81,14 +81,6 @@ const HULL_ART = {
     '.#ooo+oo**oo+oo@@##.','!#+++ooo**ooooo+!!#.','!#+++o******ooo+!!#.','.#ooo+oo**oo+oo@@##.',
     '..###ooo**oo+o@@##..','....##oo##oo#oo##...','..##++++++++++##....','.!#+o******o+##.....',
     '..!#+oooooo+#.......','....########........','....................','....................'
-  ]},
-  anchor:{color:'#77e8ee',rows:[
-    '..............####..','............##oo*##.','..........##o++++*##',
-    '........##o+oooo**#.','......##o+oo###.....','....###o+oo#........',
-    '..##@@o+oo#.........','.#o+@@oooo##***.....','.#ooooo@oooo***.....',
-    '.#o+@@oooo##***.....','..##@@o+oo#.........','....###o+oo#........',
-    '......##o+oo###.....','........##o+oooo**#.','..........##o++++*##',
-    '............##oo*##.','..............####..'
   ]}
 };
 
@@ -244,6 +236,86 @@ function paintScout(ctx,civ,compact=false) {
   disc(band,compact?5:4);disc(core,3);
   rect(white,39,30,2,2);
   if(!compact) rect(accent,39,25,4,2);
+}
+
+// Hércules · coordenadas na grade de 64 px, com a proa à direita.
+function paintTug(ctx,civ,compact) {
+  const {hull:[dark,mid,light,edge],engine}=CIVS[civ];
+  const ink='#0a1122',yellow='#ffc333';
+  const box=(color,x,y,w,h)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
+  function plate(color,x,y,w,h,cut=2) {
+    for(let i=0;i<h;i++) {
+      const inset=Math.max(0,cut-Math.min(i,h-1-i));
+      box(color,x+inset,y+i,w-inset*2,1);
+    }
+  }
+  plate(ink,3,18,41,28,5);
+  plate(dark,5,19,38,26,4);
+  plate(light,4,26,17,12);
+  plate(mid,7,27,11,10);
+  for(let i=0;i<2;i++) {
+    ctx.save();
+    if(i) {ctx.translate(0,64);ctx.scale(1,-1);}
+    // Travessa e placas de segurança.
+    plate(ink,17,9,27,19,4);
+    plate(mid,18,10,25,17,3);
+    plate(ink,28,8,17,19,4);
+    plate(light,29,9,15,17,4);
+    for(let y=0;y<11;y++) for(let x=0;x<12;x++) {
+      if(x+y<2||x+y>19||x-y>7) continue;
+      box((x+y)%6<3?yellow:ink,30+x,12+y,1,1);
+    }
+    // Carenagem do motor.
+    plate(ink,3,7,22,19,4);
+    plate(dark,4,8,20,17,3);
+    plate(light,5,9,18,15,3);
+    plate(mid,5,12,16,10,2);
+    box(edge,8,10,13,2);
+    box(dark,7,21,12,2);
+    box(ink,2,11,4,12);
+    box(mid,3,12,2,10);
+    box(engine,1,13,2,8);
+    if(!compact) {
+      for(const x of [9,12,15,18]) box(ink,x,15,1,4);
+      for(const x of [8,17]) box(dark,x,8,3,2);
+      for(const y of [27,30]) box(ink,9,y,7,1);
+    }
+    // Garra, articulação e sapata magnética.
+    plate(ink,41,11,21,12,4);
+    plate(ink,39,15,10,14,2);
+    plate(dark,40,16,8,12);
+    plate(light,42,12,19,10,3);
+    for(let k=0;k<6;k++) {
+      box(light,41+k,19-k,5,7);
+      box(edge,41+k,19-k,3,1);
+    }
+    box(edge,47,13,10,2);
+    box(mid,48,20,10,2);
+    if(!compact) for(const x of [49,51,53]) box(dark,x,16,1,3);
+    plate(ink,56,17,7,10);
+    plate(dark,57,18,5,8,1);
+    box(engine,58,19,4,6);
+    box('#ffffff',59,20,1,4);
+    plate(ink,19,17,18,10,3);
+    plate(light,20,18,16,8,2);
+    box(edge,23,18,9,2);
+    if(!compact) for(const x of [25,28,31]) box(dark,x,21,1,3);
+    ctx.restore();
+  }
+  // Cabine blindada e projetor central.
+  plate(ink,14,25,19,14,4);
+  plate(light,15,26,17,12,3);
+  box(edge,18,27,10,2);
+  plate(ink,19,28,13,8,2);
+  plate(engine,20,29,11,6,1);
+  box('#f1ffff',21,30,4,1);
+  box(dark,25,29,1,6);
+  plate(ink,32,25,14,14,4);
+  plate(light,33,26,12,12,4);
+  plate(dark,34,27,10,10,3);
+  plate(ink,35,28,8,8,2);
+  plate(engine,36,29,6,6,2);
+  box('#f4ffff',38,31,2,2);
 }
 
 function paintMerchant(ctx,civ,compact=false) {

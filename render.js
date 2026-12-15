@@ -201,7 +201,7 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
   if(shipCache.has(key)) return shipCache.get(key);
   const station=structure&&hasStationArt(kind);
   const defenseYard=structure&&kind==='shipyard';
-  const sprite=canvas(structure&&kind==='base'?96:station||defenseYard||kind==='worker'||kind==='science'||kind==='scout'||kind==='satellite'?64:40),ctx=sprite.getContext('2d');
+  const sprite=canvas(structure&&kind==='base'?96:station||defenseYard||kind==='worker'||kind==='science'||kind==='scout'||kind==='anchor'||kind==='satellite'?64:40),ctx=sprite.getContext('2d');
   const [shadow,mid,light,edge]=CIVS[civ].hull;
   const glow=CIVS[civ].engine;
   const mark=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
@@ -229,6 +229,8 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
     polygon([[13,19],[22,10],[31,15],[35,20],[31,25],[22,30]],light);
     mark(2,15,7,3,glow);mark(2,22,7,3,glow);
     mark(20,16,9,8,shadow);mark(22,18,5,4,'#ffe6a1');
+  } else if(!structure&&kind==='anchor') {
+    paintTug(ctx,civ,compact);
   } else if(kind==='apollo') {
     paintRoleSprite(ctx,art,civ,art.color);
   } else if(civ===FERENGI&&!structure&&!UNIT[kind]?.collector&&!UNIT[kind]?.tug) {
@@ -1304,19 +1306,28 @@ function drawBaseFlag(ctx,x,y,color) {
 function drawEntities(ctx,entities,thin,t,attackTargets) {
   for(const e of entities) {
     const {x,y,angle}=renderShipPose(e);
+    let towAngle=null;
     if(e.current?.type==='tow'&&e.current.latched) {
       const target=at(e.current.target);
       if(alive(target)&&inTractorRange(e,target)&&inTractorRange(e,target,{x,y})&&visibleEntity(human().id,target)) {
         const delta=Math.atan2(target.y-y,target.x-x);
-        const width=Math.min(target.r*.35,16);
-        const dx=-Math.sin(delta)*width,dy=Math.cos(delta)*width;
+        towAngle=delta;
+        const tint=CIVS[faction(e.owner).civ].engine;
+        const distance=Math.hypot(target.x-x,target.y-y);
+        const scale=thin?0:e.r*2.8/64;
         ctx.save();
-        const light=ctx.createLinearGradient(x,y,target.x+1,target.y);
-        light.addColorStop(0,'#a8f9ffbb');light.addColorStop(1,'#30c9ff28');
-        ctx.fillStyle=light;
-        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(target.x+dx,target.y+dy);ctx.lineTo(target.x-dx,target.y-dy);ctx.fill();
-        ctx.strokeStyle='#a8f9ff';ctx.lineWidth=clamp(1.4/view.zoom,1.3,8);
-        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(target.x,target.y);ctx.stroke();
+        ctx.translate(x,y);
+        ctx.rotate(delta);
+        const light=ctx.createLinearGradient(0,0,distance,0);
+        light.addColorStop(0,tint+'cc');light.addColorStop(1,tint+'55');
+        ctx.strokeStyle=light;
+        for(const side of [-1,1]) {
+          ctx.beginPath();
+          ctx.moveTo(28*scale,side*10*scale);
+          ctx.lineTo(distance,side*Math.min(target.r*.35,16));
+          ctx.lineWidth=4/view.zoom;ctx.globalAlpha=.26;ctx.stroke();
+          ctx.lineWidth=1.4/view.zoom;ctx.globalAlpha=1;ctx.stroke();
+        }
         ctx.restore();
       }
     }
@@ -1357,21 +1368,21 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
     } else {
       const sensor=!e.structure&&UNIT[e.kind].scan;
       const size=e.structure?structureSpriteSize(e):e.r*(sensor?3.58:e.kind==='worker'?3.18:e.kind==='science'?3.65:2.8);
-      const compact=e.kind==='base'?size*view.zoom<85:(e.kind==='worker'||e.kind==='science'||e.kind==='scout'||e.kind==='satellite')&&size*view.zoom<24;
+      const compact=e.kind==='base'?size*view.zoom<85:(e.kind==='worker'||e.kind==='science'||e.kind==='scout'||e.kind==='anchor'||e.kind==='satellite')&&size*view.zoom<24;
       const sprite=shipSprite(p.civ,e.kind,e.structure,e.structure||e.kind==='worker'?p.color:null,compact);
       ctx.save();
       ctx.translate(x,y);
-      if(!e.structure) ctx.rotate(angle);
+      if(!e.structure) ctx.rotate(towAngle??angle);
       else if(watch) ctx.rotate(renderTime*.65);
       if(!e.structure&&operating&&e.current&&e.mode!=='wait'&&e.mode!=='build'&&e.mode!=='scan') {
         const tail=6+3*Math.sin(t*25+e.id)+(e.warp==='cruise'?41:0);
-        const orbital=e.kind==='scout';
-        const exhaust=-size*(orbital ? .46 : e.kind==='science' ? .48 : .28);
+        const twin=e.kind==='scout'||e.kind==='anchor';
+        const exhaust=-size*(twin ? .46 : e.kind==='science' ? .48 : .28);
         const flame=ctx.createLinearGradient(exhaust,0,exhaust-tail,0);
         flame.addColorStop(0,CIVS[p.civ].engine);flame.addColorStop(1,CIVS[p.civ].engine+'00');
         ctx.fillStyle=flame;
-        if(orbital) {
-          const offset=size*9/64;
+        if(twin) {
+          const offset=size*(e.kind==='anchor'?15:9)/64;
           for(const y of [-offset,offset]) ctx.fillRect(exhaust-tail,y-1.5,tail,3);
         } else ctx.fillRect(exhaust-size*.01-tail,-1.5,tail,3);
         if(e.warp!=='idle') {
@@ -1380,6 +1391,12 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
         }
       }
       ctx.imageSmoothingEnabled=false;ctx.drawImage(sprite,-size/2,-size/2,size,size);
+      if(towAngle!==null) {
+        ctx.fillStyle=CIVS[p.civ].engine+'77';
+        for(const side of [-1,1]) {
+          circle(ctx,size*28/64,side*size*10/64,size*5/64);ctx.fill();
+        }
+      }
       ctx.restore();
       if(!e.structure&&UNIT[e.kind].collector&&game.time-e.lastHarvestAt<1.3) {
         const progress=clamp((game.time-e.lastHarvestAt)/1.3,0,1);
