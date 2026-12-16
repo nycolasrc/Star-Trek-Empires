@@ -74,15 +74,65 @@ function structureMarkerSprite(kind,color) {
   return sprite;
 }
 
-const HULL_ART = {
-  apollo:{color:'#60f5a1',rows:[
-    '....................','....................','....########........','..!#+oooooo+#.......',
-    '.!#+o******o+##.....','..##++++++++++##....','....##oo##oo#oo##...','..###ooooooo+o@@##..',
-    '.#ooo+oo**oo+oo@@##.','!#+++ooo**ooooo+!!#.','!#+++o******ooo+!!#.','.#ooo+oo**oo+oo@@##.',
-    '..###ooo**oo+o@@##..','....##oo##oo#oo##...','..##++++++++++##....','.!#+o******o+##.....',
-    '..!#+oooooo+#.......','....########........','....................','....................'
-  ]}
-};
+function paintApollo(ctx,civ) {
+  const {hull:[dark,mid,light,edge],engine}=CIVS[civ];
+  const ink='#060f20',navy='#123050',amber='#ffa93e';
+  const white=civ===0?'#e4f6ff':edge;
+  const cyan=civ===0?'#66e4ff':engine;
+  function box(x,y,w,h,color) {
+    ctx.fillStyle=color;
+    ctx.fillRect(x+2,y+12,w,h);
+  }
+  function plate(x,y,w,h,cut,color) {
+    for(let row=0;row<h;row++) {
+      const inset=Math.max(0,cut-Math.min(row,h-1-row));
+      box(x+inset,y+row,w-2*inset,1,color);
+    }
+  }
+  function hull(x,y,w,h,cut) {
+    [ink,dark,mid,light].forEach((color,i)=>plate(x+i,y+i,w-2*i,h-2*i,Math.max(0,cut-i),color));
+    box(x+cut,y+2,w-2*cut,1,white);
+    box(x+cut,y+h-4,w-2*cut,2,mid);
+  }
+  function windows(x,y,count) {
+    for(let i=0;i<count;i++) {
+      box(x+4*i,y,2,2,navy);
+      box(x+4*i,y,1,1,white);
+    }
+  }
+  hull(9,16,57,32,6);
+  hull(7,25,68,14,4);
+  for(const y of [11,37]) for(const x of [13,29,45]) {
+    hull(x,y,17,16,3);
+    box(x+4,y+4,9,7,dark);
+    box(x+5,y+4,7,6,amber);
+    box(x+5,y+4,7,1,'#ffebad');
+    box(x+8,y+4,1,7,dark);
+  }
+  for(const y of [15,40]) {
+    hull(2,y,13,9,3);
+    box(6,y+3,5,3,dark);
+    box(6,y+3,4,1,cyan);
+    box(3,y+2,3,5,cyan);
+    box(2,y+3,2,3,white);
+    box(11,y+3,3,3,amber);
+  }
+  // Panoramic bridge and relief insignia.
+  hull(60,15,22,34,6);
+  plate(65,19,14,26,5,dark);
+  plate(67,20,11,24,4,navy);
+  for(let j=0;j<20;j++) box(74-Math.max(0,Math.abs(j-9.5)-5.5),22+j,2,1,cyan);
+  box(69,31,9,2,dark);
+  box(66,26,2,12,mid);
+  windows(64,18,2);
+  windows(64,44,2);
+  box(8,29,50,6,navy);
+  box(10,31,9,2,cyan);
+  windows(22,31,8);
+  box(53,28,9,9,navy);
+  box(56,29,3,7,'#69ffc9');
+  box(54,31,7,3,'#69ffc9');
+}
 
 function paintPixelRows(ctx,rows,palette,scale) {
   const y0=Math.floor((ctx.canvas.height-rows.length*scale)/2);

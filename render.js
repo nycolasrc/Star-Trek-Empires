@@ -201,14 +201,14 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
   if(shipCache.has(key)) return shipCache.get(key);
   const station=structure&&hasStationArt(kind);
   const defenseYard=structure&&kind==='shipyard';
-  const sprite=canvas(structure&&kind==='base'?96:station||defenseYard||kind==='worker'||kind==='science'||kind==='scout'||kind==='anchor'||kind==='satellite'?64:40),ctx=sprite.getContext('2d');
+  const sprite=canvas(kind==='apollo'?88:structure&&kind==='base'?96:station||defenseYard||kind==='worker'||kind==='science'||kind==='scout'||kind==='anchor'||kind==='satellite'?64:40),ctx=sprite.getContext('2d');
   const [shadow,mid,light,edge]=CIVS[civ].hull;
   const glow=CIVS[civ].engine;
   const mark=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
   const polygon=(points,color)=>{ctx.fillStyle=color;ctx.beginPath();for(const [x,y] of points) ctx.lineTo(x,y);ctx.closePath();ctx.fill();};
   const hull=UNIT[kind]?.index??0;
   const heavy=hull>=5;
-  const art=structure?FACILITY_ART[kind]:HULL_ART[kind];
+  const art=structure?FACILITY_ART[kind]:null;
   if(structure&&kind==='base') {
     paintCommandBase(ctx,civ,fleetColor,compact);
   } else if(station) {
@@ -232,7 +232,7 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
   } else if(!structure&&kind==='anchor') {
     paintTug(ctx,civ,compact);
   } else if(kind==='apollo') {
-    paintRoleSprite(ctx,art,civ,art.color);
+    paintApollo(ctx,civ);
   } else if(civ===FERENGI&&!structure&&!UNIT[kind]?.collector&&!UNIT[kind]?.tug) {
     paintFerengiShip(ctx,kind,fleetColor);
   } else if(art) {
@@ -1369,23 +1369,23 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
       }
     } else {
       const sensor=!e.structure&&UNIT[e.kind].scan;
-      const size=e.structure?structureSpriteSize(e):e.r*(sensor?3.58:e.kind==='worker'?3.18:e.kind==='science'?3.65:2.8);
+      const size=e.structure?structureSpriteSize(e):e.r*(e.kind==='apollo'?3.85:sensor?3.58:e.kind==='worker'?3.18:e.kind==='science'?3.65:2.8);
       const compact=e.kind==='base'?size*view.zoom<85:(e.kind==='worker'||e.kind==='science'||e.kind==='scout'||e.kind==='anchor'||e.kind==='satellite')&&size*view.zoom<24;
       const sprite=shipSprite(p.civ,e.kind,e.structure,e.structure||e.kind==='worker'?p.color:null,compact);
       ctx.save();
       ctx.translate(x,y);
       if(!e.structure) ctx.rotate(angle);
       else if(watch) ctx.rotate(renderTime*.65);
-      const thrust=e.kind==='anchor'?clamp((e.travelSpeed||0)/unitSpeed(e),0,1):1;
+      const thrust=(e.kind==='anchor'||e.kind==='apollo')?clamp((e.travelSpeed||0)/unitSpeed(e),0,1):1;
       if(thrust>0&&!e.structure&&operating&&e.current&&e.mode!=='wait'&&e.mode!=='build'&&e.mode!=='scan') {
         const tail=thrust*(6+3*Math.sin(t*25+e.id)+(e.warp==='cruise'?41:0));
-        const twin=e.kind==='scout'||e.kind==='anchor';
+        const twin=e.kind==='apollo'||e.kind==='scout'||e.kind==='anchor';
         const exhaust=-size*(twin ? .46 : e.kind==='science' ? .48 : .28);
         const flame=ctx.createLinearGradient(exhaust,0,exhaust-tail,0);
         flame.addColorStop(0,CIVS[p.civ].engine);flame.addColorStop(1,CIVS[p.civ].engine+'00');
         ctx.fillStyle=flame;
         if(twin) {
-          const offset=size*(e.kind==='anchor'?15:9)/64;
+          const offset=size*(e.kind==='apollo'?12.5/88:(e.kind==='anchor'?15:9)/64);
           for(const y of [-offset,offset]) ctx.fillRect(exhaust-tail,y-1.5,tail,3);
         } else ctx.fillRect(exhaust-size*.01-tail,-1.5,tail,3);
         if(e.warp!=='idle') {
