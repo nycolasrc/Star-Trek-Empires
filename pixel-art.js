@@ -916,122 +916,356 @@ function paintSpaceport(mark,[shadow,mid,light,edge],engine,accent) {
   mark(14,28,4,1,engine);
 }
 
-function paintCommandBase(ctx,civ,fleetColor,compact) {
-  const {hull:[shadow,mid,light,edge],engine}=CIVS[civ];
-  const accent=fleetColor??engine;
-  const dark='#121a28';
-  const fill=(color,x,y,w,h)=>{
-    ctx.fillStyle=color;
-    ctx.fillRect(x,y,w,h);
-  };
-  const atAngle=(angle,rx,ry=rx)=>[48+Math.cos(angle)*rx,48+Math.sin(angle)*ry];
-  const rail=(points,width,color)=>{
-    ctx.strokeStyle=color;
-    ctx.lineWidth=width;
-    ctx.lineJoin='bevel';
-    ctx.beginPath();
-    for(const [x,y] of points) ctx.lineTo(Math.round(x),Math.round(y));
-    ctx.stroke();
-  };
-  const girder=(points,width)=>{
-    if(!compact) rail(points.map(([x,y])=>[x,y+4]),width+4,dark);
-    rail(points,width+4,dark);
-    rail(points,width,shadow);
-    rail(points,width-2,mid);
-    if(!compact) {
-      rail(points.map(([x,y])=>[x,y-width/4]),1,light);
-      rail(points.map(([x,y])=>[x,y+width/3]),1,shadow);
-    }
-  };
-  const arc=(start,end,rx,ry,width)=>{
-    const points=Array.from({length:25},(_,i)=>atAngle(start+(end-start)*i/24,rx,ry));
-    girder(points,width);
-    if(!compact) for(const [index,[x,y]] of points.entries()) {
-      if(index%4===2) fill(engine,Math.round(x),Math.round(y),2,1);
-    }
-  };
-  const module=(x,y,size)=>{
-    x=Math.round(x-size/2);y=Math.round(y-size/2);
-    fill(dark,x-1,y-1,size+2,size+2);
-    fill(mid,x,y,size,size);
-    fill(light,x,y,size,2);
-    fill(shadow,x+2,y+3,size-4,size-5);
-    fill(accent,x+size/2-2,y+size/2-1,4,3);
-    if(!compact) {
-      fill(dark,x,y+size,size,3);
-      fill(shadow,x+1,y+size,size-2,2);
-      fill(edge,x+size-3,y+3,1,size-5);
-      fill(engine,x+2,y+size-2,2,1);
-      if(size>=8) fill(light,x+2,y+3,2,1);
-    }
-  };
-  const angles=Array.from({length:civ===0?8:6},(_,i)=>i*TAU/(civ===0?8:6)-Math.PI/2);
-  if(civ===2) {
-    const nodes=[[20,20],[76,20],[76,76],[20,76],[11,48],[85,48]];
-    for(const node of nodes) girder([[48,48],node],5);
-    if(!compact) for(const [x,y] of [[9,26],[87,26],[87,70],[9,70]]) {
-      rail([[x,y],[48,48]],1,engine);
-      module(x,y,5);
-    }
-    for(const [x,y] of nodes) module(x,y,x===11||x===85?10:15);
-    module(48,48,27);
-    if(!compact) for(const x of [37,42,52,57]) fill(light,x,38,1,19);
-    return;
+// The 160px command art is shared by static portraits and tactical animation.
+const commandPalettes = [
+  ['#7fdfff', '#afcce4'],
+  ['#ff7967', '#a1a472'],
+  ['#70ff92', '#718f86'],
+  ['#61ffce', '#54b595'],
+  ['#ffb359', '#e38643'],
+];
+function paintCommandBase(g, id, t = 0, door = -1, opening = 0) {
+  const tau = 2 * Math.PI,
+    cos = Math.cos,
+    sin = Math.sin;
+  const [neon, metal] = commandPalettes[id],
+    ink = '#050b16',
+    white = '#e8fbff',
+    gold = '#ffe4a0';
+  g.save();
+  let seed = 1155639034, // Fixed Borg panel layout across frames.
+    rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  g.setTransform(1, 0, 0, 1, 80, 86);
+  g.clearRect(-80, -86, 160, 160);
+  const shade = (f, c = metal) =>
+    'rgb(' +
+    [1, 3, 5]
+      .map((j) => Math.min(255, Math.round(parseInt(c.slice(j, j + 2), 16) * f + Math.max(0, f - 1) * 55)))
+      .join(',') +
+    ')';
+  function box(x, y, w, h, c) {
+    g.fillStyle = c;
+    g.fillRect(Math.round(x), Math.round(y), w, h);
   }
-
-  if(civ===0) {
-    for(const angle of angles) girder([[48,48],atAngle(angle,37,33)],5);
-    arc(0,TAU,37,33,7);
-    if(!compact) {
-      const windows=Array.from({length:40},(_,i)=>atAngle((i+.5)*TAU/40,37,33));
-      for(const [x,y] of windows) {
-        fill(shadow,Math.round(x)-1,Math.round(y)+2,3,2);
-        fill(engine,Math.round(x),Math.round(y)+2,1,1);
+  function light(x, y, r, c = neon, p = 1) {
+    let grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, c);
+    grad.addColorStop(1, c + '00');
+    g.globalAlpha = p;
+    g.globalCompositeOperation = 'lighter';
+    box(x - r, y - r, 2 * r, 2 * r, grad);
+    g.globalCompositeOperation = 'source-over';
+    g.globalAlpha = 1;
+  }
+  function poly(v, c) {
+    g.beginPath();
+    v.forEach(([x, y]) => g.lineTo(Math.round(x), Math.round(y)));
+    g.closePath();
+    g.fillStyle = c;
+    g.fill();
+  }
+  function line(x, y, X, Y, c, w = 1) {
+    g.strokeStyle = c;
+    g.lineWidth = w;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(X, Y);
+    g.stroke();
+  }
+  const point = (a, r, z = 0) => [r * cos(a), r * sin(a) * 0.77 - z];
+  function slab(v, h, f = 1) {
+    poly(
+      v.map(([x, y]) => [x + 1, y + h + 2]),
+      ink,
+    );
+    for (let i = 0; i < v.length; i++) {
+      let [x, y] = v[i],
+        [X, Y] = v[(i + 1) % v.length];
+      poly(
+        [
+          [x, y],
+          [X, Y],
+          [X, Y + h],
+          [x, y + h],
+        ],
+        shade(f * (X < x ? 0.36 : 0.21)),
+      );
+    }
+    poly(v, shade(f));
+    v.forEach(([x, y], j) => {
+      let [X, Y] = v[(j + 1) % v.length];
+      line(x, y, X, Y, shade(f * (X > x ? 1.36 : 0.62)), 0.9);
+    });
+  }
+  function arc(a, b, r, R, z, h, f = 1) {
+    let count = Math.ceil((b - a) * 16),
+      v = [];
+    for (let j = 0; j <= count; j++) v.push(point(a + (j * (b - a)) / count, R, z));
+    for (let j = count; j >= 0; j--) v.push(point(a + (j * (b - a)) / count, r, z));
+    slab(v, h, f);
+  }
+  function deck(x, y, r, h, f = 1, n = 16, ang = 0, lit = true) {
+    const v = Array.from({ length: n }, (_, j) => [
+      x + cos(ang + (tau * j) / n) * r,
+      y + sin(ang + (tau * j) / n) * r * 0.77,
+    ]);
+    slab(v, h, f);
+    if (lit && h >= 4)
+      for (let j = 1; j < r * 0.62; j++) {
+        let a = (Math.PI * j) / (r * 0.62);
+        box(x + r * cos(a) - 1, y + r * 0.77 * sin(a) + 2, 2, 1, j % 3 ? neon : gold);
       }
-      arc(0,TAU,20,17,4);
-    }
-    for(const angle of angles) module(...atAngle(angle,37,33),8);
-  } else if(civ===1) {
-    const towers=angles.map(angle=>atAngle(angle,37));
-    girder([...towers,towers[0]],8);
-    for(const [i,tower] of towers.entries()) {
-      girder([[48,48],atAngle(angles[i],43)],10);
-      module(...tower,12);
-    }
-  } else {
-    const span=civ===FERENGI?1.12:1.29;
-    for(const side of [0,Math.PI]) {
-      arc(side-span,side+span,38,33,civ===FERENGI?11:7);
-      girder([[48,48],atAngle(side,38,33)],8);
-      module(...atAngle(side,38,33),10);
-      if(civ!==FERENGI) for(const offset of [-.8,.8]) {
-        girder([[48,48],atAngle(side+offset,42,38)],5);
-        module(...atAngle(side+offset,34,30),7);
+  }
+  function beam(a, r, R, w, z, f) {
+    let p = (d, s) => [d * cos(a) - s * sin(a), 0.77 * (d * sin(a) + s * cos(a)) - z];
+    slab([p(r, -w), p(R, -w), p(R, w), p(r, w)], 6, f);
+    line(...p(r, 0), ...p(R, 0), ink, 3);
+    line(...p(r, 0), ...p(R, 0), neon, 1);
+  }
+  function hub(r, n) {
+    for (let [z, k, f, h] of [
+      [-5, 1, 0.45, 9],
+      [0, 0.94, 0.92, 6],
+      [4, 0.76, 0.42, 5],
+      [9, 0.66, 1.08, 7],
+      [12, 0.5, 0.59, 5],
+      [17, 0.39, 1.24, 5],
+      [19, 0.26, 0.2, 3],
+    ])
+      deck(0, -z, k * r, h, f, n, Math.PI / n);
+    let p = 0.65 + 0.25 * sin(t * 2);
+    light(0, -20, 17, neon, p);
+    box(-4, -22, 8, 4, neon);
+    box(-2, -22, 4, 2, white);
+  }
+  if (id === 0) {
+    function dome(x, y, r) {
+      deck(x, y, r, 5, 0.36, 24);
+      deck(x, y - 2, r * 0.83, 3, 1.28, 24);
+      for (let j = 0; j < 6; j++) {
+        let a = r * (0.64 - j * 0.085);
+        g.fillStyle = ['#103d68', '#185787', '#247caa', '#40b5d6', '#8feaff', '#f6ffff'][j];
+        g.beginPath();
+        g.ellipse(x - j * r * 0.04, y - 3 - j * r * 0.068, a, a * 0.78, 0, 0, tau);
+        g.fill();
       }
+      light(x - 2, y - 5, r * 0.92, neon, 0.24 + 0.1 * sin(t * 1.5));
     }
-    if(civ!==FERENGI) {
-      girder([[48,5],[48,91]],5);
-      for(const tip of [8,88]) {
-        const shoulder=tip<48?29:67;
-        girder([[41,shoulder],[48,tip],[55,shoulder]],3);
+    function airlock(x, y, index) {
+      x = Math.round(x);
+      y = Math.round(y);
+      let u = index === door ? opening : 0,
+        gap = Math.round(9 * u * u * (3 - 2 * u)),
+        signal = gap === 9 ? neon : gap ? '#ffae46' : '#61788b';
+      g.save();
+      g.translate(x, y);
+      function rim(w, top, bottom, col) {
+        poly(
+          [
+            [-w, top + 3],
+            [3 - w, top],
+            [w - 3, top],
+            [w, top + 3],
+            [w, bottom - 1],
+            [w - 1, bottom],
+            [1 - w, bottom],
+            [-w, bottom - 1],
+          ],
+          col,
+        );
       }
+      rim(14, -5, 10, ink);
+      rim(13, -5, 8, shade(0.68));
+      rim(12, -4, 7, shade(1.17));
+      rim(11, -3, 7, shade(0.32));
+      rim(10, -2, 7, ink);
+      box(-7, 0, 14, 5, '#123456');
+      box(-6, 0, 12, 1, neon);
+      poly(
+        [
+          [-6, 3],
+          [6, 3],
+          [11, 8],
+          [-11, 8],
+        ],
+        '#38536a',
+      );
+      for (let s of [-1, 1]) {
+        line(s * 4, 3, s * 8, 7, neon);
+        box(s * 12 - 1, 0, 2, 4, signal);
+        light(s * 12, 2, 4, signal, 0.42);
+        g.save();
+        g.scale(s, 1);
+        g.beginPath();
+        g.rect(0, -2, 10, 9);
+        g.clip();
+        box(gap, -2, 10, 9, '#20364e');
+        box(gap + 1, -2, 9, 8, '#789bb6');
+        box(gap + 1, -2, 9, 1, white);
+        box(gap + 2, 0, 7, 4, '#3d5d7a');
+        box(gap + 3, 1, 6, 2, '#6288a4');
+        box(gap + 1, 0, 1, 4, neon);
+        g.restore();
+      }
+      box(-10, 7, 20, 1, shade(0.44));
+      box(-7, 8, 14, 1, shade(0.8));
+      for (let j = -1; j <= 1; j++) box(j * 5 - 1, 7, 2, 1, signal);
+      light(0, 2, 8, neon, (0.48 * gap) / 9);
+      g.restore();
+    }
+    {
+      let angles = [-Math.PI / 2, Math.PI / 6, (5 * Math.PI) / 6];
+      for (let a of angles) {
+        beam(a, 5, 55, 10, -3, 0.75);
+        arc(a + 0.28, a + tau / 3 - 0.28, 40, 44, -4, 5, 0.57);
+      }
+      for (let [i, a] of angles.entries()) {
+        let [x, y] = point(a, 54, 2);
+        deck(x, y + 3, 23, 9, 0.46, 32);
+        deck(x, y, 23, 5, 1.14, 32);
+        deck(x, y - 2, 19, 4, 0.68, 28);
+        deck(x, y - 4, 16, 3, 1.18, 28);
+        for (let j = 0; j < 12; j++) {
+          let b = (j * tau) / 12;
+          line(x + 9 * cos(b), y - 4 + 7 * sin(b), x + 15 * cos(b), y - 4 + 11 * sin(b), shade(0.67));
+        }
+        dome(x, y - 6, 9);
+        airlock(x, y + 13, i);
+        let p = 0.5 + 0.48 * sin(t * 2.2 - i * 2.1);
+        light(x, y - 18, 9, neon, p);
+        box(x - 1, y - 19, 3, 2, white);
+      }
+      deck(0, 0, 21, 8, 0.6, 6, Math.PI / 6);
+      deck(0, -4, 18, 5, 1.22, 6, Math.PI / 6);
+      dome(0, -7, 12);
     }
   }
-  arc(0,TAU,14,13,7);
-  if(!compact) {
-    const dome=Array.from({length:25},(_,i)=>atAngle(i*TAU/24,8,6));
-    rail(dome.map(([x,y])=>[x,y+5]),5,shadow);
-    rail(dome,5,mid);
-    rail(dome.slice(12,24),2,edge);
+  if (id === 1) {
+    for (let j = 0; j < 6; j++) {
+      let a = (j * tau) / 6;
+      arc(a, a + tau / 6, 47, 53, -4, 6, 0.52);
+      beam(a, 16, 56, 8, 0, 0.8);
+    }
+    for (let j = 0; j < 6; j++) {
+      let a = (j * tau) / 6,
+        [x, y] = point(a, 61, 0);
+      deck(x, y, 14, 10, 0.58, 6, a);
+      let lift = 2 * (1 + sin(t * 1.45 - a));
+      deck(x, y - 4, 10, 6, 0.34, 6, a);
+      y -= lift;
+      deck(x, y - 5, 11, 8 + lift, 0.94, 6, a);
+      deck(x, y - 9, 9, 5, 0.38, 6, a);
+      for (let k = -1; k <= 1; k++) box(x + k * 4 - 1, y - 12, 2, 6, neon);
+      light(x, y - 9, 12, neon, 0.55 + 0.45 * cos(t * 3 - a));
+      line(x - 7, y - 9, x - 7, y - 16, shade(1.4));
+      box(x - 8, y - 17, 2, 2, neon);
+    }
+    hub(21, 6);
   }
-  fill(shadow,39,40,18,16);
-  fill(light,43,42,10,12);
-  fill(mid,45,43,6,10);
-  fill(engine,46,45,4,6);
-  if(!compact) for(const angle of angles) {
-    const [x,y]=atAngle(angle,15,14);
-    fill(accent,Math.round(x)-1,Math.round(y)-1,3,2);
+  if (id === 2) {
+    let P = (x, y, z) => [(x - y) * 5.6, (x + y - 10) * 2.8 - z * 5.4 + 20];
+    for (let i = 0; i < 10; i++)
+      for (let j = 0; j < 10; j++) {
+        let h =
+            5 +
+            0.33 * (0.5 + 0.5 * cos(0.57 * (i + j) - t * 0.76)) +
+            Math.floor(rand() * 3) +
+            (i > 2 && i < 7 && j > 2 && j < 7 ? 2 : 0),
+          f = 0.4 + rand() * 0.55;
+        let A = P(i, j, h),
+          B = P(i + 1, j, h),
+          C = P(i + 1, j + 1, h),
+          D = P(i, j + 1, h);
+        poly([D, C, P(i + 1, j + 1, -3), P(i, j + 1, -3)], shade(f * 0.5));
+        poly([B, C, P(i + 1, j + 1, -3), P(i + 1, j, -3)], shade(f * 0.25));
+        if (i === 9 || j === 9)
+          for (let z = -2; z < Math.floor(h); z++) {
+            let [x, y] = P(i === 9 ? 10 : i + 0.5, j === 9 ? 10 : j + 0.5, z);
+            box(x - 2, y, 4, 4, shade(rand() * 0.38));
+            if (rand() < 0.32) box(x - 1, y, 2, 2, neon);
+            light(x, y, 5, neon, 0.42 * Math.pow(0.5 + 0.5 * cos(0.64 * (i + j + z) + t * 1.05), 6));
+          }
+        poly([A, B, C, D], shade(f));
+        line(...A, ...B, shade(1.2));
+        let [x, y] = P(i + 0.5, j + 0.5, h);
+        box(x - 3, y - 1, 6, 3, ink);
+        if (rand() < 0.35) box(x - 1, y, 2, 1, neon);
+        light(x, y, 7, neon, 0.56 * Math.pow(0.5 + 0.5 * cos(0.57 * (i + j) - t * 0.76), 5));
+      }
   }
+  if (id === 3) {
+    for (let j = 0; j < 8; j++) {
+      let a = ((j + 0.5) * tau) / 8,
+        b = a + tau / 8;
+      slab([point(a, 50), point(a, 70), point(b, 70), point(b, 50)], 9, 0.68 + 0.23 * cos(a + 2));
+      slab([point(a, 55, 2), point(a, 62, 2), point(b, 62, 2), point(b, 55, 2)], 3, 0.34);
+      line(...point(a, 59, 2), ...point(b, 59, 2), neon);
+      if (j % 2 === 0) beam((a + b) / 2, 18, 56, 7, 1, 0.78);
+    }
+    for (let j = 0; j < 4; j++) {
+      let a = (tau * j) / 4,
+        [x, y] = point(a, 61, j === 1 ? -5 : 2);
+      deck(x, y, 16, 9, 0.65, 8, Math.PI / 8);
+      deck(x, y - 4, 13, 6, 1.16, 8, Math.PI / 8);
+      deck(x, y - 8, 8, 6, 0.36, 4);
+      deck(x, y - 10, 5, 3, 1.1, 4);
+      light(x, y - 11, 9, neon, 0.6 + 0.35 * sin(t * 1.4 + j));
+      box(x - 1, y - 12, 3, 3, white);
+    }
+    deck(0, 0, 31, 7, 0.58, 8, Math.PI / 8);
+    deck(0, -4, 27, 6, 0.97, 8, Math.PI / 8);
+    deck(0, -6, 24, 4, 0.16, 24);
+    for (let j = 0; j < 4; j++) {
+      let a = t * 0.29 + (j * tau) / 4;
+      arc(a, a + 1.27, 15, 21, 10, 5, 1.13);
+      let [x, y] = point(a + 0.6, 18, 11);
+      light(x, y, 6);
+    }
+    light(0, -10, 19, neon, 0.85 + 0.13 * sin(t * 2));
+    deck(0, -11, 9, 2, 0.11, 20, 0, false);
+    line(-10, -11, 10, -11, neon);
+  }
+  if (id === 4) {
+    for (let s of [0, Math.PI]) {
+      beam(s, 14, 57, 8, 0, 0.75);
+      for (let j = 0; j < 9; j++) {
+        let a = s - 1.12 + j * 0.25;
+        arc(a, a + 0.24, 43, 65, 2, 10, 0.75 + 0.22 * cos(j));
+      }
+      for (let j = 0; j < 9; j++) {
+        let a = s - 1.12 + j * 0.25;
+        arc(a + 0.015, a + 0.22, 49, 59, 5, 4, 1.15);
+        let [x, y] = point(a + 0.12, 54, 6);
+        box(x - 2, y - 1, 4, 2, ink);
+        box(x - 1, y - 1, 2, 1, gold);
+      }
+      let dir = cos(s),
+        reach = 5 * (1 + cos(3 * (t * 0.44 - s)));
+      for (let dy of [-10, 10]) {
+        line(dir * 55, dy, dir * (46 - reach), dy, ink, 6);
+        line(dir * 55, dy, dir * (46 - reach), dy, shade(1.23), 3);
+        box(dir * (46 - reach) - 1, dy - 2, 3, 5, gold);
+      }
+      let [x, y] = point(s, 54, 4);
+      deck(x, y, 13, 7, 0.7, 8);
+      deck(x, y - 5, 9, 5, 0.38, 8);
+      light(x, y - 6, 9);
+    }
+    hub(28, 12);
+    for (let j = 0; j < 3; j++) {
+      let a = t * 0.44 + (j * tau) / 3,
+        [x, y] = point(a, 36, 2);
+      g.save();
+      g.translate(x, y);
+      g.rotate(Math.atan2(0.77 * cos(a), -sin(a)));
+      box(-5, -2, 10, 5, ink);
+      box(-4, -1, 8, 3, gold);
+      box(-6, -1, 3, 3, '#86f6ff');
+      light(-6, 0, 5, '#77eaff');
+      g.restore();
+    }
+  }
+  g.restore();
 }
 
 function paintStation(ctx,civ,kind,fleetColor) {

@@ -201,7 +201,7 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
   if(shipCache.has(key)) return shipCache.get(key);
   const station=structure&&hasStationArt(kind);
   const defenseYard=structure&&kind==='shipyard';
-  const sprite=canvas(kind==='apollo'?88:structure&&kind==='base'?96:station||defenseYard||kind==='worker'||kind==='science'||kind==='scout'||kind==='anchor'||kind==='satellite'?64:40),ctx=sprite.getContext('2d');
+  const sprite=canvas(kind==='apollo'?88:structure&&kind==='base'?160:station||defenseYard||kind==='worker'||kind==='science'||kind==='scout'||kind==='anchor'||kind==='satellite'?64:40),ctx=sprite.getContext('2d');
   const [shadow,mid,light,edge]=CIVS[civ].hull;
   const glow=CIVS[civ].engine;
   const mark=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
@@ -210,7 +210,7 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
   const heavy=hull>=5;
   const art=structure?FACILITY_ART[kind]:null;
   if(structure&&kind==='base') {
-    paintCommandBase(ctx,civ,fleetColor,compact);
+    paintCommandBase(ctx,civ);
   } else if(station) {
     paintStation(ctx,civ,kind,fleetColor);
   } else if(defenseYard) {
@@ -1303,6 +1303,37 @@ function drawBaseFlag(ctx,x,y,color) {
   ctx.strokeStyle='#ffe5a4';ctx.lineWidth=1;ctx.stroke();
   ctx.restore();
 }
+// Keep portraits immutable and reuse one animation surface per civilization and active dock.
+function commandStationSprite(base,civ,pixels) {
+  if(!prefs.motion||pixels<85||base.build<1) return shipSprite(civ,'base',true);
+  const fps=pixels<120?6:[20,12,6][runtime.detail||0];
+  const frame=Math.floor(game.time*fps);
+  let door=-1,opening=0;
+  if(civ===0) {
+    const task=base.queue?.[0];
+    const age=game.time-(base.lastLaunch??-Infinity);
+    if(age>=0&&age<1.6) {
+      door=base.launchDock;
+      opening=clamp((1.6-age)/.85,0,1);
+    } else if(task?.type==='unit'&&task.left<1) {
+      door=((base.launchDock??-1)+1)%3;
+      opening=1-task.left;
+    }
+  }
+  const frames=runtime.commandFrames??=new Map();
+  const key=civ*4+door+1;
+  let slot=frames.get(key);
+  if(!slot) {
+    slot={sprite:canvas(160)};
+    frames.set(key,slot);
+  }
+  const aperture=Math.round(opening*16);
+  if(slot.frame!==frame||slot.fps!==fps||slot.aperture!==aperture) {
+    paintCommandBase(slot.sprite.getContext('2d'),civ,frame/fps,door,aperture/16);
+    Object.assign(slot,{frame,fps,aperture});
+  }
+  return slot.sprite;
+}
 function drawEntities(ctx,entities,thin,t,attackTargets) {
   for(const e of entities) {
     const {x,y,angle}=renderShipPose(e);
@@ -1371,7 +1402,7 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
       const sensor=!e.structure&&UNIT[e.kind].scan;
       const size=e.structure?structureSpriteSize(e):e.r*(e.kind==='apollo'?3.85:sensor?3.58:e.kind==='worker'?3.18:e.kind==='science'?3.65:2.8);
       const compact=e.kind==='base'?size*view.zoom<85:(e.kind==='worker'||e.kind==='science'||e.kind==='scout'||e.kind==='anchor'||e.kind==='satellite')&&size*view.zoom<24;
-      const sprite=shipSprite(p.civ,e.kind,e.structure,e.structure||e.kind==='worker'?p.color:null,compact);
+      const sprite=e.kind==='base'?commandStationSprite(e,p.civ,size*view.zoom):shipSprite(p.civ,e.kind,e.structure,e.structure||e.kind==='worker'?p.color:null,compact);
       ctx.save();
       ctx.translate(x,y);
       if(!e.structure) ctx.rotate(angle);
@@ -1406,7 +1437,7 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
         ctx.strokeStyle='rgba(147,240,255,'+(.8*(1-progress))+')';ctx.lineWidth=1.6/view.zoom;
         circle(ctx,x,y,e.r*(1.4+(prefs.motion?progress*.95:0)));ctx.stroke();
       }
-      ctx.fillStyle=color;ctx.fillRect(x-e.r*.26,y+e.r*.76,e.r*.52,Math.max(1.1,e.r*.10));
+      ctx.fillStyle=color;ctx.fillRect(x-e.r*.26,e.kind==='base'?y-displayRadius*.92:y+e.r*.76,e.r*.52,Math.max(1.1,e.r*.10));
       if(e.assimilated) {ctx.fillStyle='#b2fc86';ctx.fillRect(x+e.r*.19,y-e.r*.5,2.8,2.8);}
       if(e.lastHit>game.time-.19&&e.shield>0) {
         ctx.strokeStyle=CIVS[p.civ].engine+'ae';ctx.lineWidth=1.1;

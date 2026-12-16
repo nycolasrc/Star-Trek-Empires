@@ -2748,6 +2748,10 @@ function completeProduction(building,task) {
     const size=building.r+36;
     const spawn=navigablePoint(building.x+Math.cos(angle)*size,building.y+Math.sin(angle)*size);
     const unit=addUnit(p.id,task.key,spawn.x,spawn.y);
+    if(building.kind==='base'&&p.civ===0) {
+      building.launchDock=((building.launchDock??-1)+1)%3;
+      building.lastLaunch=game.time;
+    }
     p.battle.shipsBuilt++;
     if(building.rally) {
       const order=building.rally;
