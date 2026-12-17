@@ -41,6 +41,31 @@ async function launch(mode) {
       await page.click('#solo');
       await page.click('#launch');
       await page.waitForSelector('#operation');
+      // Verify the actual client renders changing command station frames on a wide view.
+      assert(await page.evaluate(async()=>{
+        const civ=human().civ;
+        const {motion,stationMotion}=prefs;
+        const {zoom,goal}=view;
+        try {
+          if(!stationMotion) return false;
+          prefs.motion=false;
+          view.zoom=view.goal=.4;
+          const key=civ*4;
+          const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+          for(let i=0;i<50&&runtime.commandFrames?.get(key)?.fps!==4;i++) await wait(100);
+          const slot=runtime.commandFrames?.get(key);
+          if(slot?.fps!==4) return false;
+          const initial=slot.sprite.toDataURL();
+          for(let i=0;i<40;i++) {
+            await wait(100);
+            if(slot.sprite.toDataURL()!==initial) return true;
+          }
+          return false;
+        } finally {
+          prefs.motion=motion;
+          Object.assign(view,{zoom,goal});
+        }
+      }),'Estação sem animação no cliente');
       assert(await page.evaluate(async()=>{
         const ship=unitsOf(human().id).find(u=>u.kind==='scout')||unitsOf(human().id)[0];
         setSelection([ship]);

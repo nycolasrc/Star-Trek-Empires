@@ -1,1 +1,1 @@
-Estações de comando animadas para as cinco civilizações, com docas sincronizadas à produção na Federação.
+Animações das bases independentes da câmera e ativas também com zoom afastado.

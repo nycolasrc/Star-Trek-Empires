@@ -1305,8 +1305,8 @@ function drawBaseFlag(ctx,x,y,color) {
 }
 // Keep portraits immutable and reuse one animation surface per civilization and active dock.
 function commandStationSprite(base,civ,pixels) {
-  if(!prefs.motion||pixels<85||base.build<1) return shipSprite(civ,'base',true);
-  const fps=pixels<120?6:[20,12,6][runtime.detail||0];
+  if(!prefs.stationMotion||base.build<1) return shipSprite(civ,'base',true);
+  const fps=pixels<85?4:pixels<120?6:[20,12,6][runtime.detail||0];
   const frame=Math.floor(game.time*fps);
   let door=-1,opening=0;
   if(civ===0) {

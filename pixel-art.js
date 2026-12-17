@@ -1118,6 +1118,13 @@ function paintCommandBase(g, id, t = 0, door = -1, opening = 0) {
       for (let a of angles) {
         beam(a, 5, 55, 10, -3, 0.75);
         arc(a + 0.28, a + tau / 3 - 0.28, 40, 44, -4, 5, 0.57);
+        // Running lights stay visible between launches, even with the docks closed.
+        for (let j = 0; j < 4; j++) {
+          const phase = ((t * 0.34 - j * 0.036) % 1 + 1) % 1;
+          const [x, y] = point(a + 0.28 + (tau / 3 - 0.56) * phase, 42, -4);
+          box(x - 1, y - 1, 3, 2, j === 0 ? white : neon);
+          if (!j) light(x, y, 6, neon, 0.8);
+        }
       }
       for (let [i, a] of angles.entries()) {
         let [x, y] = point(a, 54, 2);
