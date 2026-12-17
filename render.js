@@ -1303,10 +1303,13 @@ function drawBaseFlag(ctx,x,y,color) {
   ctx.strokeStyle='#ffe5a4';ctx.lineWidth=1;ctx.stroke();
   ctx.restore();
 }
-// Keep portraits immutable and reuse one animation surface per civilization and active dock.
+// Sample closed loops on demand. Each civilization shares up to 48 frames
+// across all its stations and zoom levels. Production doors are a separate layer.
 function commandStationSprite(base,civ,pixels) {
   if(!prefs.stationMotion||base.build<1) return shipSprite(civ,'base',true);
-  const fps=pixels<85?4:pixels<120?6:[20,12,6][runtime.detail||0];
+  const period=commandPeriods[civ];
+  const steps=Math.min(48,period*(pixels<85?4:pixels<120?6:[20,12,6][runtime.detail||0]));
+  const fps=steps/period;
   const frame=Math.floor(game.time*fps);
   let door=-1,opening=0;
   if(civ===0) {
@@ -1321,16 +1324,35 @@ function commandStationSprite(base,civ,pixels) {
     }
   }
   const frames=runtime.commandFrames??=new Map();
-  const key=civ*4+door+1;
-  let slot=frames.get(key);
+  const key=civ*4;
+  let cycle=frames.get(key);
+  if(!cycle) {
+    cycle={images:[]};
+    frames.set(key,cycle);
+  }
+  const index=Math.floor((frame%steps)*48/steps);
+  let image=cycle.images[index];
+  if(!image) {
+    image=canvas(160);
+    paintCommandBase(image.getContext('2d'),civ,index*period/48);
+    cycle.images[index]=image;
+  }
+  cycle.sprite=image;
+  cycle.fps=fps;
+  if(door<0) return image;
+  const dockKey=key+door+1;
+  let slot=frames.get(dockKey);
   if(!slot) {
     slot={sprite:canvas(160)};
-    frames.set(key,slot);
+    frames.set(dockKey,slot);
   }
   const aperture=Math.round(opening*16);
-  if(slot.frame!==frame||slot.fps!==fps||slot.aperture!==aperture) {
-    paintCommandBase(slot.sprite.getContext('2d'),civ,frame/fps,door,aperture/16);
-    Object.assign(slot,{frame,fps,aperture});
+  if(slot.index!==index||slot.aperture!==aperture) {
+    const ctx=slot.sprite.getContext('2d');
+    ctx.clearRect(0,0,160,160);
+    ctx.drawImage(image,0,0);
+    paintCommandBase(ctx,civ,0,door,aperture/16);
+    Object.assign(slot,{index,aperture});
   }
   return slot.sprite;
 }

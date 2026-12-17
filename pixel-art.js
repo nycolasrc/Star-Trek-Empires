@@ -917,6 +917,7 @@ function paintSpaceport(mark,[shadow,mid,light,edge],engine,accent) {
 }
 
 // The 160px command art is shared by static portraits and tactical animation.
+const commandPeriods = [3, 4, 8, 6, 5];
 const commandPalettes = [
   ['#7fdfff', '#afcce4'],
   ['#ff7967', '#a1a472'],
@@ -936,7 +937,8 @@ function paintCommandBase(g, id, t = 0, door = -1, opening = 0) {
   let seed = 1155639034, // Fixed Borg panel layout across frames.
     rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   g.setTransform(1, 0, 0, 1, 80, 86);
-  g.clearRect(-80, -86, 160, 160);
+  if (door < 0) g.clearRect(-80, -86, 160, 160);
+  const phaseAngle = tau * t / commandPeriods[id];
   const shade = (f, c = metal) =>
     'rgb(' +
     [1, 3, 5]
@@ -948,6 +950,7 @@ function paintCommandBase(g, id, t = 0, door = -1, opening = 0) {
     g.fillRect(Math.round(x), Math.round(y), w, h);
   }
   function light(x, y, r, c = neon, p = 1) {
+    if (p < 0.004) return;
     let grad = g.createRadialGradient(x, y, 0, x, y, r);
     grad.addColorStop(0, c);
     grad.addColorStop(1, c + '00');
@@ -1033,7 +1036,7 @@ function paintCommandBase(g, id, t = 0, door = -1, opening = 0) {
       [19, 0.26, 0.2, 3],
     ])
       deck(0, -z, k * r, h, f, n, Math.PI / n);
-    let p = 0.65 + 0.25 * sin(t * 2);
+    let p = 0.65 + 0.25 * sin(phaseAngle);
     light(0, -20, 17, neon, p);
     box(-4, -22, 8, 4, neon);
     box(-2, -22, 4, 2, white);
@@ -1049,7 +1052,7 @@ function paintCommandBase(g, id, t = 0, door = -1, opening = 0) {
         g.ellipse(x - j * r * 0.04, y - 3 - j * r * 0.068, a, a * 0.78, 0, 0, tau);
         g.fill();
       }
-      light(x - 2, y - 5, r * 0.92, neon, 0.24 + 0.1 * sin(t * 1.5));
+      light(x - 2, y - 5, r * 0.92, neon, 0.24 + 0.1 * sin(phaseAngle));
     }
     function airlock(x, y, index) {
       x = Math.round(x);
@@ -1115,12 +1118,18 @@ function paintCommandBase(g, id, t = 0, door = -1, opening = 0) {
     }
     {
       let angles = [-Math.PI / 2, Math.PI / 6, (5 * Math.PI) / 6];
+      if (door >= 0) {
+        const [x, y] = point(angles[door], 54, 2);
+        airlock(x, y + 13, door);
+        g.restore();
+        return;
+      }
       for (let a of angles) {
         beam(a, 5, 55, 10, -3, 0.75);
         arc(a + 0.28, a + tau / 3 - 0.28, 40, 44, -4, 5, 0.57);
         // Running lights stay visible between launches, even with the docks closed.
         for (let j = 0; j < 4; j++) {
-          const phase = ((t * 0.34 - j * 0.036) % 1 + 1) % 1;
+          const phase = ((t / 3 - j * 0.036) % 1 + 1) % 1;
           const [x, y] = point(a + 0.28 + (tau / 3 - 0.56) * phase, 42, -4);
           box(x - 1, y - 1, 3, 2, j === 0 ? white : neon);
           if (!j) light(x, y, 6, neon, 0.8);
@@ -1138,7 +1147,7 @@ function paintCommandBase(g, id, t = 0, door = -1, opening = 0) {
         }
         dome(x, y - 6, 9);
         airlock(x, y + 13, i);
-        let p = 0.5 + 0.48 * sin(t * 2.2 - i * 2.1);
+        let p = 0.5 + 0.48 * sin(phaseAngle - i * 2.1);
         light(x, y - 18, 9, neon, p);
         box(x - 1, y - 19, 3, 2, white);
       }
@@ -1157,13 +1166,13 @@ function paintCommandBase(g, id, t = 0, door = -1, opening = 0) {
       let a = (j * tau) / 6,
         [x, y] = point(a, 61, 0);
       deck(x, y, 14, 10, 0.58, 6, a);
-      let lift = 2 * (1 + sin(t * 1.45 - a));
+      let lift = 2 * (1 + sin(phaseAngle - a));
       deck(x, y - 4, 10, 6, 0.34, 6, a);
       y -= lift;
       deck(x, y - 5, 11, 8 + lift, 0.94, 6, a);
       deck(x, y - 9, 9, 5, 0.38, 6, a);
       for (let k = -1; k <= 1; k++) box(x + k * 4 - 1, y - 12, 2, 6, neon);
-      light(x, y - 9, 12, neon, 0.55 + 0.45 * cos(t * 3 - a));
+      light(x, y - 9, 12, neon, 0.55 + 0.45 * cos(phaseAngle * 2 - a));
       line(x - 7, y - 9, x - 7, y - 16, shade(1.4));
       box(x - 8, y - 17, 2, 2, neon);
     }
@@ -1175,7 +1184,7 @@ function paintCommandBase(g, id, t = 0, door = -1, opening = 0) {
       for (let j = 0; j < 10; j++) {
         let h =
             5 +
-            0.33 * (0.5 + 0.5 * cos(0.57 * (i + j) - t * 0.76)) +
+            0.33 * (0.5 + 0.5 * cos(0.57 * (i + j) - phaseAngle)) +
             Math.floor(rand() * 3) +
             (i > 2 && i < 7 && j > 2 && j < 7 ? 2 : 0),
           f = 0.4 + rand() * 0.55;
@@ -1190,14 +1199,14 @@ function paintCommandBase(g, id, t = 0, door = -1, opening = 0) {
             let [x, y] = P(i === 9 ? 10 : i + 0.5, j === 9 ? 10 : j + 0.5, z);
             box(x - 2, y, 4, 4, shade(rand() * 0.38));
             if (rand() < 0.32) box(x - 1, y, 2, 2, neon);
-            light(x, y, 5, neon, 0.42 * Math.pow(0.5 + 0.5 * cos(0.64 * (i + j + z) + t * 1.05), 6));
+            light(x, y, 5, neon, 0.42 * Math.pow(0.5 + 0.5 * cos(0.64 * (i + j + z) + phaseAngle), 6));
           }
         poly([A, B, C, D], shade(f));
         line(...A, ...B, shade(1.2));
         let [x, y] = P(i + 0.5, j + 0.5, h);
         box(x - 3, y - 1, 6, 3, ink);
         if (rand() < 0.35) box(x - 1, y, 2, 1, neon);
-        light(x, y, 7, neon, 0.56 * Math.pow(0.5 + 0.5 * cos(0.57 * (i + j) - t * 0.76), 5));
+        light(x, y, 7, neon, 0.56 * Math.pow(0.5 + 0.5 * cos(0.57 * (i + j) - phaseAngle), 5));
       }
   }
   if (id === 3) {
@@ -1216,19 +1225,19 @@ function paintCommandBase(g, id, t = 0, door = -1, opening = 0) {
       deck(x, y - 4, 13, 6, 1.16, 8, Math.PI / 8);
       deck(x, y - 8, 8, 6, 0.36, 4);
       deck(x, y - 10, 5, 3, 1.1, 4);
-      light(x, y - 11, 9, neon, 0.6 + 0.35 * sin(t * 1.4 + j));
+      light(x, y - 11, 9, neon, 0.6 + 0.35 * sin(phaseAngle + j));
       box(x - 1, y - 12, 3, 3, white);
     }
     deck(0, 0, 31, 7, 0.58, 8, Math.PI / 8);
     deck(0, -4, 27, 6, 0.97, 8, Math.PI / 8);
     deck(0, -6, 24, 4, 0.16, 24);
     for (let j = 0; j < 4; j++) {
-      let a = t * 0.29 + (j * tau) / 4;
+      let a = phaseAngle / 4 + (j * tau) / 4;
       arc(a, a + 1.27, 15, 21, 10, 5, 1.13);
       let [x, y] = point(a + 0.6, 18, 11);
       light(x, y, 6);
     }
-    light(0, -10, 19, neon, 0.85 + 0.13 * sin(t * 2));
+    light(0, -10, 19, neon, 0.85 + 0.13 * sin(phaseAngle * 2));
     deck(0, -11, 9, 2, 0.11, 20, 0, false);
     line(-10, -11, 10, -11, neon);
   }
@@ -1247,7 +1256,7 @@ function paintCommandBase(g, id, t = 0, door = -1, opening = 0) {
         box(x - 1, y - 1, 2, 1, gold);
       }
       let dir = cos(s),
-        reach = 5 * (1 + cos(3 * (t * 0.44 - s)));
+        reach = 5 * (1 + cos(3 * (phaseAngle / 3 - s)));
       for (let dy of [-10, 10]) {
         line(dir * 55, dy, dir * (46 - reach), dy, ink, 6);
         line(dir * 55, dy, dir * (46 - reach), dy, shade(1.23), 3);
@@ -1260,7 +1269,7 @@ function paintCommandBase(g, id, t = 0, door = -1, opening = 0) {
     }
     hub(28, 12);
     for (let j = 0; j < 3; j++) {
-      let a = t * 0.44 + (j * tau) / 3,
+      let a = phaseAngle / 3 + (j * tau) / 3,
         [x, y] = point(a, 36, 2);
       g.save();
       g.translate(x, y);

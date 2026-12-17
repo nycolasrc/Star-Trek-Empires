@@ -1,1 +1,1 @@
-Animações das bases independentes da câmera e ativas também com zoom afastado.
+As bases reutilizam os quadros de animação e atualizam as portas separadamente para reduzir o custo gráfico.
