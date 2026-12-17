@@ -201,7 +201,8 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
   if(shipCache.has(key)) return shipCache.get(key);
   const station=structure&&hasStationArt(kind);
   const defenseYard=structure&&kind==='shipyard';
-  const sprite=canvas(kind==='apollo'?88:structure&&kind==='base'?160:station||defenseYard||kind==='worker'||kind==='science'||kind==='scout'||kind==='anchor'||kind==='satellite'?64:40),ctx=sprite.getContext('2d');
+  const hangar=structure&&kind==='hangar';
+  const sprite=canvas(hangar?96:kind==='apollo'?88:structure&&kind==='base'?160:station||defenseYard||kind==='worker'||kind==='science'||kind==='scout'||kind==='anchor'||kind==='satellite'?64:40),ctx=sprite.getContext('2d');
   const [shadow,mid,light,edge]=CIVS[civ].hull;
   const glow=CIVS[civ].engine;
   const mark=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
@@ -211,6 +212,8 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
   const art=structure?FACILITY_ART[kind]:null;
   if(structure&&kind==='base') {
     paintCommandBase(ctx,civ);
+  } else if(hangar) {
+    paintHangar(ctx,civ);
   } else if(station) {
     paintStation(ctx,civ,kind,fleetColor);
   } else if(defenseYard) {

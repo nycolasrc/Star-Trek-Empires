@@ -12,13 +12,6 @@ const FACILITY_ART = {
     '#####...#####','#oo*#...#*oo#','#o@*#####*@o#','#o*@+++++@*o#',
     '#o@*#####*@o#','#oo*#...#*oo#','#####...#####'
   ]},
-  hangar:{color:'#bed28b',rows:[
-    '...############....','..#oooooooooooo#...','.#o+++oooo+++oo+#..',
-    '#o++++oooo++++oo+#.','#oo************oo#.',
-    '#o**#..#..#..#**o#.','#o**#..#..#..#**o#.',
-    '#o**#..#..#..#**o#.','#oo@@@@++@@@@@oo#.',
-    '.#o++++++++++++o#..','..##o********o##...','....##########.....'
-  ]},
   laserTower:{color:'#ff4666',rows:[
     '.........##.........','........#@@#........','.......#o!!o#.......','..###..#o!!o#..###..',
     '..#@o###+**+###o@#..','..#o++oo####oo++o#..','..##+o##oooo##o+##..','...#o#oo+**+oo#o#...',
@@ -1282,6 +1275,69 @@ function paintCommandBase(g, id, t = 0, door = -1, opening = 0) {
     }
   }
   g.restore();
+}
+
+// Static 96px art shared by the map, build preview and selection portrait.
+function paintHangar(ctx,civ) {
+  const {hull:[shadow,metal,hull,edge],engine}=CIVS[civ];
+  const [deep,mid,silver,white,glow]=civ===0
+    ?['#1d364f','#517699','#aecde0','#e0f5ff','#64e4ff']
+    :[shadow,metal,hull,edge,engine];
+  const ink='#050e1e';
+  function box(x,y,w,h,color) {
+    ctx.fillStyle=color;
+    ctx.fillRect(x,y,w,h);
+  }
+  function face(color,...points) {
+    ctx.fillStyle=color;
+    ctx.beginPath();
+    for(const [x,y] of points) ctx.lineTo(x,y);
+    ctx.closePath();
+    ctx.fill();
+  }
+  function slab(x,y,w,h,d,color=silver,b=5) {
+    face(ink,[x,y+b],[x+w,y+b],[x+w,y+h+d-b],[x+w-b,y+h+d+1],[x+b,y+h+d+1],[x,y+h+d-b]);
+    box(x+b,y+h,w-2*b,d-1,deep);
+    face(mid,[x,y+h-b],[x+b,y+h],[x+b,y+h+d],[x,y+h+d-b]);
+    face(color,[x+b,y],[x+w-b,y],[x+w,y+b],[x+w,y+h-b],[x+w-b,y+h],[x+b,y+h],[x,y+h-b],[x,y+b]);
+    box(x+b,y,w-2*b,1,white);
+    box(x+b,y+h-2,w-2*b,2,mid);
+  }
+  slab(12,26,72,29,16,mid);
+  slab(19,17,58,34,19);
+  for(const x of [9,72]) {
+    slab(x,29,15,33,11,silver,4);
+    box(x+4,35,7,20,deep);
+    box(x+6,37,3,16,glow);
+    box(x+5,64,5,2,'#ffb858');
+  }
+  slab(25,24,46,19,5,mid);
+  slab(30,22,36,15,5);
+  for(const [radius,offset,color] of [[10,5,ink],[10,3,mid],[10,1,silver],[8,0,white],[7,-1,deep],
+    [5,-2,civ===0?'#168dba':mid],[4,-3,glow],[2,-4,white]]) {
+    ctx.fillStyle=color;
+    ctx.beginPath();
+    ctx.ellipse(48,23+offset,radius,radius*.62,0,0,Math.PI*2);
+    ctx.fill();
+  }
+  for(let j=0;j<8;j++) box(33+4*j,39,2,1,glow);
+
+  // Recessed bay and fixed runway lights.
+  face(mid,[31,68],[65,68],[69,78],[27,78]);
+  face(deep,[33,68],[63,68],[66,77],[30,77]);
+  for(let j=0;j<3;j++) for(const x of [31-j,63+j]) box(x,69+3*j,2,1,j?glow:white);
+  box(27,49,42,20,mid);
+  box(28,50,40,18,ink);
+  box(32,53,32,12,deep);
+  box(33,53,30,1,glow);
+  face(civ===0?'#3a617d':mid,[34,62],[62,62],[67,67],[29,67]);
+  for(const x of [29,66]) {
+    box(x,51,1,15,mid);
+    box(x,51,1,2,silver);
+    for(let j=4;j<14;j+=3) box(x,51+j,1,1,deep);
+  }
+  for(const x of [27,68]) box(x,53,1,11,glow);
+  box(31,67,34,1,glow);
 }
 
 function paintStation(ctx,civ,kind,fleetColor) {
