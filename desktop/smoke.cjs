@@ -8,6 +8,7 @@ async function launch(mode) {
     page.setDefaultTimeout(15000);
     await page.waitForSelector('#solo');
     page.on("pageerror",e=>console.error(e.message));
+    await page.click('[data-panel=tools]');
     await page.click('#verify');
     await page.locator('#status').filter({hasText:'Integridade verificada'}).waitFor({timeout:22000});
     assert(await page.evaluate(()=>!!window.client));
@@ -17,6 +18,7 @@ async function launch(mode) {
       assert(await page.evaluate(()=>Boolean(game?.config)));
       return;
     }
+    if(mode==='lan') await page.click('[data-panel=multi]');
     await page.click('#'+mode);
     await page.waitForSelector(mode==='solo'?'#lobby':'#lan');
     assert.equal(await page.isVisible('#home'),false);
@@ -34,6 +36,7 @@ async function launch(mode) {
       });
       await page.waitForSelector('#solo');
       assert.equal(await page.innerText('#status'),'Pronto para jogar');
+      await page.click('[data-panel=multi]');
       await page.click('[data-page=network]');
       await page.waitForSelector('#lanEntry input[placeholder*="192.168"]');
       await page.click('#lanBack');

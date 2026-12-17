@@ -3,6 +3,15 @@ const el=id=>document.getElementById(id),client=window.client;
 const panel=el('update'),bar=el('progress'),statusLine=el('status');
 const size=n=>n<1024?Math.round(n)+' B':(n/1048576).toLocaleString('pt-BR',{maximumFractionDigits:2})+' MB';
 let busy=false,timer,revision=el('version').textContent,state='';
+document.querySelectorAll('[data-panel]').forEach(button=>{
+  button.setAttribute('aria-haspopup','dialog');
+  button.onclick=()=>el(button.dataset.panel).showModal();
+});
+document.querySelectorAll('.menu').forEach(menu=>{
+  menu.addEventListener('click',event=>{
+    if(event.target.closest('button')) menu.close();
+  },true);
+});
 function sound() {
   try {
     const ctx=new AudioContext(),osc=ctx.createOscillator(),gain=ctx.createGain();
@@ -56,7 +65,7 @@ function update(data) {
   }
 }
 function preview() {
-  update({state:'available',version:'1.4.12',notes:'Demonstração interativa do atualizador. O progresso é simulado e nenhum arquivo será alterado.',total:4810000});
+  update({state:'available',version:'1.4.13',notes:'Demonstração interativa do atualizador. O progresso é simulado e nenhum arquivo será alterado.',total:4810000});
 }
 el('accept').onclick=()=>{
   if(state==='done') return panel.close();

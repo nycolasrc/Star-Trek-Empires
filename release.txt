@@ -1,1 +1,1 @@
-As bases reutilizam os quadros de animação e atualizam as portas separadamente para reduzir o custo gráfico.
+Launcher com menu simplificado, atalhos com ícones e opções de rede, biblioteca e manutenção agrupadas.
