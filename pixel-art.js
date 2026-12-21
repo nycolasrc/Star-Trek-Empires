@@ -805,23 +805,6 @@ const STATION_EQUIPMENT = {
 };
 // Decks are [center X, center Y, width, height, hull, equipment].
 const STATION_ART = {
-  lab:[
-    {rails:[[[6,6],[14,14],[24,24]],[[7,24],[16,16],[26,8]]],
-      decks:[[7,24,7,7,'block','beacon'],[26,8,9,7,'bar','sensors'],[24,24,10,11,'ring','dish'],
-        [16,15,13,11,'bar','sensors'],[8,8,13,14,'ring','dish']]},
-    {rails:[[[5,15],[16,18],[27,15]],[[16,6],[16,25]]],
-      decks:[[5,15,8,16,'wing','sensors'],[27,15,8,16,'swept','sensors'],[16,24,13,10,'block','cells'],
-        [16,13,15,21,'keel','dish']]},
-    {rails:[[[8,7],[23,7],[23,25],[8,25],[8,7]],[[8,25],[23,7]]],
-      decks:[[9,8,13,11,'block','sensors'],[24,7,10,9,'block','beacon'],[8,25,10,10,'block','cells'],
-        [13,16,11,12,'block','sensors'],[22,21,16,15,'block','dish']]},
-    {rails:[[[5,22],[16,13],[27,22]],[[16,5],[16,25]]],
-      decks:[[6,22,10,10,'swept','sensors'],[26,22,10,10,'wing','sensors'],[16,24,10,11,'keel','beacon'],
-        [16,10,16,18,'keel','dish']]},
-    {rails:[[[6,18],[10,25],[21,26],[27,20],[27,9]],[[8,10],[22,23]]],
-      decks:[[6,18,8,9,'ring','beacon'],[11,26,10,8,'bar','sensors'],[25,9,10,10,'ring','cells'],
-        [24,22,12,14,'ring','core'],[12,11,18,19,'ring','dish']]}
-  ],
   bio:[
     {rails:[[[7,21],[16,9],[25,21],[7,21]],[[16,21],[16,27]]],
       decks:[[16,26,10,7,'bar','beacon'],[7,21,12,13,'ring','garden'],[25,21,12,13,'ring','garden'],
@@ -903,7 +886,7 @@ function paintIndustrial(ctx,civ,kind) {
     ctx.fillStyle=light;ctx.fillRect(41,82,22,2);
   }
 }
-const hasStationArt=kind=>(kind==='spaceport'||kind==='base')||Object.hasOwn(STATION_ART,kind)||Object.hasOwn(INDUSTRIAL_ART,kind);
+const hasStationArt=kind=>(kind==='lab'||kind==='spaceport'||kind==='base')||Object.hasOwn(STATION_ART,kind)||Object.hasOwn(INDUSTRIAL_ART,kind);
 
 function paintSpaceport(mark,[shadow,mid,light,edge],engine,accent) {
   // A stepped roof over one recessed bay, with an open approach at the bottom.
@@ -1364,7 +1347,33 @@ function paintHangar(ctx,civ) {
   box(31,67,34,1,glow);
 }
 
+// Preserve the approved Federation sprite. Tint armor and emissive pixels
+// separately when the sprite is first added to the ship cache.
+let institutePixels;
+function paintInstitute(ctx,civ) {
+  institutePixels??=atob('/*INSTITUTE_RGBA*/');
+  const frame=ctx.createImageData(104,104),pixels=frame.data;
+  for(let i=0;i<pixels.length;i++) pixels[i]=institutePixels.charCodeAt(i);
+  if(civ!==0) {
+    const ramp=['#04091a',...CIVS[civ].hull,'#ffffff'].map(rgb);
+    const glow=rgb(CIVS[civ].engine);
+    for(let i=0;i<pixels.length;i+=4) {
+      if(!pixels[i+3]) continue;
+      const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+      if(g-r>65 && b-g<55) {
+        for(let k=0;k<3;k++) pixels[i+k]=glow[k]*g/255;
+      } else {
+        const value=(r*.25+g*.55+b*.20)*5/256;
+        const lo=Math.floor(value),t=value-lo;
+        for(let k=0;k<3;k++) pixels[i+k]=ramp[lo][k]*(1-t)+ramp[lo+1][k]*t;
+      }
+    }
+  }
+  ctx.putImageData(frame,0,0);
+}
+
 function paintStation(ctx,civ,kind,fleetColor) {
+  if(kind==="lab") return paintInstitute(ctx,civ);
   if(INDUSTRIAL_ART[kind]) return paintIndustrial(ctx,civ,kind);
   const {hull,engine}=CIVS[civ], [shadow,mid,light,edge]=hull;
   const cell=canvas(32),art=cell.getContext('2d');

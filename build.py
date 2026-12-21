@@ -12,6 +12,9 @@ assets = root / 'assets'
 industry = (assets / 'industry.rgba').read_bytes()
 assert len(industry) == 4 * 104 * 104 * 4
 javascript = javascript.replace('/*INDUSTRY_RGBA*/', b64encode(industry).decode('ascii'))
+institute = (assets / 'institute.rgba').read_bytes()
+assert len(institute) == 104 * 104 * 4
+javascript = javascript.replace('/*INSTITUTE_RGBA*/', b64encode(institute).decode('ascii'))
 
 def data_url(path, mime):
     encoded = b64encode(path.read_bytes()).decode('ascii')

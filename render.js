@@ -202,7 +202,7 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
   const station=structure&&hasStationArt(kind);
   const defenseYard=structure&&kind==='shipyard';
   const hangar=structure&&kind==='hangar';
-  const sprite=canvas(structure&&INDUSTRIAL_ART[kind]?104:hangar?96:kind==='apollo'?88:structure&&kind==='base'?160:station||defenseYard||kind==='worker'||kind==='science'||kind==='scout'||kind==='anchor'||kind==='satellite'?64:40),ctx=sprite.getContext('2d');
+  const sprite=canvas(structure&&(kind==='lab'||INDUSTRIAL_ART[kind])?104:hangar?96:kind==='apollo'?88:structure&&kind==='base'?160:station||defenseYard||kind==='worker'||kind==='science'||kind==='scout'||kind==='anchor'||kind==='satellite'?64:40),ctx=sprite.getContext('2d');
   const [shadow,mid,light,edge]=CIVS[civ].hull;
   const glow=CIVS[civ].engine;
   const mark=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
@@ -1464,8 +1464,8 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
         circle(ctx,x,y,e.r*(1.4+(prefs.motion?progress*.95:0)));ctx.stroke();
       }
       ctx.fillStyle=color;
-      if(e.structure && INDUSTRIAL_ART[e.kind]) {
-        // Inset ownership lights in the two front panels, clear of every inlet.
+      if(e.structure && (e.kind==='lab'||INDUSTRIAL_ART[e.kind])) {
+        // Inset ownership lights in the two front panels.
         for(const side of [-1,1]) {
           ctx.fillRect(x+(side*.272-.031)*size,y+.247*size,.062*size,.036*size);
         }
