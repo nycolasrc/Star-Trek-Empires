@@ -9,6 +9,7 @@ function check(){
   function checkMap(size){
     createGame({...DEFAULTS,size,seed:'Profundo',victory:'sandbox'},range(8,id=>({id,civ:id%5,team:id+1,name:'C'+id,colorId:id+1,difficulty:1,control:id?'ai':'human'})));
     assert.equal(game.size,[196608,262144,327680][size-10]);
+    assert.equal(game.stars.length,8);
     assert.equal(game.fogCells,game.size/FOG_SIZE);
     assert(game.planets.length>=WORLD[size][2] && game.planets.length<=WORLD[size][3]);
     const base=buildingsOf(0)[0];

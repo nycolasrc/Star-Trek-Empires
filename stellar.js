@@ -4,53 +4,65 @@ const STELLAR_PROFILES = [
   {name:'Anã amarela',r:96,range:621,period:40,waveSpeed:242,hullLoss:11,shieldLoss:25,slow:.26,slowTime:5,color:'#ffe395',pulseYield:36},
   {name:'Gigante azul',r:146,range:882,period:48,waveSpeed:270,hullLoss:16,shieldLoss:36,slow:.32,slowTime:6,color:'#a7bfff',pulseYield:48}
 ];
-const MAX_STELLAR_BODIES = 6;
+const MAX_STELLAR_BODIES = 8;
 const STELLAR_WARNING_TIME = 5;
 
 function generateStars(size,seed,starts,planets,time=0,buildings=[]) {
   const random=seeded(hash(seed+':estrelas anãs'));
-  const count=clamp(Math.ceil(Math.sqrt(size/4096)*1.5),2,MAX_STELLAR_BODIES);
-  const types=size>=16384?[2,0,3,0,1,2]:[2,0,1,0,1,2];
   const terrain=new Sectors(440);
   for(const body of [...planets,...buildings]) terrain.add(body);
-  const stars=[];
-  function findSite(profile) {
-    const inset=Math.min(profile.range+90,size*.05);
-    const preferredDistance=profile.range+1750;
-    let best=null,bestScore=-Infinity;
-    for(let attempt=0;attempt<180;attempt++) {
-      const anchor=starts.length&&attempt%2===0?choose(random,starts):null;
-      const angle=random()*TAU;
-      const offset=profile.range+980+random()*Math.min(3100,size*.27);
-      const point=anchor?{x:anchor.x+Math.cos(angle)*offset,y:anchor.y+Math.sin(angle)*offset}:
-        {x:inset+random()*(size-inset*2),y:inset+random()*(size-inset*2)};
-      if(point.x<inset||point.y<inset||point.x>size-inset||point.y>size-inset) continue;
-      const fromStart=Math.min(...starts.map(start=>dist(point,start)));
-      if(fromStart<profile.range+220) continue;
-      if(stars.some(star=>dist(point,star)<profile.range+STELLAR_PROFILES[star.type].range+210)) continue;
-      const crowded=terrain.near(point,profile.range+MAX_PLANET_RADIUS).some(body=>{
-        const clearance=body.startFor!=null?profile.range+20:profile.r+105;
-        return dist(point,body)<body.r+clearance;
-      });
-      if(crowded) continue;
-      const separation=Math.min(size*.26,...stars.map(star=>dist(point,star)));
-      const score=separation-(starts.length?Math.abs(fromStart-preferredDistance)*.42:0);
-      if(score>bestScore) {best=point;bestScore=score;}
+  // Keep yield, damage and pulse frequency equal across starting regions.
+  const preferred=choose(random,size>=16384?[0,1,2,3]:[0,1,2]);
+  let best=[];
+  for(let type=preferred;type>=0;type--) {
+    const profile=STELLAR_PROFILES[type];
+    const target=Math.min(size*.24,profile.range+1750);
+    const inset=profile.r+120;
+    const sites=[];
+    // A seeded ring samples the same distance for everyone first. Wider
+    // searches handle crowded starting areas and hand-placed bases.
+    for(const start of starts) {
+      const options=[];
+      const phase=random()*TAU;
+      for(let i=0;i<320;i++) {
+        const angle=phase+i*TAU/48;
+        const radius=i<48?target:profile.range+220+random()*target*1.35;
+        const point={x:start.x+Math.cos(angle)*radius,y:start.y+Math.sin(angle)*radius};
+        if(point.x<inset||point.y<inset||point.x>size-inset||point.y>size-inset) continue;
+        const nearest=Math.min(...starts.map(s=>dist(point,s)));
+        if(nearest<profile.range+220) continue;
+        if(terrain.near(point,profile.range+MAX_PLANET_RADIUS+20).some(body=>
+          dist(point,body)<body.r+(body.startFor!=null?profile.range+20:profile.r+105))) continue;
+        const score=Math.abs(radius-target)+4*Math.max(0,radius-nearest);
+        options.push({point,score});
+      }
+      sites.push(options.sort((a,b)=>a.score-b.score));
     }
-    return best;
-  }
-  for(const preferred of types.slice(0,count)) {
-    const candidates=preferred>=2?[preferred,1]:[preferred];
-    for(const type of candidates) {
-      const profile=STELLAR_PROFILES[type];
-      const site=findSite(profile);
-      if(!site) continue;
-      stars.push({id:-1-stars.length,type,...site,r:profile.r,seed:Math.floor(random()*2147483647),
-        nextPulse:time+12+random()*profile.period,pulseAt:null,pulseHits:[]});
-      break;
+    // Assign the most constrained regions first, backtracking on conflicts.
+    const order=sites.map((_,i)=>i).sort((a,b)=>sites[a].length-sites[b].length);
+    const placed=[];
+    let budget=12000;
+    function assign(depth,gap) {
+      if(depth===order.length) return true;
+      const index=order[depth];
+      for(const {point} of sites[index]) {
+        if(--budget<0) break;
+        if(placed.some(other=>dist(point,other)<gap)) continue;
+        placed.push({...point,index,type});
+        if(placed.length>best.length) best=placed.slice();
+        if(assign(depth+1,gap)) return true;
+        placed.pop();
+      }
+      return false;
     }
+    if(assign(0,2*profile.range+210)) break;
+    budget=24000;
+    if(assign(0,2*profile.range)) break;
   }
-  return stars;
+  return best.sort((a,b)=>a.index-b.index).map(({x,y,type},i)=>({
+    id:-1-i,type,x,y,r:STELLAR_PROFILES[type].r,seed:Math.floor(random()*2147483647),
+    nextPulse:time+12+random()*STELLAR_PROFILES[type].period,pulseAt:null,pulseHits:[]
+  }));
 }
 
 const stellarSpeedFactor = unit => unit.stellarSlow?.until>game.time?unit.stellarSlow.factor:1;

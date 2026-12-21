@@ -1,1 +1,1 @@
-Dois novos tamanhos de mapa após Universo Profundo. Fronteira do Infinito tem 262.144 unidades por lado e Além do Horizonte tem 327.680.
+Estrelas proporcionais ao número de participantes ativos. Cada região inicial recebe uma estrela do mesmo tipo, com distâncias equilibradas e proteção contra pulsos nas bases.

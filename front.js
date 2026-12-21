@@ -111,7 +111,7 @@ const VICTORY_HELP={
 };
 function lobbyRules(settings,prefix='opt-') {
   return '<div class="toggles">'+[['locked','Equipes bloqueadas'],['diplomacy','Diplomacia em partida'],['vision','Visão compartilhada'],
-    ['sharedWin','Vitória compartilhada'],['commerce','Comércio entre aliados'],['events','Eventos aleatórios'],['meteors','Meteoros'],['stars','Estrelas'],
+    ['sharedWin','Vitória compartilhada'],['commerce','Comércio entre aliados'],['events','Eventos aleatórios'],['meteors','Meteoros'],['stars','Estrelas','Uma estrela por jogador ativo, incluindo a IA. Todas têm o mesmo tipo na partida.'],
     ['centerStarts','Bases próximas do centro','Todas as Estações de Comando iniciais ficam na região central do mapa.'],
     ['instantProduction','Produção instantânea','Construções, naves e pesquisas são concluídas assim que a ordem é aceita. Os custos e requisitos continuam valendo.'],
     ['noHangars','População sem hangares','Todos começam com o teto populacional configurado, sem precisar construir hangares.'],

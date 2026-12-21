@@ -321,7 +321,7 @@ function renderMapPreview(figure,map,sample,editor=null) {
   if(editor) help.textContent='Arraste '+(editor.bases&&editor.zones?'as bases e as zonas':editor.bases?'as bases':'as zonas')+' para escolher suas posições.';
   figure.querySelector('figcaption strong').textContent=MAPS.find(item=>item[0]===map)[1];
   figure.querySelector('figcaption span').textContent=number(sample.size)+' × '+number(sample.size)+' · '+
-    number(sample.planetCount??sample.planets.length)+' planetas · '+sample.stars.length+' estrelas'+
+    number(sample.planetCount??sample.planets.length)+' planetas · '+sample.stars.length+(sample.stars.length===1?' estrela':' estrelas')+
     (sample.zones?' · '+sample.zones.length+(sample.zones.length===1?' zona':' zonas'):'');
   figure.querySelector('.zone-key').hidden=!sample.zones;
   figure.querySelector('[data-map-expand]').disabled=false;
