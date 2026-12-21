@@ -414,10 +414,10 @@ function rebuildSectors() {
 const reindex = () => { runtime.nextIndex=0; };
 function applyFortification(building) {
   const tech=faction(building.owner).tech,def=BUILD[building.kind];
-  const factor=tech.fortification_2?1.30:tech.fortification?1.15:1;
+  const factor=tech.fortification_4?2:tech.fortification_3?1.5:tech.fortification_2?1.30:tech.fortification?1.15:1;
   const hp=Math.round(def.hp*factor*(faction(building.owner).initialBase===building.id?3:1)),shield=Math.round(def.shield*factor);
-  building.hp*=hp/building.maxHp;
-  building.shield*=shield/building.maxShield;
+  building.hp=building.hp/building.maxHp*hp;
+  building.shield=building.shield/building.maxShield*shield;
   building.maxHp=hp;
   building.maxShield=shield;
 }
@@ -2765,7 +2765,7 @@ function completeProduction(building,task) {
     notifyPlayer(p.id,'Estágio tecnológico '+p.stage+' alcançado.','scan');
   } else {
     p.tech[task.key]=true;
-    if(task.key==='fortification'||task.key==='fortification_2') {
+    if(FORTIFICATION_TECHS.includes(task.key)) {
       for(const structure of game.buildings) {
         if(structure.owner===p.id&&alive(structure)) applyFortification(structure);
       }

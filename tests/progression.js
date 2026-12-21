@@ -37,19 +37,32 @@ function check() {
   research(make('refinery'),'refining_calibration');
   for(const r of [0,2,3]) assert.equal(refiningRate(p,r),REFINING[r].rate*1.15);
   assert.equal(marketQuote(0,true,p),130);
-  for(const [stage,factor,defense,fee] of [[3,.9,1.15,20],[4,.85,1.3,10]]) {
-    p.stage=stage;
-    if(stage===3) assert(!availableTech(market,'market_integration'));
-    research(market,stage===3?'market_clearance':'market_integration');
-    assert.equal(marketQuote(0,true,p),100+fee);
-    assert.equal(marketQuote(0,false,p),100-fee);
-    research(lab,stage===3?'fortification':'fortification_2');
+  for(const [index,defense] of [1.15,1.30,1.50,2].entries()) {
+    const key=FORTIFICATION_TECHS[index];
+    p.stage=index+1;
+    assert.equal(TECH[key].stage,p.stage);
+    if(index<3) {
+      p.stage++;
+      assert(!availableTech(lab,FORTIFICATION_TECHS[index+1]));
+      p.stage--;
+    }
+    research(lab,key);
+    assert(!availableTech(lab,key));
+    if(index<3) assert(!availableTech(lab,FORTIFICATION_TECHS[index+1]));
+    assert.equal(base.maxShield,Math.round(BUILD.base.shield*defense));
     assert.equal(wall.hp,Math.round(BUILD.wall.hp*defense)/2);
     for(const kind of Object.keys(BUILD)) {
       const b=make(kind);
       assert.equal(b.maxHp,Math.round(BUILD[kind].hp*defense));
       assert.equal(b.maxShield,Math.round(BUILD[kind].shield*defense));
     }
+  }
+  for(const [stage,factor,fee] of [[3,.9,20],[4,.85,10]]) {
+    p.stage=stage;
+    if(stage===3) assert(!availableTech(market,'market_integration'));
+    research(market,stage===3?'market_clearance':'market_integration');
+    assert.equal(marketQuote(0,true,p),100+fee);
+    assert.equal(marketQuote(0,false,p),100-fee);
     research(base,stage===3?'civilian_assembly':'civilian_assembly_2');
     for(const [kind,key] of [['base','worker'],['base','scout'],['market','science'],['bio','satellite'],['spaceport','anchor'],['shipyard','frigate']]) {
       const station=make(kind);

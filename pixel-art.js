@@ -661,7 +661,7 @@ const RESEARCH_ICON_FAMILIES = {
   targeting:['targeting'],
   watch:WATCH_VISION_UPGRADES.map(([key])=>key),
   warp:['warp','tug_warp','warp_network','combat_warp'],
-  shield:['fortification','fortification_2','shields'],
+  shield:[...FORTIFICATION_TECHS,'shields'],
   factory:['civilian_assembly','civilian_assembly_2','industry','production_line','mobilize','satellite_assembly'],
   refining:['refining_calibration','refining_automation','refining_high_throughput'],
   warehouse:['warehouse_expansion','warehouse_modules','warehouse_complex'],

@@ -1,1 +1,1 @@
-Base Militar Delta com pista livre, plataforma defensiva com giro e elevação dos canhões, torre laser, posto de vigia, muros e portões em 2,5D com as cores de cada civilização.
+Reforço estrutural no Instituto de Pesquisa desde o estágio I. Os quatro níveis aumentam o HP e o escudo de todas as construções, incluindo muros e portões, em 15%, 30%, 50% e 100% no total.

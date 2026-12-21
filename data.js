@@ -193,11 +193,14 @@ const METEORS = [
   {name:'Meteoro médio',r:[22,33],speed:[127,173],damage:[145,220],hp:[92,146],planetLoss:.12},
   {name:'Meteoro grande',r:[38,56],speed:[76,105],damage:[270,415],hp:[185,278],planetLoss:.25}
 ];
+const FORTIFICATION_TECHS=['fortification','fortification_2','fortification_3','fortification_4'];
 const TECH = {
   civilian_assembly:{name:'Montagem civil I',time:32,cost:[220,160,120,40],stage:3,description:'Reduz em 10% o tempo de produção de unidades sem ataque.'},
   civilian_assembly_2:{name:'Montagem civil II',time:42,cost:[360,280,220,95],stage:4,requires:'civilian_assembly',description:'Eleva de 10% para 15% a redução total do tempo de produção de unidades sem ataque.'},
-  fortification:{name:'Reforço estrutural I',time:34,cost:[250,180,150,50],stage:3,description:'Aumenta em 15% o HP e o escudo de todas as construções, incluindo muros e portões.'},
-  fortification_2:{name:'Reforço estrutural II',time:45,cost:[420,320,290,120],stage:4,requires:'fortification',description:'Eleva de 15% para 30% o bônus total de HP e escudo das construções, incluindo muros e portões.'},
+  fortification:{name:'Reforço estrutural I',time:34,cost:[250,180,150,0],stage:1,description:'Aumenta em 15% o HP e o escudo de todas as construções, incluindo muros e portões.'},
+  fortification_2:{name:'Reforço estrutural II',time:45,cost:[420,320,290,120],stage:2,requires:'fortification',description:'Eleva de 15% para 30% o bônus total de HP e escudo das construções, incluindo muros e portões.'},
+  fortification_3:{name:'Reforço estrutural III',time:60,cost:[600,450,400,240],stage:3,requires:'fortification_2',description:'Eleva de 30% para 50% o bônus total de HP e escudo das construções, incluindo muros e portões.'},
+  fortification_4:{name:'Reforço estrutural IV',time:90,cost:[900,750,650,500],stage:4,requires:'fortification_3',description:'Eleva de 50% para 100% o bônus total de HP e escudo das construções, incluindo muros e portões.'},
   market_integration:{name:'Integração comercial',time:40,cost:[270,320,180,85],stage:4,requires:'market_clearance',description:'Reduz de 20% para 10% a taxa de câmbio do Centro Comercial.'},
   age:{name:'Próximo estágio',time:37,costs:[[320,250,95,15],[560,440,240,45],[950,740,460,130]],description:'Libera unidades, construções e pesquisas do próximo estágio.'},
   mining:{name:'Mineração orbital',time:22,cost:[115,70,40,0],stage:1,description:'Aumenta a extração em 25%.'},
@@ -277,7 +280,7 @@ const RESEARCH_FACILITIES = {
   market:['trade_logistics','market_clearance','market_integration','trade_contracts'],
   spaceport:['reverse_engineering_1','tug_warp','reverse_engineering_2','tractor_range_3','tractor_range_4','reverse_engineering_4'],
   shipyard:['production_line','fire_control'],
-  lab:['fortification','fortification_2','scan_calibration','engine','sensor','warp','scan_automation','fleet_maneuvers','stellar_mapping','deep_space_survey','warp_network','combat_warp'],
+  lab:[...FORTIFICATION_TECHS,'scan_calibration','engine','sensor','warp','scan_automation','fleet_maneuvers','stellar_mapping','deep_space_survey','warp_network','combat_warp'],
   laserTower:['dual_beam'],
   turret:['targeting','guided_missiles','defense_grid']
 };
