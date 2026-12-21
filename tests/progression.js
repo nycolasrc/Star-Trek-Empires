@@ -29,6 +29,8 @@ function check() {
   const base=make('base'),lab=make('lab'),market=make('market'),wall=make('wall');
   assert(!stationCanTrain(base,'frigate'));
   assert.equal(constructionStage(1,'base'),3);
+  const gate=make("wallgate");
+  assert.deepEqual([wall.hp,wall.shield,gate.hp,gate.shield],[1140,185,1240,230]);
   wall.hp/=2;
   const research=(b,key)=>{
     assert(enqueue(b,'tech',key),key);
@@ -51,6 +53,7 @@ function check() {
     if(index<3) assert(!availableTech(lab,FORTIFICATION_TECHS[index+1]));
     assert.equal(base.maxShield,Math.round(BUILD.base.shield*defense));
     assert.equal(wall.hp,Math.round(BUILD.wall.hp*defense)/2);
+    assert.equal(gate.hp,Math.round(1240*defense));
     for(const kind of Object.keys(BUILD)) {
       const b=make(kind);
       assert.equal(b.maxHp,Math.round(BUILD[kind].hp*defense));

@@ -172,9 +172,9 @@ const BUILD = {
   hangar:{role:'+'+HANGAR_CAPACITY+' vagas para naves',description:'Amplia em '+HANGAR_CAPACITY+' naves a capacidade da frota assim que a construção fica pronta.',name:'Hangar',hp:360,shield:95,vision:360,r:25,meteorRadiusScale:1.11,cost:[95,30,0,0],time:14,stage:1,accept:[],capacity:HANGAR_CAPACITY},
   lab:{role:'Ciência e tecnologia',description:'Pesquisa escaneamento, sensores, propulsão e tecnologias da civilização. Pode ser construído desde o estágio I.',name:'Instituto de Pesquisa',hp:575,shield:130,vision:590,r:34,cost:[165,110,55,0],time:24,stage:1,accept:[]},
   wall:{name:'Muros Espaciais',role:'Ponto de campo de força',description:'Coloque pontos a até 240 u uns dos outros para ligá-los. O campo bloqueia naves e meteoros. Destruir um ponto abre uma brecha.',
-    hp:570,shield:185,vision:150,r:15,cost:[60,20,12,0],time:10,stage:1,accept:[]},
+    hp:1140,shield:185,vision:150,r:15,cost:[60,20,12,0],time:10,stage:1,accept:[]},
   wallgate:{name:'Portão Espacial',role:'Passagem de aliados',description:'Encaixe o portão no centro de um trecho de muro. Abre automaticamente para naves aliadas e fecha depois da passagem.',
-    hp:620,shield:230,vision:170,r:19,artScale:1.45,cost:[115,65,38,0],time:17,stage:1,accept:[]},
+    hp:1240,shield:230,vision:170,r:19,artScale:1.45,cost:[115,65,38,0],time:17,stage:1,accept:[]},
   laserTower:{role:'Defesa por laser contínuo',description:'Causa 50 de dano base por segundo. Consome 15 suprimentos/min. Feixe duplo permite atingir um segundo alvo.',name:'Torre laser',hp:760,shield:260,vision:570,r:30,meteorRadiusScale:1.2,cost:[650,300,400,250],time:55,stage:4,accept:[],upkeep:15,attack:50,secondaryFactor:.7,reach:450,damage:'feixe',continuous:true},
   turret:{role:'Defesa automática',description:'Defende a região e pesquisa melhorias para o alcance e o dano das plataformas.',name:'Plataforma defensiva',hp:410,shield:115,vision:450,r:24,meteorRadiusScale:1.21,cost:[135,45,20,0],time:16,stage:2,accept:[],attack:30,reach:405,fire:1.35,damage:'plasma'},
   watch:{name:'Posto de Vigia',role:'Vigilância orbital',description:'Consome 40 suprimentos por minuto. Em órbita, as pesquisas reduzem o custo para 30 e depois 20.',hp:245,shield:65,vision:620,upkeep:40,r:22,cost:[85,45,15,0],time:14,stage:1,accept:[]}

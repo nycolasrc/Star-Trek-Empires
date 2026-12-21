@@ -1,1 +1,1 @@
-Reforço estrutural no Instituto de Pesquisa desde o estágio I. Os quatro níveis aumentam o HP e o escudo de todas as construções, incluindo muros e portões, em 15%, 30%, 50% e 100% no total.
+Vida base dos muros aumentada de 570 para 1140 HP e dos portões de 620 para 1240 HP. Escudos mantidos.
