@@ -202,7 +202,7 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
   const station=structure&&hasStationArt(kind);
   const defenseYard=structure&&kind==='shipyard';
   const hangar=structure&&kind==='hangar';
-  const sprite=canvas(hangar?96:kind==='apollo'?88:structure&&kind==='base'?160:station||defenseYard||kind==='worker'||kind==='science'||kind==='scout'||kind==='anchor'||kind==='satellite'?64:40),ctx=sprite.getContext('2d');
+  const sprite=canvas(hangar||(structure&&INDUSTRIAL_ART[kind])?96:kind==='apollo'?88:structure&&kind==='base'?160:station||defenseYard||kind==='worker'||kind==='science'||kind==='scout'||kind==='anchor'||kind==='satellite'?64:40),ctx=sprite.getContext('2d');
   const [shadow,mid,light,edge]=CIVS[civ].hull;
   const glow=CIVS[civ].engine;
   const mark=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
@@ -1635,7 +1635,9 @@ function industrialPort(entity,index) {
   return {x,y,outer};
 }
 function industrialPipeRoute(post,refinery,socket) {
-  const source=industrialPort(post,socket),target=industrialPort(refinery,0);
+  const source=industrialPort(post,socket);
+  const dx=post.x-refinery.x,dy=post.y-refinery.y;
+  const target=industrialPort(refinery,dy>Math.abs(dx)?0:dx>0?1:2);
   const a=source.outer,b=target.outer;
   const boxes=[post,refinery].map(entity=>{
     const half=structureSpriteSize(entity)/2+4;
@@ -1673,7 +1675,8 @@ function industrialPipe(ctx,post,refinery,socket,t,preview=false) {
     ctx.strokeStyle=color+'a0';ctx.lineWidth=2*step;ctx.setLineDash([5*step,5*step]);ctx.stroke();
   } else {
     ctx.strokeStyle='#09121f';ctx.lineWidth=7*step;ctx.stroke();
-    ctx.strokeStyle='#48616c';ctx.lineWidth=4.5*step;ctx.stroke();
+    ctx.strokeStyle='#607693';ctx.lineWidth=5*step;ctx.stroke();
+    ctx.strokeStyle='#c0d5e9';ctx.setLineDash([2*step,17*step]);ctx.stroke();ctx.setLineDash([]);
     ctx.strokeStyle=color+(refinery.build>=1?'b8':'60');ctx.lineWidth=1.8*step;ctx.stroke();
     if(game.time-(refinery.lastRefinedAt??-Infinity)<.2) {
       ctx.strokeStyle=color;ctx.lineWidth=2.6*step;ctx.setLineDash([4*step,10*step]);ctx.lineDashOffset=-t*24*step;ctx.stroke();
