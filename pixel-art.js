@@ -858,99 +858,29 @@ const STATION_ART = {
   ]
 };
 
-// Socket centers in the same 32-unit coordinate system as industrialPort.
-const INDUSTRIAL_ART = Object.fromEntries(['post',...MINERAL_REFINERIES].map(kind=>
-  [kind,{ports:[[16,29],[30,22],[2,22]]}]));
-
+// Four 104×104 RGBA frames in catalog order. Decode once, then use shipCache.
+const INDUSTRIAL_ART = Object.fromEntries(['post',...MINERAL_REFINERIES].map((kind,frame)=>
+  [kind,{frame,ports:[[16,29],[29,21.5],[3,21.5]]}]));
+let industrialPixels;
 function paintIndustrial(ctx,civ,kind) {
-  const [dark,mid,light,edge]=CIVS[civ].hull;
-  const ink='#091323',gold='#ffb426',led=CIVS[civ].engine;
-  const metal=[edge,light,mid,dark,ink];
-  function shade(x,y,w,h,colors) {
-    const g=ctx.createLinearGradient(x,y,x+w,y+h);
-    colors.forEach((c,i)=>g.addColorStop(i/(colors.length-1),c));
-    return g;
-  }
-  function box(x,y,w,h,color,r=1) {
-    ctx.fillStyle=color;
-    ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();
-  }
-  function oval(x,y,w,h,color) {
-    ctx.fillStyle=color;
-    ctx.beginPath();ctx.ellipse(x,y,w,h,0,0,Math.PI*2);ctx.fill();
-  }
-  function panel(x,y,w,h,r) {
-    box(x-1,y-1,w+2,h+2,ink,r);
-    box(x,y,w,h,shade(x,y,w,0,[mid,edge,light,mid,dark]),r);
-    box(x+1,y+h-5,w-2,5,dark,2);
-    box(x+2,y+1,w-4,1,edge);
-  }
-  panel(12,37,72,47,12);
-  box(15,49,66,28,ink,6);
-  for(const x of [21,65]) {
-    panel(x,72,10,11,2);
-    box(x+2,75,6,4,ink);box(x+3,76,4,2,led);
-  }
-  if(kind==='post') {
-    panel(10,23,76,40,12);
-    box(15,26,66,27,ink,9);
-    box(18,29,60,21,dark,7);
-    for(let i=0;i<24;i++) {
-      const x=22+i%8*7+(i%3),y=37+Math.floor(i/8)*6+Math.sin(i*4)*2;
-      oval(x,y,5,5,shade(x-2,y-4,3,8,['#c7d1df','#596278','#151c30']));
-      box(x-2,y-3,2,1,edge);
+  industrialPixels??=atob('/*INDUSTRY_RGBA*/');
+  const image=ctx.createImageData(104,104);
+  const pixels=image.data,offset=INDUSTRIAL_ART[kind].frame*pixels.length;
+  for(let i=0;i<pixels.length;i++) pixels[i]=industrialPixels.charCodeAt(offset+i);
+  if(civ!==0) {
+    const ramp=['#06101c',...CIVS[civ].hull,'#ffffff'].map(rgb);
+    for(let i=0;i<pixels.length;i+=4) {
+      const x=i/4%104,y=Math.floor(i/416);
+      // Preserve the mineral badge, ore, furnace glass and signal lights.
+      if(!pixels[i+3]||Math.abs(x-52)<15&&y>59&&y<82||
+        kind==='post'&&x>18&&x<86&&y>28&&y<54) continue;
+      const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+      if(b<r||b-r>95||g<r-6||g>b+5) continue;
+      const value=g*5/256,lo=Math.floor(value),t=value-lo;
+      for(let k=0;k<3;k++) pixels[i+k]=ramp[lo][k]*(1-t)+ramp[lo+1][k]*t;
     }
-    panel(15,51,66,13,3);
-    box(33,52,30,7,ink);
-    for(let i=0;i<3;i++) for(let j=0;j<5;j++) box(38+i*9-j,53+j,5,1,gold);
-    // Crane, cable and grab.
-    box(68,14,9,25,ink);box(69,15,7,22,shade(69,15,7,0,[gold,'#af530a']));
-    box(42,8,2,20,ink);box(43,9,1,19,light);
-    ctx.save();ctx.translate(38,4);ctx.rotate(.27);
-    box(0,0,39,8,ink);box(1,1,37,6,gold);box(2,1,34,1,'#fff19a');
-    for(let x=10;x<35;x+=6) box(x,3,4,2,dark);
-    ctx.restore();
-    box(66,13,12,9,gold);box(68,14,7,5,ink);box(69,15,4,2,led);
-    oval(43,27,4,3,gold);
-    for(const x of [36,47]) box(x,28,3,6,gold);
-  } else {
-    const resource=BUILD[kind].refines;
-    const [low,hot]=({0:['#911e05','#ff9209'],2:['#04418f','#00dcff'],3:['#520d88','#c942ff']})[resource];
-    panel(41,4,14,58,4);
-    for(const x of [26,70]) {
-      const steel=shade(x-16,0,32,0,[dark,light,edge,light,mid,dark]);
-      box(x-17,31,34,31,ink,6);
-      oval(x,58,17,9,ink);oval(x,57,16,8,steel);
-      box(x-14,32,28,26,shade(x,32,0,26,[ink,low,hot]),5);
-      oval(x,55,13,5,hot);oval(x,55,9,3,RES[resource].color);
-      oval(x,54,6,2,'#fff');
-      box(x-11,39,2,13,'#ffffff70');
-      for(const dx of [-15,12]) box(x+dx,33,3,24,steel);
-      box(x-16,29,32,9,steel,3);oval(x,29,16,7,edge);
-      oval(x,28,12,5,mid);oval(x,27,9,4,ink);
-      box(x-6,21,12,7,hot);
-      for(const [width,color] of [[10,ink],[8,mid],[5,light],[2,edge]]) {
-        ctx.beginPath();ctx.moveTo(x,24);ctx.arcTo(x,12,48,12,10);
-        ctx.lineTo(48,12);ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke();
-      }
-      box(x-6,20,12,3,dark);
-    }
-    panel(43,4,10,49,3);box(45,8,6,39,ink);
-    for(const y of [11,24,37]) box(47,y,2,6,led);
-    panel(32,51,32,28,6);box(34,53,28,23,ink,5);
-    const {rows,palette}=HUD_ICON_ART[resource];
-    ctx.save();ctx.translate(0,17);paintPixelRows(ctx,rows,palette,2);ctx.restore();
   }
-  for(const [x,y] of INDUSTRIAL_ART[kind].ports) {
-    ctx.save();ctx.translate(x*3,y*3);
-    if(x!==16) ctx.rotate(x<16?Math.PI/2:-Math.PI/2);
-    box(-9,-14,18,15,ink);
-    box(-8,-13,16,13,shade(-8,0,16,0,[dark,light,edge,mid,dark]));
-    box(-8,-9,16,4,ink);
-    for(const dx of [-7,-1,5]) box(dx,-9,3,4,gold);
-    oval(0,0,9,6,shade(0,-6,0,12,metal));oval(0,0,6,4,ink);
-    ctx.restore();
-  }
+  ctx.putImageData(image,0,0);
 }
 const hasStationArt=kind=>(kind==='spaceport'||kind==='base')||Object.hasOwn(STATION_ART,kind)||Object.hasOwn(INDUSTRIAL_ART,kind);
 

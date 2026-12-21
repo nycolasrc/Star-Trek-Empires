@@ -9,6 +9,9 @@ version = json.loads((root / 'package.json').read_text(encoding='utf-8'))['versi
 javascript = javascript.replace('__CLIENT_VERSION__', version)
 html = (root / 'frame.html').read_text(encoding='utf-8')
 assets = root / 'assets'
+industry = (assets / 'industry.rgba').read_bytes()
+assert len(industry) == 4 * 104 * 104 * 4
+javascript = javascript.replace('/*INDUSTRY_RGBA*/', b64encode(industry).decode('ascii'))
 
 def data_url(path, mime):
     encoded = b64encode(path.read_bytes()).decode('ascii')
