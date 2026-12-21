@@ -862,7 +862,7 @@ const STATION_ART = {
 const INDUSTRIAL_ART = Object.fromEntries(['post',...MINERAL_REFINERIES].map((kind,frame)=>
   [kind,{frame,ports:kind==='post'?[[16,29],[29,21.5],[3,21.5]]:
     // Clockwise from east. The connector is drawn only for an active link.
-    [[28,21.5],[26,26],[16,28],[6,26],[4,21.5],[6,7],[16,3],[26,7]]}]));
+    [[29,20.95],[16,28],[3,20.95],[16,2]]}]));
 let industrialPixels;
 function paintIndustrial(ctx,civ,kind) {
   industrialPixels??=atob('/*INDUSTRY_RGBA*/');

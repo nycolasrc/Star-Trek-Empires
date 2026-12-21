@@ -1463,9 +1463,15 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
         ctx.strokeStyle='rgba(147,240,255,'+(.8*(1-progress))+')';ctx.lineWidth=1.6/view.zoom;
         circle(ctx,x,y,e.r*(1.4+(prefs.motion?progress*.95:0)));ctx.stroke();
       }
-      const bottomPipe=BUILD[e.kind]?.refines!==undefined && connectedSockets.get(e.id)===(1<<2);
-      const stripeY=e.kind==='base'?y-displayRadius*.92:y+e.r*(bottomPipe ? .62 : .76);
-      ctx.fillStyle=color;ctx.fillRect(x-e.r*.26,stripeY,e.r*.52,Math.max(1.1,e.r*.10));
+      ctx.fillStyle=color;
+      if(e.structure && INDUSTRIAL_ART[e.kind]) {
+        // Inset ownership lights in the two front panels, clear of every inlet.
+        for(const side of [-1,1]) {
+          ctx.fillRect(x+(side*.272-.031)*size,y+.247*size,.062*size,.036*size);
+        }
+      } else {
+        ctx.fillRect(x-e.r*.26,e.kind==='base'?y-displayRadius*.92:y+e.r*.76,e.r*.52,Math.max(1.1,e.r*.10));
+      }
       if(e.assimilated) {ctx.fillStyle='#b2fc86';ctx.fillRect(x+e.r*.19,y-e.r*.5,2.8,2.8);}
       if(e.lastHit>game.time-.19&&e.shield>0) {
         ctx.strokeStyle=CIVS[p.civ].engine+'ae';ctx.lineWidth=1.1;
@@ -1628,8 +1634,10 @@ function drawPlanetSignals(ctx,[left,top,right,bottom]) {
   ctx.restore();
 }
 function refinerySocket(refinery,post) {
-  const angle=Math.atan2(post.y-refinery.y,post.x-refinery.x);
-  return (Math.round(angle*4/Math.PI)+8)%8;
+  // Diagonal approaches turn outside the hull, never on a tank.
+  const dx=post.x-refinery.x,dy=post.y-refinery.y;
+  if(Math.abs(dx)>=Math.abs(dy)) return dx>=0?0:2;
+  return dy>0?1:3;
 }
 function industrialPort(entity,index) {
   const [portX,portY]=INDUSTRIAL_ART[entity.kind].ports[index];
@@ -1637,9 +1645,7 @@ function industrialPort(entity,index) {
   const dx=(portX-16)*scale,dy=(portY-16)*scale;
   const x=entity.x+dx,y=entity.y+dy;
   const clearance=16*scale+9;
-  const outer=entity.kind!=='post' && index%2?
-    {x:entity.x+Math.sign(dx)*clearance,y:entity.y+Math.sign(dy)*clearance}:
-    Math.abs(dx)>Math.abs(dy)?{x:entity.x+Math.sign(dx)*clearance,y}:
+  const outer=Math.abs(dx)>Math.abs(dy)?{x:entity.x+Math.sign(dx)*clearance,y}:
     {x,y:entity.y+Math.sign(dy)*clearance};
   return {x,y,outer};
 }
@@ -1647,10 +1653,9 @@ function industrialPipeRoute(post,refinery,socket) {
   const source=industrialPort(post,socket);
   const target=industrialPort(refinery,refinerySocket(refinery,post));
   const a=source.outer,b=target.outer;
-  // The post and refineries have different radii. Keep aligned sockets straight.
-  if(socket && Math.abs(source.y-target.y)<3 && (socket===1?target.x>source.x:target.x<source.x)) {
-    const y=(source.y+target.y)/2;
-    return [{x:source.x,y},{x:target.x,y}];
+  // Aligned ports share an exact centerline, including the two different sprite sizes.
+  if(socket && Math.abs(source.y-target.y)<1e-8 && (socket===1?target.x>source.x:target.x<source.x)) {
+    return [source,target];
   }
   const boxes=[post,refinery].map(entity=>{
     const half=structureSpriteSize(entity)/2+4;
@@ -1773,12 +1778,14 @@ function drawPipeFittings(ctx,entity,size,mask=connectedSockets.get(entity.id)) 
     if(!(mask&(1<<i))) continue;
     ctx.save();
     ctx.translate((x-16)*size/32,(y-16)*size/32);
-    ctx.rotate(entity.kind==='post'?[Math.PI/2,0,Math.PI][i]:i*Math.PI/4);
+    ctx.rotate(entity.kind==='post'?[Math.PI/2,0,Math.PI][i]:i*Math.PI/2);
     const scale=size/208;
     ctx.scale(scale,scale);
     if(entity.kind!=='post') {
-      ctx.drawImage(pipePart('collar'),-30,-24,46,48);
-      ctx.fillStyle='#ffb537';ctx.fillRect(-6,-16,4,32);
+      ctx.drawImage(pipePart('collar'),-36,-23,54,46);
+      ctx.fillStyle='#122338';ctx.fillRect(-8,-17,10,34);
+      ctx.fillStyle='#ffb537';ctx.fillRect(-6,-16,5,32);
+      ctx.fillStyle='#fff3a6';ctx.fillRect(-6,-10,5,5);
     }
     ctx.drawImage(pipePart('tube'),-5,-16,27,32);
     ctx.drawImage(pipePart('collar'),-10,-16);

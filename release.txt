@@ -1,1 +1,1 @@
-Cada refinaria exibe um único bocal voltado para o extrator conectado. O extrator mantém três bocais.
+Tubos conectados às entradas das refinarias e luzes de identificação integradas ao casco industrial.
