@@ -1450,6 +1450,7 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
         }
       }
       ctx.imageSmoothingEnabled=false;ctx.drawImage(sprite,-size/2,-size/2,size,size);
+      if(e.structure && !thin) drawPipeFittings(ctx,e,size);
       if(towing) {
         ctx.fillStyle=CIVS[p.civ].engine+'77';
         for(const side of [-1,1]) {
@@ -1636,8 +1637,7 @@ function industrialPort(entity,index) {
 }
 function industrialPipeRoute(post,refinery,socket) {
   const source=industrialPort(post,socket);
-  const dx=post.x-refinery.x,dy=post.y-refinery.y;
-  const target=industrialPort(refinery,dy>Math.abs(dx)?0:dx>0?1:2);
+  const target=industrialPort(refinery,freeIndustrialSocket(refinery,post,0));
   const a=source.outer,b=target.outer;
   // The post and refineries have different radii. Keep aligned sockets straight.
   if(socket && Math.abs(source.y-target.y)<3 && (socket===1?target.x>source.x:target.x<source.x)) {
@@ -1718,7 +1718,7 @@ function industrialPipe(ctx,post,refinery,socket,preview=false) {
   const resource=BUILD[refinery.kind].refines;
   const color=resource===0?'#ffae37':RES[resource].color;
   ctx.save();
-  if(preview||view.zoom<.45) {
+  if(preview||view.zoom<.30) {
     ctx.beginPath();
     for(const p of points) ctx.lineTo(p.x,p.y);
     ctx.strokeStyle=color+'a0';ctx.lineWidth=2/view.zoom;
@@ -1747,16 +1747,49 @@ function industrialPipe(ctx,post,refinery,socket,preview=false) {
   }
   ctx.restore();
 }
+// Match each visible connection to the socket nearest its destination.
+// Keep the order stable so placement previews use the same free port.
+function freeIndustrialSocket(post,target,used) {
+  const dx=target.x-post.x,dy=target.y-post.y;
+  let best=-Infinity,index=0;
+  for(const [i,score] of [dy,dx,-dx].entries()) {
+    if(!(used&(1<<i)) && score>best) {best=score;index=i;}
+  }
+  return index;
+}
+const connectedSockets=new Map();
+// The long spans stay behind buildings. Only the ends overlap the socket lips.
+function drawPipeFittings(ctx,entity,size) {
+  const mask=connectedSockets.get(entity.id);
+  if(!mask) return;
+  for(const [i,[x,y]] of INDUSTRIAL_ART[entity.kind].ports.entries()) {
+    if(!(mask&(1<<i))) continue;
+    ctx.save();
+    ctx.translate((x-16)*size/32,(y-16)*size/32);
+    ctx.rotate([Math.PI/2,0,Math.PI][i]);
+    const scale=size/208;
+    ctx.scale(scale,scale);
+    ctx.drawImage(pipePart('tube'),-5,-16,27,32);
+    ctx.drawImage(pipePart('collar'),-10,-16);
+    ctx.restore();
+  }
+}
 function drawRefineryPipes(ctx,viewer,[left,top,right,bottom]) {
+  connectedSockets.clear();
   for(const [id,refineries] of refineryNetwork().connections) {
     if(!refineries.length) continue;
     const post=at(id);
     if(!visibleEntity(viewer,post)) continue;
-    for(const [socket,refinery] of refineries.entries()) {
+    let used=0;
+    for(const refinery of refineries) {
+      const socket=freeIndustrialSocket(post,refinery,used);
+      used|=1<<socket;
       const margin=Math.max(structureSpriteSize(post),structureSpriteSize(refinery))/2+12;
       if(Math.max(post.x,refinery.x)+margin<left||Math.min(post.x,refinery.x)-margin>right||
         Math.max(post.y,refinery.y)+margin<top||Math.min(post.y,refinery.y)-margin>bottom||
         !visibleEntity(viewer,refinery)) continue;
+      connectedSockets.set(post.id,(connectedSockets.get(post.id)||0)|(1<<socket));
+      connectedSockets.set(refinery.id,1<<freeIndustrialSocket(refinery,post,0));
       industrialPipe(ctx,post,refinery,socket);
     }
   }
@@ -1840,7 +1873,9 @@ function drawConstructionGhost(ctx,t) {
   const post=valid&&def.refines!==undefined?nextPipePost(owner,pos):null;
   const color=!valid?'#ff7c92':def.refines!==undefined&&!post?'#ffd08b':'#8bf0eb';
   if(post) {
-    const socket=refineryNetwork().connections.get(post.id).length;
+    let used=0;
+    for(const other of refineryNetwork().connections.get(post.id)) used|=1<<freeIndustrialSocket(post,other,used);
+    const socket=freeIndustrialSocket(post,pos,used);
     industrialPipe(ctx,post,{...pos,kind:ui.mode.build,r:def.r},socket,true);
   }
   ctx.strokeStyle=color;ctx.lineWidth=1/view.zoom;ctx.setLineDash([4/view.zoom,4/view.zoom]);
