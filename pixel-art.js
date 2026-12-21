@@ -1299,3 +1299,68 @@ function paintStation(ctx,civ,kind) {
   }
   ctx.putImageData(frame,0,0);
 }
+
+// Delta uses a double-resolution frame followed by five standard frames.
+const militaryKinds=['shipyard','turret','laserTower','watch','wall','wallgate'];
+const militaryCache=new Map();
+let militaryBytes;
+function militarySprite(civ,kind,time=0){
+  const key=civ+':'+kind;
+  let item=militaryCache.get(key);
+  if(!item){
+    militaryBytes??=atob('/*MILITARY_RGBA*/');
+    const index=militaryKinds.indexOf(kind);
+    const size=index===0?208:104, offset=index===0?0:(index+3)*104*104*4;
+    const source=canvas(size),ctx=source.getContext('2d');
+    const frame=ctx.createImageData(size,size);
+    for(let i=0;i<frame.data.length;i++) frame.data[i]=militaryBytes.charCodeAt(offset+i);
+    ctx.putImageData(frame,0,0);
+    const base=tintMilitary(source,CIVS[civ]);
+    item={base,sprite:base};
+    if(kind==='turret'){
+      // Allow 16 extra units per side without shrinking the pedestal.
+      item.sprite=canvas(272);
+      item.sprite.renderScale=136/104;
+    }
+    militaryCache.set(key,item);
+  }
+  if(kind==='turret'){
+    const frame=Math.floor(time*30);
+    if(frame!==item.frame){
+      paintPlatform(item.sprite.getContext('2d'),item.base,CIVS[civ],frame/30);
+      item.frame=frame;
+    }
+  }
+  return item.sprite;
+}
+const militaryRGB=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+function tintMilitary(src,civ){
+ let c=canvas(src.width),g=c.getContext('2d');g.drawImage(src,0,0);
+ let im=g.getImageData(0,0,c.width,c.height),d=im.data,h=civ.hull.map(militaryRGB),light=militaryRGB(civ.theme);
+ for(let i=0;i<d.length;i+=4){
+ let a=d[i],b=d[i+1],z=d[i+2],max=Math.max(a,b,z),sat=max-Math.min(a,b,z),l=(a+b+z)/3,t=Math.min(2.999,l/75),k=Math.floor(t),f=t-k;
+ let mask=Math.min(1,Math.max(0,(sat-38)/64));
+ for(let j=0;j<3;j++)d[i+j]=(1-mask)*(.18*l+.82*(h[k][j]*(1-f)+h[k+1][j]*f))*Math.min(1,l/67)+mask*light[j]*max/235;
+ }
+ g.putImageData(im,0,0);return c
+}
+
+function paintPlatform(g,platform,c,t){
+ g.setTransform(2,0,0,2,32,32);g.clearRect(-16,-16,136,136);
+ g.drawImage(platform,0,58,104,46,0,58,104,46);
+ for(let x of [13,88])g.drawImage(platform,x-6,36,12,23,x-6,36,12,23);
+ function oval(x,y,w,h,col){g.fillStyle=col;g.beginPath();g.ellipse(x,y,w,h,0,0,7);g.fill()}
+ function line(x,y,X,Y,w,col){g.beginPath();g.lineCap='round';g.strokeStyle=col;g.lineWidth=w;g.moveTo(x,y);g.lineTo(X,Y);g.stroke()}
+ let a=1.24*Math.sin(t*.88),el=.45+.34*Math.sin(1.59*t);
+ let [dark,mid,hi,white]=c.hull;
+ for(let j=0;j<8;j++)oval(51,62-j,31,10,[dark,mid,dark,dark,hi,white,mid,dark][j]);
+ for(let j=0;j<16;j++)oval(51,51-j,24,11,[dark,mid,hi,white][Math.floor(j/4)]);
+ oval(51,36,18,8,mid);oval(51,35,13,6,dark);
+ line(44,50,58,50,4,dark);line(45,50,57,50,2,c.theme);
+ for(let side of [-1,1]){
+ let x=51+side*10*Math.cos(a),y=33+side*5*Math.sin(a),dx=39*Math.sin(a)*Math.cos(el),dy=-39*(.48*Math.cos(a)*Math.cos(el)+.78*Math.sin(el)),X=x+dx,Y=y+dy;
+ for(let [w,col,offset] of [[14,'#08111d',1],[12,dark,0],[9,mid,-1],[4,hi,-3],[1.5,white,-4]])line(x,y+offset,X,Y+offset,w,col);
+ line(x+dx*.27,y+dy*.27,x+dx*.67,y+dy*.67,2,c.theme);
+ oval(X,Y,7,6,white);oval(X,Y,6,5,dark);oval(X,Y,3.7,3.3,c.theme);oval(X,Y,1.6,1.6,white)
+ }
+}
