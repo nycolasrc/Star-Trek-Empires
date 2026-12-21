@@ -1463,7 +1463,9 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
         ctx.strokeStyle='rgba(147,240,255,'+(.8*(1-progress))+')';ctx.lineWidth=1.6/view.zoom;
         circle(ctx,x,y,e.r*(1.4+(prefs.motion?progress*.95:0)));ctx.stroke();
       }
-      ctx.fillStyle=color;ctx.fillRect(x-e.r*.26,e.kind==='base'?y-displayRadius*.92:y+e.r*.76,e.r*.52,Math.max(1.1,e.r*.10));
+      const bottomPipe=BUILD[e.kind]?.refines!==undefined && connectedSockets.get(e.id)===(1<<2);
+      const stripeY=e.kind==='base'?y-displayRadius*.92:y+e.r*(bottomPipe ? .62 : .76);
+      ctx.fillStyle=color;ctx.fillRect(x-e.r*.26,stripeY,e.r*.52,Math.max(1.1,e.r*.10));
       if(e.assimilated) {ctx.fillStyle='#b2fc86';ctx.fillRect(x+e.r*.19,y-e.r*.5,2.8,2.8);}
       if(e.lastHit>game.time-.19&&e.shield>0) {
         ctx.strokeStyle=CIVS[p.civ].engine+'ae';ctx.lineWidth=1.1;
@@ -1625,19 +1627,25 @@ function drawPlanetSignals(ctx,[left,top,right,bottom]) {
   }
   ctx.restore();
 }
+function refinerySocket(refinery,post) {
+  const angle=Math.atan2(post.y-refinery.y,post.x-refinery.x);
+  return (Math.round(angle*4/Math.PI)+8)%8;
+}
 function industrialPort(entity,index) {
   const [portX,portY]=INDUSTRIAL_ART[entity.kind].ports[index];
   const scale=structureSpriteSize(entity)/32;
   const dx=(portX-16)*scale,dy=(portY-16)*scale;
   const x=entity.x+dx,y=entity.y+dy;
   const clearance=16*scale+9;
-  const outer=Math.abs(dx)>Math.abs(dy)?{x:entity.x+Math.sign(dx)*clearance,y}:
+  const outer=entity.kind!=='post' && index%2?
+    {x:entity.x+Math.sign(dx)*clearance,y:entity.y+Math.sign(dy)*clearance}:
+    Math.abs(dx)>Math.abs(dy)?{x:entity.x+Math.sign(dx)*clearance,y}:
     {x,y:entity.y+Math.sign(dy)*clearance};
   return {x,y,outer};
 }
 function industrialPipeRoute(post,refinery,socket) {
   const source=industrialPort(post,socket);
-  const target=industrialPort(refinery,freeIndustrialSocket(refinery,post,0));
+  const target=industrialPort(refinery,refinerySocket(refinery,post));
   const a=source.outer,b=target.outer;
   // The post and refineries have different radii. Keep aligned sockets straight.
   if(socket && Math.abs(source.y-target.y)<3 && (socket===1?target.x>source.x:target.x<source.x)) {
@@ -1729,10 +1737,10 @@ function industrialPipe(ctx,post,refinery,socket,preview=false) {
     const scale=structureSpriteSize(refinery)/208;
     for(let i=1;i<points.length;i++) {
       const a=points[i-1],b=points[i];
-      ctx.save();ctx.translate(Math.min(a.x,b.x),Math.min(a.y,b.y));
-      if(a.x===b.x) ctx.rotate(Math.PI/2);
+      ctx.save();ctx.translate(a.x,a.y);
+      ctx.rotate(Math.atan2(b.y-a.y,b.x-a.x));
       ctx.scale(scale,scale);
-      const length=(Math.abs(b.x-a.x)+Math.abs(b.y-a.y))/scale;
+      const length=Math.hypot(b.x-a.x,b.y-a.y)/scale;
       ctx.drawImage(pipePart('tube'),0,-16,length,32);
       ctx.fillStyle='#091728aa';
       for(let x=12;x<length-6;x+=14) ctx.fillRect(x,-10,2,20);
@@ -1759,16 +1767,19 @@ function freeIndustrialSocket(post,target,used) {
 }
 const connectedSockets=new Map();
 // The long spans stay behind buildings. Only the ends overlap the socket lips.
-function drawPipeFittings(ctx,entity,size) {
-  const mask=connectedSockets.get(entity.id);
+function drawPipeFittings(ctx,entity,size,mask=connectedSockets.get(entity.id)) {
   if(!mask) return;
   for(const [i,[x,y]] of INDUSTRIAL_ART[entity.kind].ports.entries()) {
     if(!(mask&(1<<i))) continue;
     ctx.save();
     ctx.translate((x-16)*size/32,(y-16)*size/32);
-    ctx.rotate([Math.PI/2,0,Math.PI][i]);
+    ctx.rotate(entity.kind==='post'?[Math.PI/2,0,Math.PI][i]:i*Math.PI/4);
     const scale=size/208;
     ctx.scale(scale,scale);
+    if(entity.kind!=='post') {
+      ctx.drawImage(pipePart('collar'),-30,-24,46,48);
+      ctx.fillStyle='#ffb537';ctx.fillRect(-6,-16,4,32);
+    }
     ctx.drawImage(pipePart('tube'),-5,-16,27,32);
     ctx.drawImage(pipePart('collar'),-10,-16);
     ctx.restore();
@@ -1789,7 +1800,7 @@ function drawRefineryPipes(ctx,viewer,[left,top,right,bottom]) {
         Math.max(post.y,refinery.y)+margin<top||Math.min(post.y,refinery.y)-margin>bottom||
         !visibleEntity(viewer,refinery)) continue;
       connectedSockets.set(post.id,(connectedSockets.get(post.id)||0)|(1<<socket));
-      connectedSockets.set(refinery.id,1<<freeIndustrialSocket(refinery,post,0));
+      connectedSockets.set(refinery.id,1<<refinerySocket(refinery,post));
       industrialPipe(ctx,post,refinery,socket);
     }
   }
@@ -1883,7 +1894,13 @@ function drawConstructionGhost(ctx,t) {
   ctx.globalAlpha=.6;
   const sprite=shipSprite(human().civ,ui.mode.build,true,human().color);
   const size=structureSpriteSize(def);
-  ctx.imageSmoothingEnabled=false;ctx.drawImage(sprite,pos.x-size/2,pos.y-size/2,size,size);ctx.globalAlpha=1;
+  ctx.imageSmoothingEnabled=false;ctx.drawImage(sprite,pos.x-size/2,pos.y-size/2,size,size);
+  if(post) {
+    ctx.save();ctx.translate(pos.x,pos.y);
+    drawPipeFittings(ctx,{kind:ui.mode.build},size,1<<refinerySocket(pos,post));
+    ctx.restore();
+  }
+  ctx.globalAlpha=1;
 }
 function miniLayout() {
   const w=$('mini').clientWidth,h=$('mini').clientHeight;

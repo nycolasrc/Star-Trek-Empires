@@ -860,7 +860,9 @@ const STATION_ART = {
 
 // Four 104×104 RGBA frames in catalog order. Decode once, then use shipCache.
 const INDUSTRIAL_ART = Object.fromEntries(['post',...MINERAL_REFINERIES].map((kind,frame)=>
-  [kind,{frame,ports:[[16,29],[29,21.5],[3,21.5]]}]));
+  [kind,{frame,ports:kind==='post'?[[16,29],[29,21.5],[3,21.5]]:
+    // Clockwise from east. The connector is drawn only for an active link.
+    [[28,21.5],[26,26],[16,28],[6,26],[4,21.5],[6,7],[16,3],[26,7]]}]));
 let industrialPixels;
 function paintIndustrial(ctx,civ,kind) {
   industrialPixels??=atob('/*INDUSTRY_RGBA*/');
@@ -881,6 +883,25 @@ function paintIndustrial(ctx,civ,kind) {
     }
   }
   ctx.putImageData(image,0,0);
+  if(kind!=='post') {
+    // Remove the three fixed couplers from the shared industrial artwork.
+    const [dark,mid,light,edge]=CIVS[civ].hull;
+    ctx.clearRect(39,81,26,23);
+    for(const side of [0,1]) {
+      ctx.save();
+      if(side) {ctx.translate(104,0);ctx.scale(-1,1);}
+      ctx.clearRect(0,54,16,26);
+      ctx.fillStyle='#081526';ctx.fillRect(10,56,7,24);
+      ctx.fillStyle=dark;ctx.fillRect(11,57,5,20);
+      ctx.fillStyle=mid;ctx.fillRect(11,58,4,15);
+      ctx.fillStyle=light;ctx.fillRect(11,58,3,11);
+      ctx.fillStyle=edge;ctx.fillRect(11,58,4,2);
+      ctx.restore();
+    }
+    ctx.fillStyle='#0b1c31';ctx.fillRect(39,81,26,10);
+    ctx.fillStyle=mid;ctx.fillRect(40,82,24,6);
+    ctx.fillStyle=light;ctx.fillRect(41,82,22,2);
+  }
 }
 const hasStationArt=kind=>(kind==='spaceport'||kind==='base')||Object.hasOwn(STATION_ART,kind)||Object.hasOwn(INDUSTRIAL_ART,kind);
 
