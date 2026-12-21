@@ -316,19 +316,33 @@ const CAMPAIGNS = [
 
 class Sectors {
   constructor(step=512) { this.step=step; this.cells=new Map(); this.queries=new Map(); }
-  key(x,y) { return x + ':' + y; }
+  // Integer keys follow the same x-major order as box(), including negative margins.
+  key(x,y) { return x*16777216+y; }
   add(entity) {
     if(this.queries.size) this.queries.clear();
+    this.sortedKeys=null;
+    if(this.coarse) this.coarse.add(entity);
     const key=this.key(Math.floor(entity.x/this.step),Math.floor(entity.y/this.step));
     if (!this.cells.has(key)) this.cells.set(key,[]);
     this.cells.get(key).push(entity);
   }
   box(x0,y0,x1,y1) {
-    const result=[];
-    for (let x=Math.floor(x0/this.step);x<=Math.floor(x1/this.step);x++) {
-      for (let y=Math.floor(y0/this.step);y<=Math.floor(y1/this.step);y++) {
+    const result=[],s=this.step;
+    const left=Math.floor(x0/s),right=Math.floor(x1/s),top=Math.floor(y0/s),bottom=Math.floor(y1/s);
+    if((right-left+1)*(bottom-top+1)>Math.max(128,this.cells.size*2)) {
+      // At strategic zoom, visit occupied cells only, preserving simulation order.
+      this.sortedKeys??=Array.from(this.cells.keys()).sort((a,b)=>a-b);
+      for(const key of this.sortedKeys) {
+        const x=Math.round(key/16777216);
+        if(x<left) continue;
+        if(x>right) break;
+        const y=key-this.key(x,0);
+        if(y>=top&&y<=bottom) result.push(...this.cells.get(key));
+      }
+    } else for(let x=left;x<=right;x++) {
+      for(let y=top;y<=bottom;y++) {
         const cell=this.cells.get(this.key(x,y));
-        if (cell) result.push(...cell);
+        if(cell) result.push(...cell);
       }
     }
     return result;
@@ -336,7 +350,11 @@ class Sectors {
   // Read-only candidates shared by nearby ships until the index is rebuilt.
   candidates(point,radius) {
     const {x,y}=point,s=this.step;
-    const key=[Math.floor((x-radius)/s),Math.floor((y-radius)/s),Math.floor((x+radius)/s),Math.floor((y+radius)/s)].join(',');
+    const a=Math.floor((x-radius)/s),b=Math.floor((y-radius)/s);
+    const c=Math.floor((x+radius)/s),d=Math.floor((y+radius)/s);
+    // Pack four 12-bit cell coordinates for common queries without allocating strings.
+    const key=a>=-2048&&b>=-2048&&c<2048&&d<2048?
+      ((a*4096+b)*4096+c)*4096+d:[a,b,c,d].join(',');
     let list=this.queries.get(key);
     if(!list) {
       list=this.near(point,radius);

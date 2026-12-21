@@ -524,7 +524,12 @@ function drawWorld() {
   drawSectors(ctx,0,0,game.size);
   if(ui.worldStars) drawStellarBodies(ctx,thin,[left,top,right,bottom]);
   const wholeMap=left<=0&&top<=0&&right>=game.size&&bottom>=game.size;
-  const seen=wholeMap?game.planets:
+  // At strategic zoom reuse the minimap's discovery list, including allied
+  // observations, instead of testing thousands of hidden planets per frame.
+  const wide=game.size>=262144&&(right-left)*(bottom-top)>game.size*game.size*.08;
+  const chart=wide?miniWorlds(p):game.planets;
+  const seen=wholeMap?chart:wide?chart.filter(body=>body.x>=left-310&&body.x<=right+310&&
+    body.y>=top-310&&body.y<=bottom+310):
     runtime.staticGrid.box(Math.max(0,left-310),Math.max(0,top-310),Math.min(game.size,right+310),Math.min(game.size,bottom+310));
   const nearby=wholeMap?[...game.buildings,...game.units]:
     runtime.dynamicGrid.box(Math.max(0,left-465),Math.max(0,top-465),Math.min(game.size,right+465),Math.min(game.size,bottom+465));

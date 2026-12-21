@@ -702,6 +702,45 @@ function blockingBody(from,to,clearance=18,structures=[]) {
   const dx=to.x-from.x, dy=to.y-from.y;
   const length2=dx*dx+dy*dy;
   if(length2<1) return null;
+  if(length2>4096*4096&&game.size>=262144) {
+    // Walk strips along the dominant axis. Each planet is tested at most
+    // once per leg, even for diagonal crossings of the largest maps.
+    const grid=runtime.staticGrid;
+    if(!grid.coarse) {
+      grid.coarse=new Sectors(4096);
+      for(const cell of grid.cells.values()) for(const body of cell) grid.coarse.add(body);
+    }
+    const coarse=grid.coarse,step=coarse.step;
+    let hit=null,limit=Infinity;
+    function test(body) {
+      const x=body.x-from.x,y=body.y-from.y;
+      const t=(x*dx+y*dy)/length2;
+      if(t<.001||t>.999||t>=limit) return;
+      if((x-dx*t)**2+(y-dy*t)**2<(body.r+clearance)**2) {
+        limit=t;
+        hit=body;
+      }
+    }
+    for(const star of game.stars) test(star);
+    for(const structure of structures) test(structure);
+    const horizontal=Math.abs(dx)>=Math.abs(dy);
+    const a=horizontal?from.x:from.y,b=horizontal?from.y:from.x;
+    const da=horizontal?dx:dy,db=horizontal?dy:dx;
+    const margin=MAX_PLANET_RADIUS+clearance;
+    const sign=Math.sign(da),end=Math.floor((a+da+sign*margin)/step);
+    for(let i=Math.floor((a-sign*margin)/step);i!==end+sign;i+=sign) {
+      const t0=((sign>0?i:i+1)*step-a-sign*margin)/da;
+      if(t0>limit) break;
+      const t1=t0+(step+2*margin)/Math.abs(da);
+      const y0=b+db*Math.max(0,t0),y1=b+db*Math.min(1,t1);
+      const last=Math.floor((Math.max(y0,y1)+margin)/step);
+      for(let j=Math.floor((Math.min(y0,y1)-margin)/step);j<=last;j++) {
+        const cell=coarse.cells.get(horizontal?coarse.key(i,j):coarse.key(j,i));
+        if(cell) for(const body of cell) test(body);
+      }
+    }
+    return hit;
+  }
   const steps=Math.max(1,Math.ceil(Math.sqrt(length2)/455));
   const checked=new Set();
   let closest=null, first=Infinity;
@@ -2492,7 +2531,9 @@ function explore(unit) {
     bestScore=distance;
   }
   if(!best) {
-    const index=p.explored.findIndex((seen,i)=>!seen&&!explored(i));
+    // Native typed-array search skips whole stretches of explored space.
+    let index=p.explored.indexOf(0);
+    while(index>=0&&maps.length>1&&explored(index)) index=p.explored.indexOf(0,index+1);
     if(index<0) {
       if(unit.autoScout==='explore'||p.human&&unit.autoScout==='autoScan'&&
         !game.planets.some(planet=>canSurveyPlanet(p.id,planet))) unit.autoScout=false;
@@ -3281,7 +3322,8 @@ function updateEvent() {
 }
 // Share the pathfinding budget between simultaneous fleet orders.
 function fleetRouteBudget(flights) {
-  if(game.units.length<=80) return null;
+  const budget=game.size>=262144?32:80;
+  if(game.units.length<=budget) return null;
   const pending=new Map();
   let count=0;
   for(const ship of game.units) {
@@ -3292,9 +3334,9 @@ function fleetRouteBudget(flights) {
     pending.get(ship.owner).push(ship);
     count++;
   }
-  if(count<=80) return null;
+  if(count<=budget) return null;
   const deferred=new Set();
-  const quota=Math.ceil(80/pending.size);
+  const quota=Math.ceil(budget/pending.size);
   for(const ships of pending.values()) for(let i=quota;i<ships.length;i++) deferred.add(ships[i]);
   return deferred;
 }

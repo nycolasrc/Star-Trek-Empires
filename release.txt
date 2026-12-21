@@ -1,1 +1,1 @@
-Nova opção Recursos infinitos em Recursos iniciais para jogadores e IA, também nas partidas em rede. Os quatro estoques exibem ∞.
+Otimizações para Fronteira do Infinito e Além do Horizonte. Rotas longas de frotas em lotes menores e menos trabalho ao afastar a câmera.
