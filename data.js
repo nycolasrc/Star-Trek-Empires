@@ -43,7 +43,8 @@ const WORLD = [
   ['Minúsculo',4096,20,35],['Pequeno',8192,40,70],['Médio',12288,80,130],
   ['Grande',16384,140,220],['Gigante',24576,250,400],['Colossal',32768,450,700],
   ['Titânico',49152,850,1300],['Intergaláctico',65536,1450,2200],
-  ['Superaglomerado',98304,2100,3000],['Horizonte Cósmico',131072,2900,4100],['Universo Profundo',196608,4000,5600]
+  ['Superaglomerado',98304,2100,3000],['Horizonte Cósmico',131072,2900,4100],['Universo Profundo',196608,4000,5600],
+  ['Fronteira do Infinito',262144,5400,7500],['Além do Horizonte',327680,6800,9400]
 ];
 const PLANET_DENSITIES = [[.72,'Baixa'],[1,'Normal'],[1.3,'Alta']];
 const RICH_MAP_DENSITY = 1.28;

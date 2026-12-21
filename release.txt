@@ -1,1 +1,1 @@
-Vida base dos muros aumentada de 570 para 1140 HP e dos portões de 620 para 1240 HP. Escudos mantidos.
+Dois novos tamanhos de mapa após Universo Profundo. Fronteira do Infinito tem 262.144 unidades por lado e Além do Horizonte tem 327.680.
