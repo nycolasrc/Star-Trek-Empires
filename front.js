@@ -70,7 +70,7 @@ function fields(settings=lobby,prefix='opt-') {
     ['size','Tamanho',WORLD.map(([name,size],index)=>[index,name+' · '+number(size)])],
     ['density','Densidade planetária',PLANET_DENSITIES],
     ['deposits','Reservas planetárias',[[.60,'Escassas'],[1,'Padrão'],[1.65,'Abundantes']]],
-    ['initial','Recursos iniciais',[[.55,'Reduzidos'],[1,'Padrão'],[2.35,'Abundantes']]],
+    ['initial','Recursos iniciais',[[.55,'Reduzidos'],[1,'Padrão'],[2.35,'Abundantes'],[UNLIMITED_INITIAL,'Recursos infinitos']]],
     ['stage','Estágio inicial',range(4,i=>[i+1,'Estágio '+(i+1)])],
     ['maxStage','Estágio máximo',range(4,i=>[i+1,'Estágio '+(i+1)])],
     ['pop','Teto populacional',[50,100,150,200,300,500,1000].map(n=>[n,number(n)])],

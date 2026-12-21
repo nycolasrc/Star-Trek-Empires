@@ -23,7 +23,7 @@ const REPLICA_HISTORY=240;
 const html=path.join(content,'meridiano-estelar.html');
 const core=new vm.Script(['data','simulation','stellar','meteors','walls','game-modes','ai','lan-actions']
   .map(name=>fs.readFileSync(path.join(content,name+'.js'),'utf8')).join('\n')+
-  '\nglobalThis.engine={restore:s=>{game=s;initRuntime();rebuildSectors();updateVision();updateLogistics();return game},flushWarpDiscovery,createGame,generateGalaxy,generateCaptureZones,moveMapPreviewPoint,startPlacements:START_PLACEMENTS,zoneLayouts:ZONE_LAYOUTS,tick,applyLanAction,ally,visibleEntity,fogAt,known,fogCellSize:FOG_SIZE,activeScanner,scanProgress,planetAt,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
+  '\nglobalThis.engine={restore:s=>{game=s;initRuntime();rebuildSectors();updateVision();updateLogistics();return game},flushWarpDiscovery,createGame,generateGalaxy,generateCaptureZones,moveMapPreviewPoint,startPlacements:START_PLACEMENTS,zoneLayouts:ZONE_LAYOUTS,tick,applyLanAction,ally,visibleEntity,fogAt,known,fogCellSize:FOG_SIZE,activeScanner,scanProgress,planetAt,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,unlimitedInitial:UNLIMITED_INITIAL,mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
 const template=vm.createContext();
 core.runInContext(template);
 const {defaults,colors,civilizations,teams,mapSizes,modeSettings,extraModes,startPlacements,zoneLayouts}=template.engine;
@@ -36,7 +36,7 @@ const settingOptions={
   reconnect:[2,5,10,'pause','ai'],
   map:['frontier','core','islands','void','rich','hostile','quadrants','random'],
   startPlacement:startPlacements.map(([id])=>id),zoneLayout:zoneLayouts.map(([id])=>id),
-  size:Array.from({length:mapSizes},(_,index)=>index),density:[.72,1,1.3],deposits:[.6,1,1.65],initial:[.55,1,2.35],
+  size:Array.from({length:mapSizes},(_,index)=>index),density:[.72,1,1.3],deposits:[.6,1,1.65],initial:[.55,1,2.35,template.engine.unlimitedInitial],
   stage:[1,2,3,4],maxStage:[1,2,3,4],pop:[50,100,150,200,300,500,1000],speed:[.7,1,1.5,2],difficulty:[0,1,2,3],
   victory:['conquest','domination','economy','science',...extraModes.map(([id])=>id),'sandbox'],visibility:['hidden','explored','full'],peace:[0,3,8,15,-1]
 };

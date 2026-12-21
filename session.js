@@ -32,10 +32,10 @@ function refreshMarket(message) {
     showNoticeDialog('Centro Comercial','O câmbio exige um Centro Comercial próprio e operacional.');return;
   }
   const content=$('modalContent');
-  content.querySelector('.market-balance strong').textContent=number(player.bank[1]);
+  content.querySelector('.market-balance strong').textContent=stockLabel(player.bank[1]);
   for(const row of book.children) {
     const resource=Number(row.dataset.marketResource);
-    row.querySelector('[data-market-stock]').textContent=number(player.bank[resource])+' em estoque';
+    row.querySelector('[data-market-stock]').textContent=stockLabel(player.bank[resource])+' em estoque';
     row.querySelector('[data-market-price]').textContent='Cotação base '+number(game.marketPrices[resource]);
     for(const button of row.querySelectorAll('button')) {
       const buy=button.dataset.direction==='buy',price=marketQuote(resource,buy,player);
@@ -71,7 +71,7 @@ function resultTabContent(tab,player) {
   const stats=player.battle??newBattleStats(player);
   const research=Object.values(player.tech).filter(Boolean).length;
   if(tab==='economy') return resultMetrics([['Total entregue',number(player.totalDelivered)],
-    ...RES.map((resource,index)=>[resource.name+' em estoque',number(player.bank[index])])])+
+    ...RES.map((resource,index)=>[resource.name+' em estoque',stockLabel(player.bank[index])])])+
     '<h3 class="result-section-title">Entregas registradas por recurso</h3>'+
     resultMetrics(RES.map((resource,index)=>[resource.name,number(stats.delivered[index])]));
   if(tab==='military') return resultMetrics([
@@ -681,7 +681,7 @@ function showDiplomacy() {
     $('tributeHint').textContent=hint;
     panel.querySelectorAll('[data-stock]').forEach(el=>{
       const left=remaining[el.dataset.stock];
-      el.textContent=number(left);
+      el.textContent=stockLabel(left);
       el.classList.toggle('short',left<0);
     });
     for(const el of panel.querySelectorAll('[data-resource]')) {
@@ -750,7 +750,7 @@ function showAlliance(owner) {
   const menu=$('modal').querySelector('.diplomacy-menu');
   menu.refreshStock=()=>{
     const p=human(),market=hasMarket(p),ready=market&&hasCost(p,ALLIANCE_PRICE);
-    menu.querySelectorAll('[data-stock]').forEach((el,i)=>el.textContent='Estoque '+number(p.bank[i]));
+    menu.querySelectorAll('[data-stock]').forEach((el,i)=>el.textContent='Estoque '+stockLabel(p.bank[i]));
     menu.querySelector('[data-status]').textContent=!market?'Construa um Centro Comercial.':ready?'A aliança começará após o pagamento.':'Estoque insuficiente para esta proposta.';
     menu.querySelector('[data-pay]').disabled=!ready;
   };

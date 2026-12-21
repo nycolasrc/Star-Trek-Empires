@@ -1087,17 +1087,17 @@ function refreshHud(force=false) {
     const upkeepLabel=formatSupplyRate(upkeep)+'/min';
     const income=p.production.rates[1];
     const net=Math.round(income-upkeep);
-    const netLabel=(net<0?'−':net>0?'+':'')+number(Math.abs(net))+'/min';
+    const netLabel=game.config.initial===UNLIMITED_INITIAL?RES[1].short:(net<0?'−':net>0?'+':'')+number(Math.abs(net))+'/min';
     const shortage=p.supplyCoverage<.999||p.bank[1]===0;
     const low=net<0&&p.bank[1]<-net/2;
     const status=shortage?' · Suprimentos esgotados.'+(p.supplyCoverage<.999?' Operárias em serviço.':''):low?' · Reserva baixa.':'';
     const supplyTitle='Suprimentos · Entrada estimada '+formatSupplyRate(income)+'/min · Manutenção '+upkeepLabel+status;
     const stockAmount=value=>'<b style="--stock-chars:'+value.length+'">'+value+'</b>';
     const stock=p.bank.map((value,index)=>index===1?'<div id="stockSupply" class="stock-item supply-stock'+(shortage?' supply-shortage':low?' supply-low':'')+
-      '" title="'+supplyTitle+'">'+gem(index)+stockAmount(number(value))+
+      '" title="'+supplyTitle+'">'+gem(index)+stockAmount(stockLabel(value))+
       '<small><span class="visually-hidden">Suprimentos</span><span class="supply-rate"'+(net>0?' data-surplus':'')+' style="--stock-chars:'+netLabel.length+'">'+netLabel+'</span></small></div>':
       '<div class="stock-item'+(index===2&&value<=0?' supply-shortage':'')+'" title="'+RES[index].name+' · Produção estimada '+formatSupplyRate(p.production.rates[index])+'/min">'+
-      gem(index)+stockAmount(number(value))+'<small>'+RES[index].short+'</small></div>').join('')+
+      gem(index)+stockAmount(stockLabel(value))+'<small>'+RES[index].short+'</small></div>').join('')+
       '<div class="stock-item'+(used+reserved>=cap?' pop-warning':'')+'" id="popStat" title="'+capTitle+'"><span class="gem population-gem" style="--gem:#f3c98d" aria-hidden="true"></span>'+
       stockAmount(used+'/'+cap)+'<small>População</small></div>';
     updateMarkup($('stock'),stock);

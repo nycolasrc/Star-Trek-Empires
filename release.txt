@@ -1,1 +1,1 @@
-Estrelas proporcionais ao número de participantes ativos. Cada região inicial recebe uma estrela do mesmo tipo, com distâncias equilibradas e proteção contra pulsos nas bases.
+Nova opção Recursos infinitos em Recursos iniciais para jogadores e IA, também nas partidas em rede. Os quatro estoques exibem ∞.

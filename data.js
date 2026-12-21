@@ -124,6 +124,8 @@ const STARTING_CAPACITY = 10;
 const HANGAR_CAPACITY = 5;
 const REFINERY_PIPE_RANGE = 420;
 const EXTRACTION_PIPE_LIMIT = 3;
+const UNLIMITED_INITIAL = -1;
+const stockLabel = value => game.config.initial===UNLIMITED_INITIAL?'∞':number(value);
 const STARTING_RESOURCES = [430,325,60,0];
 const HOME_DEPOSITS = [2600,4500,650,0];
 const PLANET_DEPOSITS = [2500,3600,1500,850];

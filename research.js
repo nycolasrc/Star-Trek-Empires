@@ -245,7 +245,7 @@ function refreshResearch() {
   }
   $('researchSubtitle').textContent=BUILD[building.kind].name+' · Estágio '+ROMAN_STAGES[player.stage-1]+' de '+ROMAN_STAGES[game.config.maxStage-1];
   updateMarkup($('researchStock'),RES.map((resource,index)=>'<span title="'+resource.name+'">'+gem(index)+
-    '<b>'+number(player.bank[index])+'</b> <span>'+resource.short+'</span></span>').join(''));
+    '<b>'+stockLabel(player.bank[index])+'</b> <span>'+resource.short+'</span></span>').join(''));
   const nodes=researchNodes(building,player).map(node=>{
     const cost=technologyCost(player,node);
     const [state,label,task]=technologyState(building,player,node,cost);

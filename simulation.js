@@ -232,7 +232,7 @@ function createGame(config, slots, mission=null) {
   const players=generated.starts.map(({slot,x,y})=>{
     const random=seeded(hash(config.seed+'civilização'+slot.id));
     const startingBonus=isAdmiralAI({human:slot.control==='human',difficulty:Number(slot.difficulty)})?1.3:1;
-    const initial=STARTING_RESOURCES.map(amount=>Math.round(amount*config.initial*startingBonus));
+    const initial=config.initial===UNLIMITED_INITIAL?EMPTY_RES():STARTING_RESOURCES.map(amount=>Math.round(amount*config.initial*startingBonus));
     const civ=slot.civ<0?Math.floor(random()*CIVS.length):slot.civ;
     const color=COLORS[slot.colorId-1]??slot.color??CIVS[civ].theme;
     return {id:slot.id,name:slot.name,civ,color,team:Number(slot.team),
@@ -291,6 +291,17 @@ function migrateDomination() {
   }
   game.config.dominationRule='survey';
 }
+// Keep the array interface for AI, upkeep, warp, trade and production.
+// A finite read value survives JSON and LAN snapshots. No transaction can
+// deplete the stock, and initRuntime restores these properties after loading.
+function unlimitedBank() {
+  const bank=EMPTY_RES();
+  for(let i=0;i<bank.length;i++) {
+    Object.defineProperty(bank,i,{enumerable:true,get:()=>Number.MAX_SAFE_INTEGER,set(){}});
+  }
+  return bank;
+}
+
 function initRuntime() {
   migrateDomination();
   if(game.config.victory==='economy') game.economicTarget??=economicGoal();
@@ -320,6 +331,7 @@ function initRuntime() {
     runtime.entities.set(entity.id,entity);
   }
   for(const p of game.players) {
+    if(game.config.initial===UNLIMITED_INITIAL) p.bank=unlimitedBank();
     p.surveys??={};
     p.battle??=newBattleStats(p);
     p.supplyCoverage??=1;
