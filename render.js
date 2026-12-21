@@ -202,7 +202,7 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
   const station=structure&&hasStationArt(kind);
   const defenseYard=structure&&kind==='shipyard';
   const hangar=structure&&kind==='hangar';
-  const sprite=canvas(structure&&(kind==='lab'||INDUSTRIAL_ART[kind])?104:hangar?96:kind==='apollo'?88:structure&&kind==='base'?160:station||defenseYard||kind==='worker'||kind==='science'||kind==='scout'||kind==='anchor'||kind==='satellite'?64:40),ctx=sprite.getContext('2d');
+  const sprite=canvas(station&&kind!=='base'?104:hangar?96:kind==='apollo'?88:structure&&kind==='base'?160:station||defenseYard||kind==='worker'||kind==='science'||kind==='scout'||kind==='anchor'||kind==='satellite'?64:40),ctx=sprite.getContext('2d');
   const [shadow,mid,light,edge]=CIVS[civ].hull;
   const glow=CIVS[civ].engine;
   const mark=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
@@ -215,7 +215,7 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
   } else if(hangar) {
     paintHangar(ctx,civ);
   } else if(station) {
-    paintStation(ctx,civ,kind,fleetColor);
+    paintStation(ctx,civ,kind);
   } else if(defenseYard) {
     paintDefenseYard(ctx,civ,fleetColor);
   } else if(!structure&&kind==='worker') {
@@ -1812,20 +1812,52 @@ function drawRefineryPipes(ctx,viewer,[left,top,right,bottom]) {
     }
   }
 }
-function drawBioPipe(ctx,base,center,color,preview=false) {
+// One reusable sleeve per civilization, rotated to match each of the six sockets.
+const bioPipeCache=new Map();
+function bioPipeSprite(civ) {
+  if(bioPipeCache.has(civ)) return bioPipeCache.get(civ);
+  const pipe=canvas(BIO_SOCKET_RADIUS,24),g=pipe.getContext('2d');
+  const {hull:[shadow,mid,light,edge],engine}=CIVS[civ];
+  const rect=(x,y,w,h,color)=>{g.fillStyle=color;g.fillRect(x,y,w,h);};
+  const end=pipe.width-14;
+  const steel=g.createLinearGradient(0,2,0,22);
+  for(const [offset,color] of [[0,shadow],[.18,edge],[.38,light],[.67,mid],[.92,shadow],[1,mid]]) steel.addColorStop(offset,color);
+  rect(15,4,end-15,16,'#050d1c');
+  rect(15,5,end-15,13,steel);
+  rect(15,9,end-15,6,shadow);
+  rect(15,10,end-15,3,engine);
+  rect(15,10,end-15,1,'#dbfff7');
+  for(let x=44;x<end-20;x+=20) {
+    rect(x,3,6,18,'#061026');
+    rect(x+1,4,4,16,steel);
+    rect(x+1,5,1,12,light);
+  }
+  for(const x of [63,end-17]) {
+    rect(x-8,2,16,20,'#071124');
+    rect(x-7,3,14,18,steel);
+    rect(x-4,0,8,24,shadow);
+    rect(x-3,1,6,21,steel);
+    rect(x-3,8,6,8,shadow);
+    rect(x-2,9,4,5,engine);
+  }
+  bioPipeCache.set(civ,pipe);
+  return pipe;
+}
+function drawBioPipe(ctx,base,center,preview=false) {
+  const sleeve=bioPipeSprite(faction(base.owner).civ);
   ctx.save();
   ctx.globalAlpha=preview?.55:center.build<1?.7:1;
-  ctx.beginPath();ctx.moveTo(base.x,base.y);ctx.lineTo(center.x,center.y);
-  ctx.lineWidth=21;ctx.strokeStyle='#0a1926';ctx.stroke();
-  ctx.lineWidth=15;ctx.strokeStyle='#38716b';ctx.stroke();
-  ctx.lineWidth=7;ctx.strokeStyle=color;ctx.stroke();
+  ctx.translate(base.x,base.y);
+  ctx.rotate(Math.atan2(center.y-base.y,center.x-base.x));
+  ctx.imageSmoothingEnabled=view.zoom<1;
+  ctx.drawImage(sleeve,0,-12,dist(base,center),24);
   ctx.restore();
 }
 function drawBioPipes(ctx,owner,[left,top,right,bottom]) {
   for(const center of game.buildings) {
     if(center.kind!=='bio'||!alive(center)||center.x<left-280||center.x>right+280||center.y<top-280||center.y>bottom+280) continue;
     const base=bioStation(center);
-    if(base&&visibleEntity(owner,base)&&visibleEntity(owner,center)) drawBioPipe(ctx,base,center,faction(center.owner).color);
+    if(base&&visibleEntity(owner,base)&&visibleEntity(owner,center)) drawBioPipe(ctx,base,center);
   }
 }
 function drawWallField(ctx,a,b,color,preview=false) {
@@ -1868,7 +1900,7 @@ function drawConstructionGhost(ctx,t) {
     valid=Boolean(socket);
     if(socket) {
       pos=socket;
-      drawBioPipe(ctx,at(socket.base),socket,human().color,true);
+      drawBioPipe(ctx,at(socket.base),socket,true);
     }
   } else valid=placementAllowed(owner,ui.mode.build,pos);
   if(ui.mode.build==='watch'&&human().tech.watch_orbit) {

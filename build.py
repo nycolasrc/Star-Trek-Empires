@@ -12,9 +12,10 @@ assets = root / 'assets'
 industry = (assets / 'industry.rgba').read_bytes()
 assert len(industry) == 4 * 104 * 104 * 4
 javascript = javascript.replace('/*INDUSTRY_RGBA*/', b64encode(industry).decode('ascii'))
-institute = (assets / 'institute.rgba').read_bytes()
-assert len(institute) == 104 * 104 * 4
-javascript = javascript.replace('/*INSTITUTE_RGBA*/', b64encode(institute).decode('ascii'))
+for name in ('institute', 'bio', 'market', 'spaceport'):
+    frame = (assets / (name + '.rgba')).read_bytes()
+    assert len(frame) == 104 * 104 * 4, name
+    javascript = javascript.replace('/*' + name.upper() + '_RGBA*/', b64encode(frame).decode('ascii'))
 
 def data_url(path, mime):
     encoded = b64encode(path.read_bytes()).decode('ascii')

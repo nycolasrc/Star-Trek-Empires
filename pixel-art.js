@@ -789,58 +789,6 @@ const STATION_LIGHTS = {
   refinery_rare:['#472a5d','#a465ba',RES[3].color]
 };
 
-const STATION_EQUIPMENT = {
-  dish:['..@..','..o..','aoooa','a@@@a','.aaa.'],
-  sensors:['o.o.o','a@a@a','a@a@a','o.o.o'],
-  garden:['.ooo.','oao@o','oaoao','o@oao','.ooo.'],
-  cells:['oo.oo','o@.o@','aa.aa','oo.oo'],
-  dock:['@...@','a.o.a','a.o.a','a...a','o@@@o'],
-  freight:['ao.oa','a@.oa','ao.@a','ao.oa'],
-  core:['.ooo.','oa@ao','o@@@o','oa@ao','.ooo.'],
-  beacon:['.@.','oao','.o.'],
-  ore:['aa.aa','a@.a@','oo.oo','a@.a@','aa.aa'],
-  intake:['oo...oo','aao.oaa','.o@.@o.','..@.@..','...o...','..ooo..'],
-  furnace:['.ooo.','oaoao','oa@ao','oaoao','oa@ao','oaoao','.ooo.'],
-  separator:['.aaa.','ao.oa','a.@.a','ao.oa','.aaa.']
-};
-// Decks are [center X, center Y, width, height, hull, equipment].
-const STATION_ART = {
-  bio:[
-    {rails:[[[7,21],[16,9],[25,21],[7,21]],[[16,21],[16,27]]],
-      decks:[[16,26,10,7,'bar','beacon'],[7,21,12,13,'ring','garden'],[25,21,12,13,'ring','garden'],
-        [16,10,15,15,'ring','garden']]},
-    {rails:[[[6,10],[8,21],[16,25],[24,21],[26,10]],[[6,10],[16,15],[26,10]]],
-      decks:[[16,23,15,11,'keel','garden'],[7,13,11,17,'wing','garden'],[25,13,11,17,'swept','garden'],
-        [16,12,8,8,'keel','beacon']]},
-    {rails:[[[8,7],[23,7],[23,24],[8,24],[8,7]],[[8,7],[23,24]]],
-      decks:[[8,8,13,13,'block','cells'],[23,8,12,10,'block','garden'],[9,24,13,10,'block','garden'],
-        [23,22,16,17,'block','cells']]},
-    {rails:[[[4,17],[9,10],[16,9],[23,10],[28,17]],[[6,19],[16,25],[26,19]]],
-      decks:[[7,14,11,15,'swept','garden'],[25,14,11,15,'wing','garden'],[16,23,15,14,'keel','garden'],
-        [16,9,8,9,'keel','beacon']]},
-    {rails:[[[8,10],[24,22]],[[24,10],[8,22]]],
-      decks:[[8,10,13,13,'ring','garden'],[24,10,13,13,'ring','garden'],[8,22,13,13,'ring','garden'],
-        [24,22,13,13,'ring','garden'],[16,16,8,8,'ring','beacon']]}
-  ],
-  market:[
-    {rails:[[[5,8],[5,24],[27,24],[27,8],[5,8]],[[5,16],[27,16]]],
-      decks:[[6,8,9,10,'bar','dock'],[26,8,9,10,'bar','dock'],[6,24,9,10,'bar','dock'],[26,24,9,10,'bar','dock'],
-        [16,16,22,10,'bar','freight']]},
-    {rails:[[[6,8],[16,12],[26,8]],[[6,24],[16,20],[26,24]],[[6,16],[26,16]]],
-      decks:[[16,8,10,9,'keel','sensors'],[16,24,10,9,'keel','freight'],
-        [16,16,15,9,'block','freight'],[7,16,12,24,'wing','dock'],[25,16,12,24,'swept','dock']]},
-    {rails:[[[7,7],[24,7],[24,24],[7,24],[7,7]],[[7,15],[24,15]]],
-      decks:[[10,7,18,9,'block','freight'],[24,8,12,13,'block','dock'],[8,23,13,13,'block','dock'],
-        [23,25,15,9,'block','freight'],[8,15,10,10,'block','beacon']]},
-    {rails:[[[5,22],[11,22],[21,10],[27,10]],[[7,9],[25,24]]],
-      decks:[[6,22,11,16,'swept','dock'],[26,10,11,16,'wing','dock'],[7,8,9,10,'keel','freight'],
-        [25,25,10,9,'keel','freight'],[16,16,15,16,'keel','freight']]},
-    {rails:[[[4,16],[8,7],[16,4],[24,7],[28,16],[24,25],[16,28],[8,25],[4,16]],[[4,16],[28,16]]],
-      decks:[[7,11,9,11,'ring','dock'],[25,11,9,11,'ring','dock'],[8,24,10,9,'ring','freight'],
-        [24,24,10,9,'ring','freight'],[16,6,11,8,'ring','freight'],[16,17,17,15,'ring','freight']]}
-  ]
-};
-
 // Four 104×104 RGBA frames in catalog order. Decode once, then use shipCache.
 const INDUSTRIAL_ART = Object.fromEntries(['post',...MINERAL_REFINERIES].map((kind,frame)=>
   [kind,{frame,ports:kind==='post'?[[16,29],[29,21.5],[3,21.5]]:
@@ -886,35 +834,10 @@ function paintIndustrial(ctx,civ,kind) {
     ctx.fillStyle=light;ctx.fillRect(41,82,22,2);
   }
 }
-const hasStationArt=kind=>(kind==='lab'||kind==='spaceport'||kind==='base')||Object.hasOwn(STATION_ART,kind)||Object.hasOwn(INDUSTRIAL_ART,kind);
-
-function paintSpaceport(mark,[shadow,mid,light,edge],engine,accent) {
-  // A stepped roof over one recessed bay, with an open approach at the bottom.
-  mark(2,10,28,18,'#101925');
-  mark(4,9,24,17,shadow);
-  mark(7,14,18,13,'#091221');
-  mark(9,18,14,9,'#182639');
-  mark(11,18,10,1,mid);
-  mark(5,5,22,8,shadow);
-  mark(8,3,16,2,shadow);
-  mark(6,5,20,3,light);
-  mark(5,8,22,4,mid);
-  mark(3,12,26,3,light);
-  mark(4,14,24,1,accent);
-  for(const x of [8,13,18,23]) mark(x,8,1,4,shadow);
-
-  for(const x of [4,25]) {
-    mark(x,15,3,12,mid);
-    mark(x,16,1,9,light);
-    mark(x+1,18,1,2,engine);
-    mark(x,26,3,1,edge);
-  }
-  mark(7,15,18,1,shadow);
-  mark(8,24,16,1,'#304458');
-  for(const x of [8,22]) for(const y of [20,23,26]) mark(x,y,2,1,'#ffca78');
-  mark(12,28,8,1,shadow);
-  mark(14,28,4,1,engine);
-}
+const stationFrames={
+  lab:'/*INSTITUTE_RGBA*/',bio:'/*BIO_RGBA*/',market:'/*MARKET_RGBA*/',spaceport:'/*SPACEPORT_RGBA*/'
+};
+const hasStationArt=kind=>kind==='base'||Object.hasOwn(stationFrames,kind)||Object.hasOwn(INDUSTRIAL_ART,kind);
 
 // The 160px command art is shared by static portraits and tactical animation.
 const commandPeriods = [3, 4, 8, 6, 5];
@@ -1349,17 +1272,22 @@ function paintHangar(ctx,civ) {
 
 // Preserve the approved Federation sprite. Tint armor and emissive pixels
 // separately when the sprite is first added to the ship cache.
-let institutePixels;
-function paintInstitute(ctx,civ) {
-  institutePixels??=atob('/*INSTITUTE_RGBA*/');
+const stationPixels=new Map();
+function paintStation(ctx,civ,kind) {
+  if(INDUSTRIAL_ART[kind]) return paintIndustrial(ctx,civ,kind);
+  if(!stationPixels.has(kind)) stationPixels.set(kind,atob(stationFrames[kind]));
+  const source=stationPixels.get(kind);
   const frame=ctx.createImageData(104,104),pixels=frame.data;
-  for(let i=0;i<pixels.length;i++) pixels[i]=institutePixels.charCodeAt(i);
+  for(let i=0;i<pixels.length;i++) pixels[i]=source.charCodeAt(i);
   if(civ!==0) {
     const ramp=['#04091a',...CIVS[civ].hull,'#ffffff'].map(rgb);
     const glow=rgb(CIVS[civ].engine);
     for(let i=0;i<pixels.length;i+=4) {
       if(!pixels[i+3]) continue;
       const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+      // Keep vegetation, illuminated shops and hazard markings recognizable.
+      if(kind==='bio'&&g>b+12&&g>r+10) continue;
+      if((kind==='market'||kind==='spaceport')&&r>b+28&&r>g) continue;
       if(g-r>65 && b-g<55) {
         for(let k=0;k<3;k++) pixels[i+k]=glow[k]*g/255;
       } else {
@@ -1370,80 +1298,4 @@ function paintInstitute(ctx,civ) {
     }
   }
   ctx.putImageData(frame,0,0);
-}
-
-function paintStation(ctx,civ,kind,fleetColor) {
-  if(kind==="lab") return paintInstitute(ctx,civ);
-  if(INDUSTRIAL_ART[kind]) return paintIndustrial(ctx,civ,kind);
-  const {hull,engine}=CIVS[civ], [shadow,mid,light,edge]=hull;
-  const cell=canvas(32),art=cell.getContext('2d');
-  const mark=(x,y,w,h,color)=>{
-    art.fillStyle=color;
-    art.fillRect(Math.round(x),Math.round(y),w,h);
-  };
-  ctx.imageSmoothingEnabled=false;
-  if(kind==='spaceport') {
-    paintSpaceport(mark,hull,engine,fleetColor??engine);
-    ctx.drawImage(cell,0,0,ctx.canvas.width,ctx.canvas.height);
-    return;
-  }
-  const {rails,decks,ports}=STATION_ART[kind][civ];
-  const [well,display,signal]=STATION_LIGHTS[kind];
-  function paintRail(points,width,color) {
-    for(const [index,[x,y]] of points.slice(1).entries()) {
-      const [fromX,fromY]=points[index];
-      const distance=Math.max(Math.abs(x-fromX),Math.abs(y-fromY));
-      for(let step=0;step<=distance;step++) {
-        mark(fromX+(x-fromX)*step/distance-(width-1)/2,fromY+(y-fromY)*step/distance-(width-1)/2,width,width,color);
-      }
-    }
-  }
-  // Fill whole pixels sampled inside the contour so diagonal metal stays crisp.
-  function face(x,y,w,h,shape,color) {
-    art.beginPath();
-    for(const [dx,dy] of STATION_HULLS[shape]) art.lineTo(x+dx*w/8,y+dy*h/8);
-    art.closePath();
-    art.fillStyle=color;
-    for(let py=Math.floor(y-h/2);py<y+h/2;py++) {
-      for(let px=Math.floor(x-w/2);px<x+w/2;px++) {
-        if(art.isPointInPath(px+.5,py+.5)) art.fillRect(px,py,1,1);
-      }
-    }
-  }
-  for(const points of rails) paintRail(points,4,shadow);
-  for(const points of rails) {
-    paintRail(points,2,ports?signal:light);
-    paintRail(points,1,ports?display:mid);
-    for(const [x,y] of points) mark(x,y,1,1,engine);
-  }
-  for(const [x,y,w,h,shape,equipment] of decks) {
-    face(x,y,w,h,shape,'#101925');
-    face(x,y,w-1,h-1,shape,shadow);
-    face(x,y-.55,w-2,h-2,shape,light);
-    face(x,y+.5,w-3,h-4,shape,ports?display:mid);
-    face(x,y,w-5,h-5,shape,well);
-
-    const rows=STATION_EQUIPMENT[equipment];
-    const scale=w>=15&&h>=15?2:1;
-    const left=Math.floor(x-rows[0].length*scale/2),top=Math.floor(y-rows.length*scale/2);
-    const palette={o:display,a:fleetColor??signal,'@':'#f4fff0'};
-    for(const [dy,row] of rows.entries()) {
-      for(const [dx,pixel] of [...row].entries()) {
-        if(pixel!=='.') mark(left+dx*scale,top+dy*scale,scale,scale,palette[pixel]);
-      }
-    }
-    if(w>=13&&h>=12) {
-      mark(x-3,y+h/2-3,6,1,shadow);
-      mark(x-2,y+h/2-2,2,1,edge);
-      mark(x+1,y+h/2-2,1,1,engine);
-      mark(x-2,y-h/2+2,4,1,edge);
-    }
-  }
-  for(const [x,y] of ports||[]) {
-    mark(x-3,y-3,6,6,shadow);
-    mark(x-2,y-2,4,4,light);
-    mark(x-2,y-2,3,3,well);
-    mark(x-1,y-1,2,2,signal);
-  }
-  ctx.drawImage(cell,0,0,ctx.canvas.width,ctx.canvas.height);
 }
