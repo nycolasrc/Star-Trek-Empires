@@ -441,7 +441,7 @@ function economicFacilitySummary(entity,player) {
 }
 function warpCrystalMetric(entities) {
   if(!entities.some(entity=>!entity.structure&&UNIT[entity.kind].warpSpeed)) return '';
-  const rate=sum(entities.filter(entity=>entity.warp==='cruise').map(entity=>warpCrystalRate(entity.travelSpeed||0)));
+  const rate=sum(entities.filter(entity=>entity.warp==='cruise').map(entity=>warpCrystalRate(entity.travelSpeed||0,faction(entity.owner))));
   const amount=rate>0&&rate<.01?'<0,01':rate.toLocaleString('pt-BR',{maximumFractionDigits:2});
   return selectionMetric('crystals',null,'Consumo de cristais em dobra',(rate>0?'−':'')+amount+'/s',
     'Consumo de cristais em dobra: '+amount+' por segundo');
@@ -1013,7 +1013,7 @@ function updateWarpControl(entities) {
 function updateWarpControlLabel(factor,varied=false) {
   const speed=warpSpeedForFactor(factor);
   const label=varied?'Dobra variável':'Dobra '+formatWarpFactor(speed);
-  const cost=warpCrystalRate(speed).toLocaleString('pt-BR',{maximumFractionDigits:2});
+  const cost=warpCrystalRate(speed,human()).toLocaleString('pt-BR',{maximumFractionDigits:2});
   $('warpLimitValue').textContent=label;
   const hint=varied?label:label+' · até '+cost+' cristais/s por nave em cruzeiro';
   $('warpLimit').setAttribute('aria-valuetext',hint);

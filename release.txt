@@ -1,1 +1,1 @@
-Otimizações para Fronteira do Infinito e Além do Horizonte. Rotas longas de frotas em lotes menores e menos trabalho ao afastar a câmera.
+Eficiência de dobra na Base Militar a partir do estágio IV. Reduz pela metade o consumo de cristais energéticos em dobra para naves individuais e frotas.

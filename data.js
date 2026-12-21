@@ -251,6 +251,7 @@ const TECH = {
   orbital_logistics:{name:'Logística orbital',time:26,cost:[105,60,45,10],stage:2,requires:'planetary_patrol',description:'Reduz em 50% a manutenção de suprimentos em órbita planetária. Sondas também recebem o desconto ao orbitar instalações próprias ou aliadas.'},
   production_line:{name:'Linha de montagem militar',time:26,cost:[130,90,85,15],stage:2,description:'Reduz em 12% o tempo de produção de naves na Base Militar.'},
   fire_control:{name:'Ciclo de disparo avançado',time:32,cost:[185,116,105,34],stage:3,requires:'production_line',description:'As naves de combate disparam 15% mais rápido.'},
+  warp_efficiency:{name:'Eficiência de dobra',time:60,cost:[450,350,500,250],stage:4,description:'Reduz em 50% o consumo de cristais energéticos de todas as suas naves durante a dobra, inclusive em formação.'},
   targeting:{name:'Mira de longo alcance',time:25,cost:[125,65,75,12],stage:2,description:'Aumenta em 15% o alcance das plataformas defensivas.'},
   guided_missiles:{name:'Mísseis teleguiados',time:30,cost:[145,95,100,24],stage:3,description:'Equipe as plataformas defensivas com mísseis que acompanham o alvo e causam 20% a mais de dano no impacto.'},
   dual_beam:{name:'Feixe duplo',time:120,cost:[1800,1200,1500,1000],stage:4,description:'Todas as Torres Laser podem atingir dois alvos distintos ao mesmo tempo, com 50 de dano base por segundo no primeiro e 35 no segundo (70%).'},
@@ -282,7 +283,7 @@ const RESEARCH_FACILITIES = {
   bio:['biology','satellite_collectors','biosynthesis','satellite_armor','satellite_assembly'],
   market:['trade_logistics','market_clearance','market_integration','trade_contracts'],
   spaceport:['reverse_engineering_1','tug_warp','reverse_engineering_2','tractor_range_3','tractor_range_4','reverse_engineering_4'],
-  shipyard:['production_line','fire_control'],
+  shipyard:['production_line','fire_control','warp_efficiency'],
   lab:[...FORTIFICATION_TECHS,'scan_calibration','engine','sensor','warp','scan_automation','fleet_maneuvers','stellar_mapping','deep_space_survey','warp_network','combat_warp'],
   laserTower:['dual_beam'],
   turret:['targeting','guided_missiles','defense_grid']

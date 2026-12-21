@@ -830,9 +830,9 @@ function warpUnlocked(owner) {
 const canWarp = unit => Boolean(UNIT[unit.kind]?.warpSpeed&&
   (unit.kind==='mothership'?game.config.victory==='sudden':warpUnlocked(unit.owner)));
 const warpFactor = speed => clamp(10*speed/MAX_WARP_SPEED,0,10);
-function warpCrystalRate(speed) {
+function warpCrystalRate(speed,player) {
   const factor=warpFactor(speed);
-  return factor*(.30+.02*Math.max(0,factor-1));
+  return factor*(.30+.02*Math.max(0,factor-1))*(player.tech.warp_efficiency ? .5 : 1);
 }
 const turnDelta = (from,to) => Math.atan2(Math.sin(to-from),Math.cos(to-from));
 function navigate(unit,goal,dt,stop=6,formation=null) {
@@ -883,7 +883,7 @@ function navigate(unit,goal,dt,stop=6,formation=null) {
   }
   const {tech}=player;
   if(!formation&&unit.warp==='idle'&&unit.autoWarp&&canWarp(unit)&&remaining>920&&game.time>=unit.warpReady&&
-    player.bank[2]>=warpCrystalRate(warpSpeed(unit))*dt) {
+    player.bank[2]>=warpCrystalRate(warpSpeed(unit),player)*dt) {
     unit.warp='charge';
     unit.warpTime=tech.warp_network?.48:.7;
   }
@@ -915,7 +915,7 @@ function navigate(unit,goal,dt,stop=6,formation=null) {
   const previous=isWarp&&formation?formation.travelSpeed:unit.travelSpeed||0;
   unit.travelSpeed=previous+clamp(speedGoal*turnFactor-previous,-slowDown*dt,acceleration*dt);
   if(isWarp) {
-    const fuel=warpCrystalRate(unit.travelSpeed)*dt;
+    const fuel=warpCrystalRate(unit.travelSpeed,player)*dt;
     if(player.bank[2]<fuel) {
       cancelWarp(unit);
       unit.travelSpeed=0;
@@ -978,7 +978,7 @@ function planCombatFormation(ships,dt) {
   const assembled=ships.every(ship=>dist(ship,positions.get(ship.id))<=4);
   const ready=ships.every(ship=>ship.autoWarp&&canWarp(ship));
   const warpLimit=ready?Math.min(...ships.map(ship=>warpSpeed(ship)*stellarSpeedFactor(ship))):0;
-  const mayWarp=!pilot.current.formationAlign&&ready&&player.bank[2]>=warpCrystalRate(warpLimit)*dt*ships.length;
+  const mayWarp=!pilot.current.formationAlign&&ready&&player.bank[2]>=warpCrystalRate(warpLimit,player)*dt*ships.length;
   let phase=mayWarp&&ships.every(ship=>ship.warp===pilot.warp)?pilot.warp:'idle';
   let left=phase==='idle'?0:pilot.warpTime;
   if(phase==='charge'||phase==='decel') {
@@ -1014,7 +1014,7 @@ function planCombatFormation(ships,dt) {
     if(!formationPathClear(ship,next,walls)) return null;
     positions.set(ship.id,next);
   }
-  if(phase==='cruise') player.bank[2]-=warpCrystalRate(speed)*dt*ships.length;
+  if(phase==='cruise') player.bank[2]-=warpCrystalRate(speed,player)*dt*ships.length;
   return {positions,translation:{x,y,phase,left,speed,angle:Math.atan2(y,x),finished:fraction===1&&settled}};
 }
 
@@ -1075,7 +1075,8 @@ function updateFlightFormations(dt) {
     // Ships that cannot make the same jump continue under their individual orders.
     if(!pending&&!compact) continue;
     const impulse=Math.min(...ships.map(ship=>unitSpeed(ship)*stellarSpeedFactor(ship)));
-    if(!pending&&(!mayWarp||faction(ships[0].owner).bank[2]<warpCrystalRate(warpLimit)*dt*ships.length)) continue;
+    const owner=faction(ships[0].owner);
+    if(!pending&&(!mayWarp||owner.bank[2]<warpCrystalRate(warpLimit,owner)*dt*ships.length)) continue;
     const cruising=ships.every(ship=>ship.warp==='cruise');
     const braking=ships.every(ship=>ship.warp==='decel');
     const charging=ships.every(ship=>ship.warp==='charge');
