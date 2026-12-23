@@ -462,7 +462,7 @@ const GROWTH_WORLDS=[
 ];
 const GROWTH_CLASSES=['frigate','tactical','cruiser','heavy','flagship'];
 const GROWTH_BOOSTS={hull:'Casco +25%',regen:'Regen. HP +0,2%/s',shield:'Escudo +25%',power:'Dano +20%',drive:'Impulso +15%',range:'Alcance +10%',rate:'Cadência +10%'};
-const GROWTH_RANKS=5;
+const GROWTH_RANKS=10;
 function growthWorlds(planets) {
   const homes=new Map();
   const free=planets.filter(w=>w.startFor==null).sort((a,b)=>a.r-b.r);

@@ -1,1 +1,1 @@
-No Crescimento, o nível e o XP pertencem ao jogador. Cada nível rende um ponto, independentemente do tamanho da frota. A destruição de um planeta toca um único aviso.
+No Crescimento, cada um dos sete atributos da frota pode evoluir até o nível 10.
