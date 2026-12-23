@@ -1,1 +1,1 @@
-No Crescimento, melhore a regeneração de HP da frota. Após 15 segundos fora de combate, recupere de 1% a 2% do casco máximo por segundo.
+No Crescimento, a barra superior começa com o nível e o XP da nave, seguidos pela contagem da frota.

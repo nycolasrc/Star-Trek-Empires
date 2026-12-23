@@ -1655,9 +1655,8 @@ function growthStock(p) {
   const u=fleet.find(x=>ui.selected.has(x.id))||fleet.reduce((a,b)=>!a||progress(b)>progress(a)?b:a,null);
   if(!u)return '';
   const cap=u.level===game.config.growthLimit,max=growthCost(u.level);
-  return '<span>'+growthIcon('fleet')+'<b>'+fleet.length+'/'+(game.config.growthFleet||'∞')+'</b><small>Naves</small></span>'+
-  '<span>'+growthIcon('evolve')+'<b>'+fleet.reduce((best,x)=>Math.max(best,x.level),0)+'</b><small>Maior nível</small></span>'+
-  '<div class="xpBand" title="XP da primeira nave selecionada ou da mais próxima de subir de nível"><div>'+safe(unitName(p.civ,u.kind))+' · Nv. '+u.level+'<b>'+(cap?'Máximo':Number(u.xp.toFixed(1))+' / '+max+' XP')+'</b></div><progress max="'+max+'" value="'+(cap?max:u.xp)+'"></progress></div>';
+  return '<div class="xpBand" title="XP da primeira nave selecionada ou da mais próxima de subir de nível"><div>'+safe(unitName(p.civ,u.kind))+' · Nv. '+u.level+'<b>'+(cap?'Máximo':Number(u.xp.toFixed(1))+' / '+max+' XP')+'</b></div><progress max="'+max+'" value="'+(cap?max:u.xp)+'"></progress></div>'+
+    '<span>'+growthIcon('fleet')+'<b>'+fleet.length+'/'+(game.config.growthFleet||'∞')+'</b><small>Naves</small></span>';
 }
 function growthPanel(p,fleet) {
   const panel=$('growthPanel'),points=p.attributePoints||0;
