@@ -1781,6 +1781,7 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 }
 #growthPanel strong{flex:0 0 13%;color:#ffce87;background:#302339;text-transform:uppercase}
 #growthPanel svg{width:19px;height:19px;flex:none;color:#98daff}
+#growthPanel [data-growth=regen] svg{color:#66ffc2}
 #growthPanel [data-growth=hull] svg{color:#86edba}
 #growthPanel [data-growth=rate] svg{color:#ffd38b}
 #growthPanel [data-growth=power] svg{color:#ff9790}

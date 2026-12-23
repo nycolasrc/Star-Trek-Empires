@@ -3221,7 +3221,7 @@ function recover(entity,dt) {
   if(entity.level) {
     const idle=outOfCombat(entity);
     if(idle>=5) entity.shield=Math.min(entity.maxShield,entity.shield+dt*5*(1+.02*(entity.level-1)));
-    if(idle>=15) entity.hp=Math.min(entity.maxHp,entity.hp+dt*.01*entity.maxHp);
+    if(idle>=15) entity.hp=Math.min(entity.maxHp,entity.hp+dt*(.01+.002*(entity.boosts?.regen||0))*entity.maxHp);
     return;
   }
   const p=faction(entity.owner);
