@@ -142,6 +142,11 @@ function scuttleSelection() {
   refreshHud(true);
   return true;
 }
+function groupPlanet(index) {
+  const id=game.groups[index]?.planet;
+  return id==null?null:planetAt(id);
+}
+const groupPlanetName=planet=>known(human().id,planet)>=2?planet.name:'Sinal desconhecido';
 function controlGroup(index) {
   const ids=game.groups[index];
   return Array.isArray(ids)?ids.map(at).filter(entity=>alive(entity)&&entity.owner===human().id):[];
@@ -150,8 +155,15 @@ function renderControlGroups(civ,selection) {
   const bar=$('controlGroups');
   const groups=range(9,offset=>controlGroup(String(offset+1)));
   const markup=groups.map((members,offset)=>{
-    if(!members.length) return '';
     const index=offset+1;
+    const planet=groupPlanet(index);
+    if(planet) {
+      const label=safe('Grupo '+index+shortcutHint('recall'+index)+' · '+groupPlanetName(planet)+' · Duplo clique para centralizar');
+      return '<button class="control-group" data-group="'+index+'" aria-label="'+label+'" title="'+label+'">'+
+        '<span class="group-key" aria-hidden="true">'+index+'</span><span class="group-icons" aria-hidden="true">'+
+        '<canvas data-group-planet="'+index+'" data-world-id="'+safe(String(planet.id))+'" width="40" height="40"></canvas></span></button>';
+    }
+    if(!members.length) return '';
     const types=new Map();
     for(const {kind,structure} of members) {
       if(!types.has(kind)) types.set(kind,{kind,structure,count:0});
@@ -167,6 +179,15 @@ function renderControlGroups(civ,selection) {
   const focused=bar.contains(document.activeElement)?document.activeElement.dataset.group:null;
   bar.hidden=!markup;
   if(updateMarkup(bar,markup)) {
+    for(const icon of bar.querySelectorAll('[data-group-planet]')) {
+      const planet=groupPlanet(icon.dataset.groupPlanet);
+      const ctx=icon.getContext('2d');
+      if(known(human().id,planet)>=2) ctx.drawImage(planetSprite(planet,renderTime),0,0,40,40);
+      else {
+        ctx.strokeStyle='#91abca';ctx.lineWidth=2;circle(ctx,20,20,15);ctx.stroke();
+        ctx.fillStyle='#cce6ff';ctx.font='bold 21px monospace';ctx.fillText('?',14,27);
+      }
+    }
     for(const icon of bar.querySelectorAll('[data-group-icon]')) {
       const ctx=icon.getContext('2d');
       ctx.imageSmoothingEnabled=false;
@@ -176,7 +197,9 @@ function renderControlGroups(civ,selection) {
   }
   for(const button of bar.children) {
     const members=groups[Number(button.dataset.group)-1];
-    const active=String(members.length===selection.length&&members.every(entity=>ui.selected.has(entity.id)));
+    const planet=groupPlanet(button.dataset.group);
+    const active=String(planet?ui.planet===planet.id:
+      ui.planet==null&&members.length===selection.length&&members.every(entity=>ui.selected.has(entity.id)));
     if(button.getAttribute('aria-pressed')!==active) button.setAttribute('aria-pressed',active);
   }
 }

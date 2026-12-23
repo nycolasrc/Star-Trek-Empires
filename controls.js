@@ -614,26 +614,40 @@ function togglePause() {if(!isLanGame()) {ui.paused=!ui.paused;refreshHud(true);
 function toggleRoutes() {ui.routes=!ui.routes;refreshHud(true);}
 function focusBase() {focusPoint(firstBase()||human());}
 function saveControlGroup(index) {
-  const members=new Set(selectedEntities().map(entity=>entity.id));
+  // A planet can be inspected while workers remain selected for orders.
+  const planet=ui.planet==null?null:planetAt(ui.planet);
+  const members=new Set(planet?[]:selectedEntities().map(entity=>entity.id));
   for(const [key,ids] of Object.entries(game.groups)) {
+    if(planet) {
+      if(ids?.planet===planet.id) delete game.groups[key];
+      continue;
+    }
+    if(!Array.isArray(ids)) continue;
     if(key===index) continue;
     const remaining=ids.filter(id=>!members.has(id));
     if(remaining.length) game.groups[key]=remaining;
     else delete game.groups[key];
   }
-  if(members.size) game.groups[index]=[...members];
+  if(planet) game.groups[index]={planet:planet.id};
+  else if(members.size) game.groups[index]=[...members];
   else delete game.groups[index];
   ui.lastGroup=null;
-  toast('Grupo '+index+(members.size?' salvo · '+members.size+(members.size===1?' unidade.':' unidades.'):' liberado.'));
+  toast('Grupo '+index+(planet?' salvo · '+groupPlanetName(planet):members.size?' salvo · '+members.size+(members.size===1?' unidade.':' unidades.'):' liberado.'));
   refreshHud(true);
 }
 function recallGroup(index,append=false) {
+  const planet=groupPlanet(index);
   const group=controlGroup(index);
-  if(!group.length) return;
+  if(!planet&&!group.length) return;
   const time=performance.now();
   const repeated=ui.lastGroup?.index===index&&time-ui.lastGroup.time<450;
   ui.lastGroup={index,time};
   closeQuick();setMode(null);
+  if(planet) {
+    keepSelectionFor(planet);
+    if(repeated) focusPoint(planet);
+    return;
+  }
   setSelection(append?[...new Set([...selectedEntities(),...group])]:group);
   if(repeated) focusPoint({x:sum(group.map(e=>e.x))/group.length,y:sum(group.map(e=>e.y))/group.length});
 }

@@ -414,8 +414,14 @@ function loadSnapshot(text) {
       game=candidate;
       initRuntime();rebuildSectors();updateVision();updateLogistics();
       const assigned=new Set();
-      const groups={};
+      const groups={},assignedPlanets=new Set();
       for(let index=1;index<=9;index++) {
+        const planet=groupPlanet(index);
+        if(planet&&!assignedPlanets.has(planet.id)) {
+          groups[index]={planet:planet.id};
+          assignedPlanets.add(planet.id);
+          continue;
+        }
         const members=controlGroup(index).filter(entity=>{
           if(assigned.has(entity.id)) return false;
           assigned.add(entity.id);

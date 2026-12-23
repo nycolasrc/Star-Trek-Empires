@@ -1,1 +1,1 @@
-Refino de precisão no estágio III. Os bônus de velocidade de refino agora são 18%, 34%, 46% e 58%, sem alterar o rendimento.
+Guarde planetas com Ctrl + 1 a 9. Pressione o número para selecionar e duas vezes para centralizar a câmera.
