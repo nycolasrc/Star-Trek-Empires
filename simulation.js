@@ -313,6 +313,14 @@ function unlimitedBank() {
 }
 
 function initRuntime() {
+  if(game.config.victory==='growth') for(const p of game.players) {
+    p.attributePoints??=0;
+    p.attributes??={};
+    for(const u of game.units) if(u.owner===p.id&&u.points) {
+      p.attributePoints+=u.points;
+      delete u.points;
+    }
+  }
   migrateDomination();
   if(game.config.victory==='economy') game.economicTarget??=economicGoal();
   game.config.meteors??=Boolean(game.config.events);

@@ -462,7 +462,7 @@ const GROWTH_WORLDS=[
 ];
 const GROWTH_CLASSES=['frigate','tactical','cruiser','heavy','flagship'];
 const GROWTH_BOOSTS={hull:'Casco +25%',shield:'Escudo +25%',power:'Dano +20%',drive:'Impulso +15%',range:'Alcance +10%'};
-const GROWTH_POLICIES={manual:'Manual',evolve:'Evoluir',clone:'Replicar',boost:'Fortalecer'};
+const GROWTH_RANKS=5;
 function growthWorlds(planets) {
   const homes=new Map();
   const free=planets.filter(w=>w.startFor==null).sort((a,b)=>a.r-b.r);
@@ -487,7 +487,9 @@ function growthCost(level) {
   return 1300+80*(level-30);
 }
 function growthShip(owner,x,y) {
-  return Object.assign(addUnit(owner,'frigate',x,y),{level:1,xp:0,points:0,boosts:{},policy:'manual',boostChoice:'power'});
+  const ship=Object.assign(addUnit(owner,'frigate',x,y),{level:1,xp:0,boosts:{...faction(owner).attributes}});
+  growthStats(ship);
+  return ship;
 }
 function growthStats(ship) {
   const base=unitState(ship.owner,ship.kind,ship.x,ship.y,ship.id),n=ship.level-1,b=ship.boosts;
@@ -504,50 +506,62 @@ function growthCanClone(owner) {
   const limit=game.config.growthFleet;
   return !limit||population(owner)<limit;
 }
-function growthSpend(ship,choice) {
-  if(!ship.points) return false;
-  if(choice==='evolve') {
-    const next=GROWTH_CLASSES[GROWTH_CLASSES.indexOf(ship.kind)+1];
-    if(!next) return false;
-    ship.kind=next;
-    ship.nav=null;
-  } else if(choice==='clone') {
-    if(!growthCanClone(ship.owner)) return false;
+function growthFleet(owner) {
+  return (runtime.nextIndex>0?unitsOf(owner):game.units).filter(u=>u.owner===owner&&u.level&&alive(u));
+}
+function growthAction(owner,{choice,ships=[]}) {
+  if(game.config.victory!=='growth'||typeof choice!=='string'||!Array.isArray(ships)) return false;
+  const p=faction(owner),a=at(ships[0]),b=at(ships[1]);
+  const valid=u=>alive(u)&&u.owner===owner&&u.level;
+  if(choice==='merge') {
+    if(!valid(a)||!valid(b)||a===b||a.kind!==b.kind) return false;
+    const index=GROWTH_CLASSES.indexOf(a.kind);
+    if(index<0||!GROWTH_CLASSES[index+1]) return false;
+    const [keep,other]=b.level>a.level||b.level===a.level&&b.xp>a.xp?[b,a]:[a,b];
+    keep.kind=GROWTH_CLASSES[index+1];
+    keep.nav=null;
+    growthStats(keep);
+    // Remove the second hull without awarding a kill or recording a combat loss.
+    other.hp=0;
+    reindex();
+    return true;
+  }
+  if(!(p.attributePoints>0)) return false;
+  if(choice==='clone') {
+    if(!valid(a)||!growthCanClone(owner)) return false;
     const angle=game.nextId*2.4;
-    const pos=navigablePoint(ship.x+55*Math.cos(angle),ship.y+55*Math.sin(angle));
-    const child=growthShip(ship.owner,pos.x,pos.y);
-    child.policy=ship.policy;
-    child.boostChoice=ship.boostChoice;
-    faction(ship.owner).battle.shipsBuilt++;
+    const pos=navigablePoint(a.x+55*Math.cos(angle),a.y+55*Math.sin(angle));
+    growthShip(owner,pos.x,pos.y);
+    p.battle.shipsBuilt++;
   } else if(Object.hasOwn(GROWTH_BOOSTS,choice)) {
-    ship.boosts[choice]=(ship.boosts[choice]||0)+1;
+    const rank=p.attributes[choice]||0;
+    if(rank>=GROWTH_RANKS) return false;
+    p.attributes[choice]=rank+1;
+    for(const u of growthFleet(owner)) {
+      u.boosts[choice]=(u.boosts[choice]||0)+1;
+      if(choice==='hull'||choice==='shield') growthStats(u);
+    }
   } else return false;
-  ship.points--;
-  growthStats(ship);
+  p.attributePoints--;
   return true;
 }
-function growthAuto(ship) {
-  const ai=!faction(ship.owner).human;
-  while(ship.points&&(ai||ship.policy!=='manual')) {
-    let choice=ship.policy;
-    if(ai) choice=(ship.level-ship.points+1)%3===2&&growthCanClone(ship.owner)?'clone':'evolve';
-    if(!growthSpend(ship,choice)&&!growthSpend(ship,ship.boostChoice)) break;
+function growComputerFleet(p) {
+  const fleet=growthFleet(p.id);
+  if(!fleet.length) return;
+  const first=fleet[0];
+  const key=['power','hull','shield','drive','range'].find(k=>(p.attributes[k]||0)<GROWTH_RANKS);
+  if(p.attributePoints) {
+    const boost=key&&(!growthCanClone(p.id)||fleet.length>=3&&((p.battle.shipsBuilt||0)+sum(Object.values(p.attributes)))%3===0);
+    growthAction(p.id,{choice:boost?key:'clone',ships:[first.id]});
   }
-}
-function growthAction(owner,action) {
-  if(game.config.victory!=='growth'||!Array.isArray(action.ships)) return false;
-  let changed=false;
-  for(const id of new Set(action.ships)) {
-    const ship=at(id);
-    if(!alive(ship)||ship.owner!==owner||!ship.level) continue;
-    if(typeof action.policy==='string'&&Object.hasOwn(GROWTH_POLICIES,action.policy)) {
-      ship.policy=action.policy;
-      if(typeof action.boost==='string'&&Object.hasOwn(GROWTH_BOOSTS,action.boost)) ship.boostChoice=action.boost;
-      growthAuto(ship);
-      changed=true;
-    } else if(typeof action.choice==='string'&&growthSpend(ship,action.choice)) changed=true;
+  if(fleet.length<4) return;
+  for(const kind of GROWTH_CLASSES.slice(0,-1)) {
+    const pair=fleet.filter(u=>u.kind===kind);
+    if(pair.length>=2) {
+      growthAction(p.id,{choice:'merge',ships:[pair[0].id,pair[1].id]});
+      break;
+    }
   }
-  return changed;
 }
 function awardGrowth(ship,xp) {
   const limit=game.config.growthLimit;
@@ -556,14 +570,13 @@ function awardGrowth(ship,xp) {
   while((!limit||ship.level<limit)&&ship.xp+1e-8>=growthCost(ship.level)) {
     ship.xp=Math.max(0,ship.xp-growthCost(ship.level));
     ship.level++;
-    ship.points++;
+    faction(ship.owner).attributePoints++;
   }
   if(ship.level===limit) ship.xp=0;
   if(prior===ship.level) return;
   growthStats(ship);
   ship.hp=Math.min(ship.maxHp,ship.hp+ship.maxHp*.15*(ship.level-prior));
-  growthAuto(ship);
-  if(ship.points) notifyPlayer(ship.owner,unitName(faction(ship.owner).civ,ship.kind)+' · Nível '+ship.level+' · '+ship.points+' melhoria(s) disponível(is).','survey');
+  notifyPlayer(ship.owner,'Frota · +'+(ship.level-prior)+' ponto(s) de atributo.','survey');
 }
 function bombard(ship,order,dt) {
   const w=planetAt(order.planet);
@@ -604,6 +617,7 @@ function bombard(ship,order,dt) {
   finish(ship);
 }
 function growthAI(p) {
+  growComputerFleet(p);
   p.aiNext=game.time+1.4+p.id*.07;
   const enemies=game.units.filter(u=>alive(u)&&hostile(p.id,u.owner));
   for(const ship of unitsOf(p.id)) {
