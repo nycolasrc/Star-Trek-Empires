@@ -31,7 +31,7 @@ function selectionMetric(icon,palette,label,value='',spoken=label+(value?' '+val
 function costText(cost) {
   return cost.map((amount,r)=>amount?RES[r].short+' '+number(amount):'').filter(Boolean).join(' · ');
 }
-const gem = r => '<span class="gem" style="--gem:'+RES[r].color+'" aria-hidden="true"'+
+const gem = (r,miners) => '<span class="gem"'+(miners===undefined?'':' data-miners="'+miners+'"')+' style="--gem:'+RES[r].color+'" aria-hidden="true"'+
   (r===1?'>'+RES[r].symbol:' data-mineral="'+r+'">')+'</span>';
 function costSummary(cost) {
   return '<span class="visually-hidden">'+safe(costText(cost))+'</span><span class="cost-items" aria-hidden="true">'+
@@ -919,11 +919,14 @@ function refreshThreatAlerts() {
   if(status.textContent!==message) status.textContent=message;
 }
 function refreshFleetTotals(owner) {
+  const miners=EMPTY_RES();
   let workers=0,scouts=0,merchants=0;
   const totals={worker:0,scout:0,satellite:0,science:0,apollo:0,anchor:0,combat:0};
   const fleet=runtime.nextIndex>0?unitsOf(owner):game.units;
   for(const unit of fleet) {
     if(unit.owner!==owner||!alive(unit)) continue;
+    const resource=assignedResource(unit);
+    if(resource!=null) miners[resource]++;
     const kind=UNIT[unit.kind]?.attack?'combat':unit.kind;
     if(Object.hasOwn(totals,kind)) totals[kind]++;
     if(!unit.current) {
@@ -947,6 +950,7 @@ function refreshFleetTotals(owner) {
     const value=counter.lastElementChild;
     if(value.textContent!==count) value.textContent=count;
   }
+  return miners;
 }
 const standingColor = player => /^#(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(player.color)?player.color:'#8295ab';
 function compactScoreboard(viewer,goal,unit,required,formatScore=number) {
@@ -1078,6 +1082,7 @@ function refreshHud(force=false) {
   if(ui.selected.size!==entities.length) ui.selected=new Set(entities.map(e=>e.id));
   renderControlGroups(p.civ,entities);
   renderProductionQueue(p);
+  const miners=refreshFleetTotals(p.id);
   if(!ui.holdPanel||force) {
     const used=population(p.id),reserved=queuedPopulation(p.id),cap=populationCapacity(p.id);
     const capTitle='População · '+used+' em atividade · '+reserved+' em fila · teto '+game.config.pop+
@@ -1093,11 +1098,12 @@ function refreshHud(force=false) {
     const status=shortage?' · Suprimentos esgotados.'+(p.supplyCoverage<.999?' Operárias em serviço.':''):low?' · Reserva baixa.':'';
     const supplyTitle='Suprimentos · Entrada estimada '+formatSupplyRate(income)+'/min · Manutenção '+upkeepLabel+status;
     const stockAmount=value=>'<b style="--stock-chars:'+value.length+'">'+value+'</b>';
+    const assignment=i=>' · Operárias atribuídas: '+miners[i];
     const stock=p.bank.map((value,index)=>index===1?'<div id="stockSupply" class="stock-item supply-stock'+(shortage?' supply-shortage':low?' supply-low':'')+
-      '" title="'+supplyTitle+'">'+gem(index)+stockAmount(stockLabel(value))+
+      '" title="'+supplyTitle+assignment(index)+'">'+gem(index,miners[index])+stockAmount(stockLabel(value))+
       '<small><span class="visually-hidden">Suprimentos</span><span class="supply-rate"'+(net>0?' data-surplus':'')+' style="--stock-chars:'+netLabel.length+'">'+netLabel+'</span></small></div>':
-      '<div class="stock-item'+(index===2&&value<=0?' supply-shortage':'')+'" title="'+RES[index].name+' · Produção estimada '+formatSupplyRate(p.production.rates[index])+'/min">'+
-      gem(index)+stockAmount(stockLabel(value))+'<small>'+RES[index].short+'</small></div>').join('')+
+      '<div class="stock-item'+(index===2&&value<=0?' supply-shortage':'')+'" title="'+RES[index].name+' · Produção estimada '+formatSupplyRate(p.production.rates[index])+'/min'+assignment(index)+'">'+
+      gem(index,miners[index])+stockAmount(stockLabel(value))+'<small>'+RES[index].short+'</small></div>').join('')+
       '<div class="stock-item'+(used+reserved>=cap?' pop-warning':'')+'" id="popStat" title="'+capTitle+'"><span class="gem population-gem" style="--gem:#f3c98d" aria-hidden="true"></span>'+
       stockAmount(used+'/'+cap)+'<small>População</small></div>';
     updateMarkup($('stock'),stock);
@@ -1176,7 +1182,6 @@ function refreshHud(force=false) {
     }
     paintCommandBrief();
   }
-  refreshFleetTotals(p.id);
   const cheatButton=$('cheatResources');
   cheatButton.hidden=game.config.cheats!==true;
   cheatButton.disabled=Boolean(p.defeated||game.result);

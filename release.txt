@@ -1,1 +1,1 @@
-Eficiência de dobra na Base Militar a partir do estágio IV. Reduz pela metade o consumo de cristais energéticos em dobra para naves individuais e frotas.
+Contadores na barra superior mostram quantas operárias estão atribuídas a cada recurso, inclusive durante a entrega.

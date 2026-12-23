@@ -2342,6 +2342,18 @@ function deliverCargo(unit,dt) {
   unit.mode='approach';
   return true;
 }
+// The HUD reads the same active assignment as the simulation, without
+// recalculating priorities or advancing the order during a delivery.
+function assignedResource(unit) {
+  const order=unit.current;
+  if(unit.kind!=='worker'||order?.type!=='gather') return null;
+  if(order.resource!=='auto') return order.resource;
+  if(unit.cargo>0 && unit.cargoType!=null) return unit.cargoType;
+  const preferred=order.preferredResource;
+  if(preferred!=null && planetAt(order.planet)?.reserves[preferred]>0) return preferred;
+  return order.selected??null;
+}
+
 function gather(unit,order,dt) {
   const planet=planetAt(order.planet);
   if(!planet) {finish(unit);return;}

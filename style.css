@@ -1657,3 +1657,31 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
   background:#413556;border-color:var(--accent);color:#fff;
 }
 .hud-top .hud-right .icon:active:not(:disabled){background:#19162a}
+
+/* Keep the original grid tracks and stock widths, even at four digits. */
+.stock-item .gem[data-miners] {
+  position:relative;
+  padding-bottom:9px;
+  font-size:14px;
+}
+.stock-item .gem[data-miners]::after {
+  content:"(" attr(data-miners) ")";
+  position:absolute;
+  bottom:0;
+  color:var(--gem);
+  font:700 10px/10px var(--console-display);
+  text-shadow:none;
+  white-space:nowrap;
+}
+.stock-item .gem[data-miners="0"]::after {opacity:.68}
+@media(max-width:720px){
+  .stock-item .gem[data-miners] {
+    display:flex;
+    align-items:center;
+    padding:0;
+    font-size:12px;
+    gap:2px;
+  }
+  .stock-item .gem[data-miners]::after {position:static;font-size:clamp(7px,24cqi,10px)}
+}
+.stock-item .gem[data-miners="1000"]::after {font-size:8px}
