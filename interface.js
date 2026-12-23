@@ -366,6 +366,7 @@ function openOperation(restore) {
   $('operation').classList.toggle('domination-mode',game.config.victory==='domination');
   const growth=game.config.victory==='growth';
   $('operation').classList.toggle('growth-mode',growth);
+  $('stock').setAttribute('aria-label',growth?'Frota e melhorias':'Recursos e população');
   $('stock').setAttribute('aria-label',growth?'Progresso da frota':'Recursos e população');
   if(growth) {ui.miniPlanets=true;updateMapLayerButtons();}
   if(!restore) toast(growth?'Crescimento · Clique com o botão direito em um planeta para atacar.':'Estação de Comando operacional.');
@@ -1635,12 +1636,31 @@ function growthReadings(s) {
     statsBar(cap?1:s.xp/cost,'#ffce82')+'<div class="growth-line"><span>Dano '+number(UNIT[s.kind].attack*growthDamage(s)*(faction(s.owner).civ===1?1.1:1))+
     '</span><span>Alcance '+number(combatRange(s))+'</span><span>Dobra '+formatWarpFactor(warpCapacity(s))+'</span></div>';
 }
+const growthSymbols={
+  fleet:'M12 2l6 13-6-3-6 3zM5 12l-4 9 7-3m11-6 4 9-7-3',
+  evolve:'M3 11l9-8 9 8M3 20l9-8 9 8',
+  worlds:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M5 10C-9 24 33 5 19 7',
+  range:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 1v6m0 10v6M1 12h6m10 0h6M11 12h2',
+  clone:'M7 7V3h14v14h-4M3 7h14v14H3zM10 10v8m-4-4h8',
+  boost:'M12 2l9 4v6q-1 6-9 10-8-4-9-10V6zM12 7v8m-4-4h8',
+  hull:'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10',
+  shield:'M12 2l9 4v6q-1 6-9 10-8-4-9-10V6zM12 6v12',
+  power:'M14 2L4 14h7l-1 8 10-13h-7z',
+  drive:'M4 4l7 8-7 8m9-16 7 8-7 8',
+  points:'M12 2l9 10h-5v9H8v-9H3z'
+};
+function growthIcon(key) {
+  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="'+growthSymbols[key]+'"/></svg>';
+}
 function growthStock(p) {
   const fleet=unitsOf(p.id).filter(alive),points=sum(fleet.map(u=>u.points));
   const best=fleet.reduce((n,u)=>Math.max(n,u.level),0);
-  return [['Frota',fleet.length+'/'+(game.config.growthFleet||'∞')],['Nível máx.',best],['Planetas',p.worldKills||0],['Abates',p.battle.shipsDestroyed]]
-    .map(([label,value])=>'<span><b>'+value+'</b>'+label+'</span>').join('')+
-    '<button data-upgrades '+(points?'class="ready"':'')+'>↑ '+points+' melhorias</button>';
+  return [['fleet','Naves',fleet.length+'/'+(game.config.growthFleet||'∞'),'Naves ativas / limite da frota'],
+    ['evolve','Maior nível',best,'Nível da sua nave mais avançada'],
+    ['worlds','Planetas',p.worldKills||0,'Planetas destruídos pela sua frota'],
+    ['range','Abates',p.battle.shipsDestroyed,'Naves inimigas destruídas']]
+    .map(([icon,label,value,hint])=>'<span title="'+hint+'">'+growthIcon(icon)+'<b>'+value+'</b><small>'+label+'</small></span>').join('')+
+    '<button data-upgrades title="Melhorar naves ou configurar evolução automática" '+(points?'class="ready"':'')+'>'+growthIcon('points')+'Melhorias <b>'+points+'</b></button>';
 }
 $('stock').addEventListener('click',event=>{
   if(!event.target.closest('[data-upgrades]')) return;
@@ -1653,25 +1673,43 @@ function showGrowth(ships) {
   const dialog=$('growthDialog'),p=human(),s=ships.find(u=>u.points)||ships[0];
   const next=GROWTH_CLASSES[GROWTH_CLASSES.indexOf(s.kind)+1];
   const options=(values,current)=>Object.entries(values).map(([key,label])=>'<option value="'+key+'"'+(key===current?' selected':'')+'>'+label+'</option>').join('');
-  const button=(id,title,subtitle,blocked=false)=>'<button data-growth="'+id+'"'+(!s.points||blocked?' disabled':'')+'>'+title+'<small>'+subtitle+'</small></button>';
-  dialog.innerHTML='<header><img alt="" src="'+shipPortrait(s,p)+'"><div><small>NÍVEL '+s.level+' · '+s.points+' MELHORIA(S)</small><h2>'+safe(unitName(p.civ,s.kind))+'</h2></div><button data-close aria-label="Fechar">×</button></header>'+
-    '<div class="growth-grid">'+button('evolve','Evoluir',next?safe(unitName(p.civ,next)):'Classe máxima',!next)+
-    button('clone','Replicar',growthCanClone(p.id)?safe(unitName(p.civ,'frigate'))+' · Nv. 1':'Frota cheia',!growthCanClone(p.id))+'</div>'+
-    '<label>Especialização<select id="growthBoost">'+options(GROWTH_BOOSTS,s.boostChoice)+'</select></label>'+
-    button('boost','Fortalecer','Aplicar à nave atual')+
-    '<hr><label>Automação · '+ships.length+' nave(s)<select id="growthPolicy">'+options(GROWTH_POLICIES,s.policy)+'</select></label>'+
-    '<p>O automático usa os pontos disponíveis e futuros. Se atingir o limite de classe ou frota, aplica a especialização selecionada.</p><button data-apply>Aplicar prioridade</button>';
+  const button=(id,title,subtitle,blocked=false)=>'<button data-growth="'+id+'"'+(!s.points||blocked?' disabled':'')+'>'+growthIcon(id)+'<strong>'+title+'</strong><small>'+subtitle+'</small></button>';
+  dialog.innerHTML='<header><img alt="" src="'+shipPortrait(s,p)+'"><div><h2>'+safe(unitName(p.civ,s.kind))+'</h2><small>Nível '+s.level+' · '+(s.points===1?'1 ponto disponível':s.points+' pontos disponíveis')+'</small></div><button data-close aria-label="Fechar">×</button></header>'+
+    '<p>'+(s.points?'Escolha uma melhoria para esta nave · 1 ponto por ação':'Destrua planetas para ganhar XP e receber 1 ponto por nível.')+'</p>'+
+    '<div class="growth-grid">'+button('evolve','Evoluir',next?'Mudar para '+safe(unitName(p.civ,next)):'Classe máxima',!next)+
+    button('clone','Replicar',growthCanClone(p.id)?'+1 '+safe(unitName(p.civ,'frigate'))+' de nível 1':'Frota cheia',!growthCanClone(p.id))+
+    button('boost','Fortalecer','Escolher atributo ▾')+'</div>'+
+    '<div id="growthStats" hidden>'+Object.entries(GROWTH_BOOSTS).map(([key,label])=>'<button data-growth="'+key+'">'+growthIcon(key)+label+'</button>').join('')+'</div>'+
+    '<details><summary>Automação · '+GROWTH_POLICIES[s.policy]+'</summary>'+
+    '<label>Prioridade<select id="growthPolicy">'+options(GROWTH_POLICIES,s.policy)+'</select></label>'+
+    '<label>Atributo<select id="growthBoost">'+options(GROWTH_BOOSTS,s.boostChoice)+'</select></label>'+
+    '<p>O automático usa os pontos atuais e futuros. Ao atingir o limite de classe ou de frota, fortalece o atributo escolhido.</p>'+
+    '<button data-apply>Aplicar a '+ships.length+(ships.length===1?' nave':' naves')+'</button></details>';
+  const toggle=dialog.querySelector('[data-growth="boost"]');
+  toggle.setAttribute('aria-expanded','false');
+  toggle.setAttribute('aria-controls','growthStats');
   dialog.onclick=event=>{
     const button=event.target.closest('button');
-    if(!button) return;
+    if(!button||button.disabled) return;
     if(button.hasAttribute('data-close')) {dialog.close();return;}
-    const boost=$('growthBoost').value,choice=button.dataset.growth;
-    const action=choice?{ships:[s.id],choice:choice==='boost'?boost:choice}:
-      {ships:ships.map(u=>u.id),policy:$('growthPolicy').value,boost};
+    const choice=button.dataset.growth;
+    if(choice==='boost') {
+      const panel=$('growthStats');
+      panel.hidden=!panel.hidden;
+      toggle.setAttribute('aria-expanded',String(!panel.hidden));
+      return;
+    }
+    const action=choice?{ships:[s.id],choice}:
+      {ships:ships.map(u=>u.id),policy:$('growthPolicy').value,boost:$('growthBoost').value};
     gameAction('growth',action,()=>growthAction(p.id,action));
-    dialog.close();
     refreshHud(true);
-    if(choice&&!isLanGame()&&alive(s)&&s.points) showGrowth(ships);
+    if(choice&&!isLanGame()&&alive(s)&&s.points) {
+      showGrowth(ships);
+      dialog.querySelector('[data-growth="'+(GROWTH_BOOSTS[choice]?'boost':choice)+'"]').classList.add('spent');
+    } else {
+      dialog.close();
+      $('stock').querySelector('[data-upgrades]')?.classList.add('spent');
+    }
   };
   ui.keys.clear();
   if(!dialog.open) dialog.showModal();

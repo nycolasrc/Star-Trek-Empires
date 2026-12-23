@@ -1,1 +1,1 @@
-Novo modo Crescimento. Destrua planetas, compartilhe XP e escolha entre evoluir, replicar ou fortalecer sua nave a cada nível.
+Crescimento ganhou uma barra de frota mais legível e um painel de melhorias com ícones e animações de clique.
