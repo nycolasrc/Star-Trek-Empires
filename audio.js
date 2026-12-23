@@ -7,6 +7,7 @@ const builtInSounds={
   survey:{url:'/*SURVEY_COMPLETE*/'},
   shortage:{url:'/*BLUE_ALERT*/'}
 };
+let planetSoundUntil=0;
 let lastCombatSound=-Infinity;
 let soundDatabase;
 const resultMusicUrl='/*RESULT_MUSIC*/';
@@ -28,6 +29,7 @@ function getSoundContext() {
   const AudioEngine=window.AudioContext||window.webkitAudioContext;
   if(AudioEngine&&(!audioContext||audioContext.state==='closed')) {
     audioContext=new AudioEngine();
+    planetSoundUntil=0;
     audioOutput=audioContext.createGain();
     audioOutput.gain.value=prefs.sound?1:0;
     audioOutput.connect(audioContext.destination);
@@ -124,16 +126,36 @@ const savedSounds=useSoundStore('readonly',store=>store.getAll()).then(records=>
   refreshSoundSettings();
 }).catch(()=>{});
 
+// Use one audio clock for local play and bursts of notices received over LAN.
 function playSound(type) {
-  if(!prefs.sound||!audioContext||audioContext.state!=='running') return false;
+  if(type===null||!prefs.sound||!audioContext||audioContext.state!=='running') return false;
   const time=audioContext.currentTime;
+  const planet=type==='planetDestroyed';
+  if(planet) {
+    if(time<planetSoundUntil) return false;
+    type='survey';
+    const effect=customSounds.get(type)??builtInSounds[type];
+    if(!effect.buffer&&effect.decoding&&!effect.failed) {
+      const context=audioContext;
+      planetSoundUntil=Infinity;
+      effect.decoding.catch(()=>null).then(()=>{
+        if(context!==audioContext) return;
+        effect.failed=!effect.buffer;
+        planetSoundUntil=0;
+        playSound('planetDestroyed');
+      });
+      return true;
+    }
+  }
   const buffer=customSounds.get(type)?.buffer??builtInSounds[type]?.buffer;
   if(buffer) {
     const source=audioContext.createBufferSource(),gain=audioContext.createGain();
     source.buffer=buffer;
     gain.gain.value=type==='survey' ? .4 : .55;
     source.connect(gain).connect(audioOutput);
-    source.start(time,0,Math.min(buffer.duration,6));
+    const duration=Math.min(buffer.duration,6);
+    source.start(time,0,duration);
+    if(planet) planetSoundUntil=time+duration;
     return true;
   }
   const {tones,wave='sine',spacing=.095,length=.18,sweep=1,volume=.055}=SOUND_EFFECTS[type==='survey'?'scan':type]||SOUND_EFFECTS.info;
@@ -147,6 +169,7 @@ function playSound(type) {
     gain.gain.exponentialRampToValueAtTime(.001,stop);
     oscillator.connect(gain);gain.connect(audioOutput);
     oscillator.start(start);oscillator.stop(stop);
+    if(planet) planetSoundUntil=stop;
   }
   return true;
 }

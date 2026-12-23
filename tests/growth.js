@@ -117,6 +117,17 @@ function check(){
   assert.equal(damaged.hp,damaged.maxHp);
   assert.ok(batch('clone',[damaged.id]));
   assert.equal(game.units.at(-1).boosts.regen,5);
+  start();
+  const fleet=Array.from({length:7},()=>growthShip(0,home().x+80,home().y));
+  const target=home();
+  target.grade=9;
+  target.integrity=1;
+  target.hitBy=Object.fromEntries(fleet.map(u=>[u.id,true]));
+  bombard(fleet[0],{planet:target.id,cycle:0},.05);
+  assert.equal(faction(0).attributePoints,21);
+  const notices=game.logs.filter(n=>n.type==='survey');
+  assert.equal(notices.length,1);
+  assert.match(notices[0].message,/21 pontos de atributo/);
   start(1);
   const a=game.units[0],b=growthShip(0,a.x+10,a.y);
   attack(a,home());attack(b,home());

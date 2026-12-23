@@ -590,10 +590,10 @@ function awardGrowth(ship,xp) {
     faction(ship.owner).attributePoints++;
   }
   if(ship.level===limit) ship.xp=0;
-  if(prior===ship.level) return;
+  if(prior===ship.level) return 0;
   growthStats(ship);
   ship.hp=Math.min(ship.maxHp,ship.hp+ship.maxHp*.15*(ship.level-prior));
-  notifyPlayer(ship.owner,'Frota · +'+(ship.level-prior)+' ponto(s) de atributo.','survey');
+  return ship.level-prior;
 }
 function bombard(ship,order,dt) {
   const w=planetAt(order.planet);
@@ -616,18 +616,20 @@ function bombard(ship,order,dt) {
   w.cycle=(w.cycle||0)+1;
   runtime.knowledgeVersion++;
   const share=GROWTH_WORLDS[w.grade][2]*game.config.growthRate/participants.length;
-  for(const u of participants) awardGrowth(u,share);
-  for(const owner of new Set(participants.map(u=>u.owner))) {
+  const rewards=new Map();
+  for(const u of participants) rewards.set(u.owner,(rewards.get(u.owner)||0)+awardGrowth(u,share));
+  for(const [owner,points] of rewards) {
     const player=faction(owner);
     player.worldKills=(player.worldKills||0)+1;
-    notifyPlayer(owner,w.name+' destruído · +'+Number(share.toFixed(2))+' XP por nave.','survey');
+    const bonus=points?' · +'+points+(points===1?' ponto':' pontos')+' de atributo':'';
+    notifyPlayer(owner,w.name+' destruído · +'+Number(share.toFixed(2))+' XP por nave'+bonus+'.','survey','planetDestroyed');
   }
   runtime.effects.push({type:'impact',x:w.x,y:w.y,time:game.time,size:w.r,style:'#ffc374'});
   if(game.config.growthRenew) w.respawn=game.time+60*game.config.growthDelay;
   else if(!--game.worldsLeft) {
     for(const player of game.players) {
       player.tech.galactic_vision=true;
-      notifyPlayer(player.id,'Último planeta destruído · Todas as frotas estão visíveis.','warn');
+      notifyPlayer(player.id,'Último planeta destruído · Todas as frotas estão visíveis.','warn',rewards.has(player.id)?null:'warn');
     }
     updateVision();
   }
