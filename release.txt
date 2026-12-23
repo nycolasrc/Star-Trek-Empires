@@ -1,1 +1,1 @@
-Árvore de pesquisa compacta, com os quatro estágios e a fila ajustados ao espaço da janela.
+Ícones exclusivos para as pesquisas e avanços de estágio na árvore e na biblioteca.
