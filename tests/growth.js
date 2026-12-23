@@ -86,6 +86,10 @@ function check(){
   owner.attributePoints=8;
   assert.ok(batch('clone'));
   assert.equal(growthFleet(0).length,11);
+  owner.attributePoints=5;
+  assert.ok(batch('rate'));
+  assert.ok(growthFleet(0).every(u=>growthFireRate(u)===1.5));
+  assert.equal(growthFireRate(game.units[1]),1);
   assert.equal(owner.attributePoints,0);
   start(1);
   const a=game.units[0],b=growthShip(0,a.x+10,a.y);

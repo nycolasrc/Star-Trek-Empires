@@ -2901,7 +2901,7 @@ function fireAt(unit,target,dt=SIMULATION_STEP,damageFactor=1) {
   const reach=combatRange(unit);
   if(dist(unit,target)>reach+target.r) return;
   unit.lastFire=game.time;
-  if(!def.continuous) unit.attackAt=game.time+def.fire/(!unit.structure&&p.tech.fire_control?1.15:1);
+  if(!def.continuous) unit.attackAt=game.time+def.fire/(unit.level?growthFireRate(unit):1)/(!unit.structure&&p.tech.fire_control?1.15:1);
   const military=!unit.structure&&def.attack;
   const siege=military&&target.structure&&p.tech.bm06;
   const intercept=military&&def.index<5&&p.tech.bm07&&!target.meteor&&!target.structure&&isHeavyShip(UNIT[target.kind]);

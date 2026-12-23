@@ -1230,13 +1230,14 @@ function refreshHud(force=false) {
       });
       commands='<div class="cmd-grid build-grid">'+cards.join('')+cmd('cancelMode','Voltar','Comandos da seleção')+'</div>';
     } else if(entities.length&&entities.every(e=>e.structure)) commands=facilityCommands(entities.filter(e=>e.structure&&e.kind===entities[0].kind));
-    else if(entities.length) commands=shipCommands(entities.filter(entity=>!entity.structure));
+    else if(entities.length&&game.config.victory!=='growth') commands=shipCommands(entities.filter(entity=>!entity.structure));
     const panel=$('commands'),focused=panel.contains(document.activeElement)?document.activeElement.dataset.cmd:null;
     const context=ui.selectionStamp+':'+(ui.mode?.catalog??'');
     if(ui.commandContext!==context) {
       ui.commandContext=context;ui.commandPreview=null;panel.scrollTop=0;commandPage=0;
     }
-    ui.commandDefault=commandContext(planet,entities,targetMeteor,inspected);
+    ui.commandDefault=game.config.victory==='growth'&&!commands?
+      ['ATRIBUTOS DA FROTA','','']:commandContext(planet,entities,targetMeteor,inspected);
     if(updateMarkup(panel,commands)) {
       layoutShipCommands();
       for(const icon of panel.querySelectorAll('[data-command-icon]')) drawCommandIcon(icon,p.civ);
@@ -1630,6 +1631,7 @@ function growthReadings(s) {
     '</span><span>Alcance '+number(combatRange(s))+'</span><span>Dobra '+formatWarpFactor(warpCapacity(s))+'</span></div>';
 }
 const growthSymbols={
+  rate:'M2 5h8l5 4-5 4H2l5-4zM9 17h9m-2-4 5 4-5 4',
   fleet:'M12 2l6 13-6-3-6 3zM5 12l-4 9 7-3m11-6 4 9-7-3',
   evolve:'M3 11l9-8 9 8M3 20l9-8 9 8',
   worlds:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M5 10C-9 24 33 5 19 7',
@@ -1648,12 +1650,13 @@ function growthIcon(key) {
 function growthStock(p) {
   const fleet=growthFleet(p.id);
   growthPanel(p,fleet);
-  const best=fleet.reduce((n,u)=>Math.max(n,u.level),0);
-  return [['fleet','Naves',fleet.length+'/'+(game.config.growthFleet||'∞'),'Naves ativas / limite da frota'],
-    ['evolve','Maior nível',best,'Nível da sua nave mais avançada'],
-    ['worlds','Planetas',p.worldKills||0,'Planetas destruídos pela sua frota'],
-    ['range','Abates',p.battle.shipsDestroyed,'Naves inimigas destruídas']]
-    .map(([icon,label,value,hint])=>'<span title="'+hint+'">'+growthIcon(icon)+'<b>'+value+'</b><small>'+label+'</small></span>').join('');
+  const progress=u=>u.level===game.config.growthLimit?-1:u.xp/growthCost(u.level);
+  const u=fleet.find(x=>ui.selected.has(x.id))||fleet.reduce((a,b)=>!a||progress(b)>progress(a)?b:a,null);
+  if(!u)return '';
+  const cap=u.level===game.config.growthLimit,max=growthCost(u.level);
+  return '<span>'+growthIcon('fleet')+'<b>'+fleet.length+'/'+(game.config.growthFleet||'∞')+'</b><small>Naves</small></span>'+
+  '<span>'+growthIcon('evolve')+'<b>'+fleet.reduce((best,x)=>Math.max(best,x.level),0)+'</b><small>Maior nível</small></span>'+
+  '<div class="xpBand" title="XP da primeira nave selecionada ou da mais próxima de subir de nível"><div>'+safe(unitName(p.civ,u.kind))+' · Nv. '+u.level+'<b>'+(cap?'Máximo':Number(u.xp.toFixed(1))+' / '+max+' XP')+'</b></div><progress max="'+max+'" value="'+(cap?max:u.xp)+'"></progress></div>';
 }
 function growthPanel(p,fleet) {
   const panel=$('growthPanel'),points=p.attributePoints||0;
@@ -1663,28 +1666,24 @@ function growthPanel(p,fleet) {
     '<button data-growth="'+key+'" data-ids="'+ids.join(',')+'" title="'+safe(hint)+' · Shift + clique para '+(key==='merge'?'fundir todos os pares desta classe':key==='clone'?'replicar até o limite':'aplicar o máximo de pontos')+'"'+(enabled?'':' disabled')+'>'+growthIcon(key==='merge'?'evolve':key)+label+'</button>';
   const rows=Object.entries(GROWTH_BOOSTS).map(([key,label])=>{
     const rank=p.attributes?.[key]||0;
-    return action(key,label+'<b>'+rank+'/'+GROWTH_RANKS+'</b>',points&&rank<GROWTH_RANKS,[],'1 ponto · Todas as naves atuais e futuras');
+    const [name,bonus]=label.split(' +');
+    return action(key,'<span>'+name+'</span><b>'+rank+'/'+GROWTH_RANKS+'</b><small>+'+bonus+'</small>',points&&rank<GROWTH_RANKS,[],(key==='rate'?'Velocidade de ataque +10%':label)+' · 1 ponto para toda a frota');
   }).join('');
   const pairs=GROWTH_CLASSES.slice(0,-1).map((kind,i)=>{
     const list=ordered.filter(u=>u.kind===kind);
     if(!list.length) return '';
     const from=safe(unitName(p.civ,kind)),to=safe(unitName(p.civ,GROWTH_CLASSES[i+1]));
-    return action('merge','<span>2 '+from+' → '+to+'</span><b>×'+list.length+'</b>',list.length>=2,list.slice(0,2).map(u=>u.id),
+    return action('merge','<span>2 '+from+' → '+to+'</span>',list.length>=2,list.slice(0,2).map(u=>u.id),
       'Fusão gratuita · Prioriza as selecionadas e mantém a mais experiente. Disponíveis: '+list.length);
   }).join('');
   const canClone=ordered.length&&growthCanClone(p.id);
-  updateMarkup(panel,'<button data-fold aria-expanded="'+!panel.classList.contains('folded')+'">Atributos da frota <b>'+points+' pt</b></button>'+
-    '<div><small>1 ponto por melhoria</small>'+rows+
+  updateMarkup(panel,'<section>'+rows+'</section><div><strong>'+points+(points===1?' ponto':' pontos')+'</strong>'+
     action('clone',canClone?'Replicar · '+safe(unitName(p.civ,'frigate')):'Frota cheia',canClone&&points,ordered.length?[ordered[0].id]:[],'1 ponto · Cria uma nave básica junto à selecionada')+
-    (pairs?'<small>Fusão · 2 iguais por 1</small>'+pairs:'')+'</div>');
+    pairs+'</div>');
 }
 $('growthPanel').addEventListener('click',event=>{
   const button=event.target.closest('button'),panel=$('growthPanel');
   if(!button||button.disabled||game.config.victory!=='growth') return;
-  if(button.hasAttribute('data-fold')) {
-    button.setAttribute('aria-expanded',String(!panel.classList.toggle('folded')));
-    return;
-  }
   const choice=button.dataset.growth,ships=button.dataset.ids?button.dataset.ids.split(',').map(Number):[];
   const action={choice,ships,bulk:event.shiftKey};
   gameAction('growth',action,()=>growthAction(human().id,action));

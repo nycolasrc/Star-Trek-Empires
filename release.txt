@@ -1,1 +1,1 @@
-No Crescimento, use Shift + clique para maximizar um atributo, replicar várias naves ou fundir todos os pares de uma classe.
+Crescimento ganhou atributos, replicação e fusão no menu inferior, barra de XP e Cadência para aumentar a velocidade de ataque.

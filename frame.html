@@ -197,7 +197,6 @@
     <div class="battle-status">
       <div id="productionQueue" class="production-queue" role="group" aria-label="Fila de produção e pesquisas" hidden></div>
       <div id="mission"></div>
-      <aside id="growthPanel" aria-label="Atributos da frota"></aside>
     </div>
     <aside id="reliefPanel" hidden aria-label="Pedido de ajuda">
       <button id="reliefClose" aria-label="Fechar pedido">×</button>
@@ -237,6 +236,7 @@
     <section id="ordersPanel" class="hud-panel orders" aria-label="Painel de comandos">
       <div class="hud-title"><span id="commandTitle">COMANDOS</span><div id="commandPages" class="hud-pages" hidden><button type="button" class="quiet" data-page-step="-1" aria-label="Página anterior de comandos">‹</button><span id="commandPageNumber" aria-live="polite"></span><button type="button" class="quiet" data-page-step="1" aria-label="Próxima página de comandos">›</button></div><button id="showSelection" class="quiet hud-panel-switch" type="button" aria-controls="inspectorPanel">Seleção ▸</button></div>
       <div id="commandBrief"><strong id="commandName"></strong><p id="commandDescription"></p></div>
+      <aside id="growthPanel" aria-label="Atributos da frota"></aside>
       <div id="commands"></div>
     </section>
     <section id="inspectorPanel" class="hud-panel inspector" aria-label="Seleção e inteligência"><div class="hud-title"><span id="inspectorLabel">SELEÇÃO</span><div id="warpControl" hidden><input id="warpLimit" type="range" min="1" max="10" step="0.1" aria-label="Limite de velocidade de dobra"><output id="warpLimitValue" for="warpLimit"></output><button type="button" class="quiet" data-warp-limit="min" title="Dobra mínima para todas as naves">Mín.</button><button type="button" class="quiet" data-warp-limit="max" title="Dobra máxima de cada nave">Máx.</button></div><div id="selectionPages" class="hud-pages" hidden><button type="button" class="quiet" data-page-step="-1" aria-label="Página anterior da seleção">‹</button><span aria-live="polite"></span><button type="button" class="quiet" data-page-step="1" aria-label="Próxima página da seleção">›</button></div><button id="scuttleButton" class="quiet" type="button" title="Autodestruir (Delete)" aria-keyshortcuts="Delete" hidden>Autodestruir</button><button id="showOrders" class="quiet hud-panel-switch" type="button" aria-controls="ordersPanel">◂ Comandos</button></div><div id="selectionInfo"></div></section>
