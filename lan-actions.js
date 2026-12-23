@@ -64,7 +64,7 @@ function lanShipOrder(unit,raw) {
   const planet=Number.isInteger(raw.planet)?planetAt(raw.planet):null;
   switch(type) {
     case 'bombard':
-      return game.config.victory==='growth'&&unit.level&&planet?.integrity&&known(owner,planet)>0?
+      return game.config.victory==='growth'&&unit.boosts&&planet?.integrity&&known(owner,planet)>0?
         {type,planet:planet.id,cycle:planet.cycle||0}:null;
     case 'move':case 'attackMove':
       return lanPoint(raw)?{type,x:raw.x,y:raw.y}:null;

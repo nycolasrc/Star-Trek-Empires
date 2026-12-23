@@ -487,12 +487,12 @@ function growthCost(level) {
   return 1300+80*(level-30);
 }
 function growthShip(owner,x,y) {
-  const ship=Object.assign(addUnit(owner,'frigate',x,y),{level:1,xp:0,boosts:{...faction(owner).attributes}});
+  const ship=Object.assign(addUnit(owner,'frigate',x,y),{boosts:{...faction(owner).attributes}});
   growthStats(ship);
   return ship;
 }
 function growthStats(ship) {
-  const base=unitState(ship.owner,ship.kind,ship.x,ship.y,ship.id),n=ship.level-1,b=ship.boosts;
+  const base=unitState(ship.owner,ship.kind,ship.x,ship.y,ship.id),n=faction(ship.owner).growthLevel-1,b=ship.boosts;
   const hp=Math.round(base.maxHp*(1+.05*n+.25*(b.hull||0)));
   const shield=Math.round(base.maxShield*(1+.04*n+.25*(b.shield||0)));
   ship.hp=ship.hp/ship.maxHp*hp;
@@ -503,19 +503,19 @@ function growthFireRate(ship) {
   return 1+.1*(ship.boosts.rate||0);
 }
 function growthDamage(ship) {
-  return 1+.04*(ship.level-1)+.20*(ship.boosts.power||0);
+  return 1+.04*(faction(ship.owner).growthLevel-1)+.20*(ship.boosts.power||0);
 }
 function growthCanClone(owner) {
   const limit=game.config.growthFleet;
   return !limit||population(owner)<limit;
 }
 function growthFleet(owner) {
-  return (runtime.nextIndex>0?unitsOf(owner):game.units).filter(u=>u.owner===owner&&u.level&&alive(u));
+  return (runtime.nextIndex>0?unitsOf(owner):game.units).filter(u=>u.owner===owner&&u.boosts&&alive(u));
 }
 function growthAction(owner,{choice,ships=[],bulk=false}) {
   if(game.config.victory!=='growth'||typeof choice!=='string'||!Array.isArray(ships)) return false;
   const p=faction(owner),a=at(ships[0]),b=at(ships[1]);
-  const valid=u=>alive(u)&&u.owner===owner&&u.level;
+  const valid=u=>alive(u)&&u.owner===owner&&u.boosts;
   if(choice==='merge') {
     if(!valid(a)||!valid(b)||a===b||a.kind!==b.kind) return false;
     const index=GROWTH_CLASSES.indexOf(a.kind);
@@ -527,12 +527,10 @@ function growthAction(owner,{choice,ships=[],bulk=false}) {
     }
     for(let i=0;i+1<pairs.length;i+=2) {
       const first=pairs[i],second=pairs[i+1];
-      const swap=second.level>first.level||second.level===first.level&&second.xp>first.xp;
-      const keep=swap?second:first;
-      keep.kind=GROWTH_CLASSES[index+1];
-      keep.nav=null;
-      growthStats(keep);
-      (swap?first:second).hp=0;
+      first.kind=GROWTH_CLASSES[index+1];
+      first.nav=null;
+      growthStats(first);
+      second.hp=0;
     }
     reindex();
     return true;
@@ -580,20 +578,24 @@ function growComputerFleet(p) {
     }
   }
 }
-function awardGrowth(ship,xp) {
-  const limit=game.config.growthLimit;
-  ship.xp+=xp;
-  const prior=ship.level;
-  while((!limit||ship.level<limit)&&ship.xp+1e-8>=growthCost(ship.level)) {
-    ship.xp=Math.max(0,ship.xp-growthCost(ship.level));
-    ship.level++;
-    faction(ship.owner).attributePoints++;
+function awardGrowth(player,xp) {
+  const limit=game.config.growthLimit,prior=player.growthLevel;
+  player.growthXP+=xp;
+  while(!limit||player.growthLevel<limit) {
+    const cost=growthCost(player.growthLevel);
+    if(player.growthXP+1e-8<cost) break;
+    player.growthXP=Math.max(0,player.growthXP-cost);
+    player.growthLevel++;
   }
-  if(ship.level===limit) ship.xp=0;
-  if(prior===ship.level) return 0;
-  growthStats(ship);
-  ship.hp=Math.min(ship.maxHp,ship.hp+ship.maxHp*.15*(ship.level-prior));
-  return ship.level-prior;
+  if(player.growthLevel===limit) player.growthXP=0;
+  const gained=player.growthLevel-prior;
+  if(!gained) return 0;
+  player.attributePoints+=gained;
+  for(const ship of growthFleet(player.id)) {
+    growthStats(ship);
+    ship.hp=Math.min(ship.maxHp,ship.hp+ship.maxHp*.15*gained);
+  }
+  return gained;
 }
 function bombard(ship,order,dt) {
   const w=planetAt(order.planet);
@@ -615,21 +617,21 @@ function bombard(ship,order,dt) {
   delete w.hitBy;
   w.cycle=(w.cycle||0)+1;
   runtime.knowledgeVersion++;
-  const share=GROWTH_WORLDS[w.grade][2]*game.config.growthRate/participants.length;
-  const rewards=new Map();
-  for(const u of participants) rewards.set(u.owner,(rewards.get(u.owner)||0)+awardGrowth(u,share));
-  for(const [owner,points] of rewards) {
+  const owners=new Set(participants.map(u=>u.owner));
+  const share=GROWTH_WORLDS[w.grade][2]*game.config.growthRate/owners.size;
+  for(const owner of owners) {
     const player=faction(owner);
+    const points=awardGrowth(player,share);
     player.worldKills=(player.worldKills||0)+1;
     const bonus=points?' · +'+points+(points===1?' ponto':' pontos')+' de atributo':'';
-    notifyPlayer(owner,w.name+' destruído · +'+Number(share.toFixed(2))+' XP por nave'+bonus+'.','survey','planetDestroyed');
+    notifyPlayer(owner,w.name+' destruído · +'+Number(share.toFixed(2))+' XP'+bonus+'.','survey','planetDestroyed');
   }
   runtime.effects.push({type:'impact',x:w.x,y:w.y,time:game.time,size:w.r,style:'#ffc374'});
   if(game.config.growthRenew) w.respawn=game.time+60*game.config.growthDelay;
   else if(!--game.worldsLeft) {
     for(const player of game.players) {
       player.tech.galactic_vision=true;
-      notifyPlayer(player.id,'Último planeta destruído · Todas as frotas estão visíveis.','warn',rewards.has(player.id)?null:'warn');
+      notifyPlayer(player.id,'Último planeta destruído · Todas as frotas estão visíveis.','warn',owners.has(player.id)?null:'warn');
     }
     updateVision();
   }
@@ -645,7 +647,7 @@ function growthAI(p) {
     if(target) {command(ship,{type:'attack',target:target.id});continue;}
     if(ship.current?.type==='bombard'&&planetAt(ship.current.planet)?.integrity) continue;
     let best=null,cost=Infinity;
-    if(!game.config.growthLimit||ship.level<game.config.growthLimit) {
+    if(!game.config.growthLimit||p.growthLevel<game.config.growthLimit) {
       for(const w of game.planets) {
         if(!w.integrity) continue;
         const score=dist(ship,w)+w.integrity*12/UNIT[ship.kind].attack;

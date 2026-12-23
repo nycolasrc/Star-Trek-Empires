@@ -276,7 +276,7 @@ function replicaEntity(entity,owner,visibleIds,engine) {
       cargoType=entity.cargoType;
     }
   }
-  return {id,owner:entity.owner,kind,x,y,r,angle,level:entity.level,boosts:entity.boosts,structure,build,hp,maxHp,shield,maxShield,warp,travelSpeed,cloak,mode,openUntil,
+  return {id,owner:entity.owner,kind,x,y,r,angle,boosts:entity.boosts,structure,build,hp,maxHp,shield,maxShield,warp,travelSpeed,cloak,mode,openUntil,
     secondBeamTarget:visibleIds.has(entity.secondBeamTarget)?entity.secondBeamTarget:undefined,
     beamTarget:visibleIds.has(entity.beamTarget)?entity.beamTarget:undefined,
     bioStation:visibleIds.has(bioStation)?bioStation:undefined,wallLinks,wallGates,conversion,survey,current,drop,cargoType,
@@ -381,7 +381,7 @@ function publishMember(frame,member) {
   send('statistics',1000,{battle:viewer.battle,combatScore:viewer.combatScore,totalDelivered:viewer.totalDelivered});
   publishRecords(replica,'players',game.players.map(player=>{
     const {id,name,civ,color,team,human,defeated}=player;
-    if(id!==owner) return {id,name,civ,color,team,human,defeated,initialBase:player.initialBase,tech:{},knowledge:[]};
+    if(id!==owner) return {id,name,civ,color,team,human,defeated,growthLevel:player.growthLevel,initialBase:player.initialBase,tech:{},knowledge:[]};
     const {explored,deliveries,discoveries,aiGoals,rememberedBuildings,knowledge,bank,tech,battle,combatScore,totalDelivered,...own}=player;
     return own;
   }));

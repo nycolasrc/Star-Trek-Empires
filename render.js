@@ -1530,10 +1530,6 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
       ctx.strokeStyle=color;ctx.lineWidth=1.1/view.zoom;
       circle(ctx,x,y,Math.max((thin&&!e.structure?7:11)/view.zoom,displayRadius*(e.structure?1.13:1.30)));ctx.stroke();
     }
-    if(e.level&&!thin&&(selected||inspected||view.zoom>.65)) {
-      ctx.save();ctx.textAlign='center';ctx.fillStyle=e.points?'#ffdb86':'#d2efff';
-      ctx.font='bold '+11/view.zoom+'px monospace';ctx.fillText((e.points?'↑':'')+e.level,x,y+displayRadius+12/view.zoom);ctx.restore();
-    }
     if(selected||inspected||target||!thin&&e.lastHit>game.time-3||!thin&&e.structure&&e.build<1) {
       const r=Math.max(displayRadius,12/view.zoom),barWidth=r*1.53;
       const barX=x-barWidth/2,barY=y-r-8/view.zoom;

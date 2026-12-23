@@ -108,7 +108,7 @@ function fields(settings=lobby,prefix='opt-') {
     safe(settings.seed)+'" placeholder="Automática"></div>';
 }
 const VICTORY_HELP={
-  growth:'Comece com uma escolta. Destrua planetas para dividir XP entre as atacantes. Cada nível dá 1 ponto para melhorar a frota ou replicar. Funda duas naves iguais para subir de classe. Elimine as frotas adversárias.',
+  growth:'Comece com uma escolta. Destrua planetas para ganhar XP por jogador. Cada nível dá 1 ponto para melhorar a frota ou replicar. Funda duas naves iguais para subir de classe. Elimine as frotas adversárias.',
   conquest:'Elimine a capacidade de combate dos seus rivais para conquistar a galáxia.',
   domination:'Escaneie planetas e controle a porcentagem definida na meta. Os rivais podem retomar planetas.',
   economy:'Entregue recursos até alcançar a meta econômica da galáxia.',

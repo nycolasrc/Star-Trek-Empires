@@ -1,1 +1,1 @@
-No Crescimento, a destruição de um planeta toca um único aviso e reúne os ganhos de XP e pontos da frota.
+No Crescimento, o nível e o XP pertencem ao jogador. Cada nível rende um ponto, independentemente do tamanho da frota. A destruição de um planeta toca um único aviso.

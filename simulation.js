@@ -316,9 +316,19 @@ function initRuntime() {
   if(game.config.victory==='growth') for(const p of game.players) {
     p.attributePoints??=0;
     p.attributes??={};
-    for(const u of game.units) if(u.owner===p.id&&u.points) {
-      p.attributePoints+=u.points;
+    // Legacy saves inherit the best ship's progress once, without granting extra points.
+    const legacy=p.growthLevel==null;
+    p.growthLevel??=1;
+    p.growthXP??=0;
+    for(const u of game.units) if(u.owner===p.id&&u.boosts) {
+      if(legacy&&alive(u)&&(u.level>p.growthLevel||u.level===p.growthLevel&&u.xp>p.growthXP)) {
+        p.growthLevel=u.level;
+        p.growthXP=u.xp;
+      }
+      p.attributePoints+=u.points||0;
       delete u.points;
+      delete u.level;
+      delete u.xp;
     }
   }
   migrateDomination();
@@ -366,6 +376,7 @@ function initRuntime() {
     if(!(p.explored instanceof Uint8Array)) p.explored=Uint8Array.from(p.explored);
   }
   for(const unit of game.units) {
+    if(unit.boosts&&alive(unit)) growthStats(unit);
     if(unit.kind==='mothership'&&alive(unit)) {
       unit.hp=clamp(unit.hp+UNIT.mothership.hp-unit.maxHp,1,UNIT.mothership.hp);
       unit.shield=clamp(unit.shield+UNIT.mothership.shield-unit.maxShield,0,UNIT.mothership.shield);
@@ -911,7 +922,7 @@ function unitSpeed(unit) {
   const t=factionData.tech;
   const bonus=def.attack&&t.bm03?1.08:unit.kind==='worker'&&unit.cargo>0&&t.pe03?1.12:
     unit.current?.latched&&def.tug&&t.po01?1.15:1;
-  return def.speed*(unit.level?1+.01*(unit.level-1)+.15*(unit.boosts.drive||0):1)*bonus*(unit.thermalUntil>game.time?.92:1)*(factionData.tech.engine?1.23:1)*(factionData.civ===2&&isHeavyShip(def)?.86:1);
+  return def.speed*(unit.boosts?1+.01*(factionData.growthLevel-1)+.15*(unit.boosts.drive||0):1)*bonus*(unit.thermalUntil>game.time?.92:1)*(factionData.tech.engine?1.23:1)*(factionData.civ===2&&isHeavyShip(def)?.86:1);
 }
 function warpPreparation(tech,formation=false) {
   const seconds=formation?(tech.warp_network?.15:.22):(tech.warp_network?.48:.7);
@@ -1214,7 +1225,7 @@ function population(owner) {
 }
 const PLANET_ORBIT_ORDERS = {orbit:'gather',scan:'scan',patrol:'patrol'};
 function shipUpkeep(unit) {
-  if(unit.level) return 0;
+  if(unit.boosts) return 0;
   if(unit.structure) return unit.kind==='laserTower'&&unit.build>=1?(faction(unit.owner).tech.tl01?12:BUILD.laserTower.upkeep):0;
   const tech=faction(unit.owner).tech;
   const upkeep=UNIT[unit.kind].upkeep*(UNIT[unit.kind].attack?(tech.cb01?.95:1):(tech.ec04?.9:1));
@@ -2901,11 +2912,11 @@ function fireAt(unit,target,dt=SIMULATION_STEP,damageFactor=1) {
   const reach=combatRange(unit);
   if(dist(unit,target)>reach+target.r) return;
   unit.lastFire=game.time;
-  if(!def.continuous) unit.attackAt=game.time+def.fire/(unit.level?growthFireRate(unit):1)/(!unit.structure&&p.tech.fire_control?1.15:1);
+  if(!def.continuous) unit.attackAt=game.time+def.fire/(unit.boosts?growthFireRate(unit):1)/(!unit.structure&&p.tech.fire_control?1.15:1);
   const military=!unit.structure&&def.attack;
   const siege=military&&target.structure&&p.tech.bm06;
   const intercept=military&&def.index<5&&p.tech.bm07&&!target.meteor&&!target.structure&&isHeavyShip(UNIT[target.kind]);
-  const damage=(unit.level?growthDamage(unit):1)*(siege?1.15:intercept?1.12:1)*def.attack*(p.civ===1?1.1:1)*(p.tech.weapons?1.25:1)*(unit.kind==='turret'&&p.tech.defense_grid?1.25:1)*
+  const damage=(unit.boosts?growthDamage(unit):1)*(siege?1.15:intercept?1.12:1)*def.attack*(p.civ===1?1.1:1)*(p.tech.weapons?1.25:1)*(unit.kind==='turret'&&p.tech.defense_grid?1.25:1)*
     (1+borgSupportBonus(unit));
   if(!unit.structure&&!unit.nav&&unit.mode!=='patrol') unit.angle=Math.atan2(target.y-unit.y,target.x-unit.x);
   if(def.continuous) {
@@ -2961,7 +2972,7 @@ function advanceGuidedMissiles(dt) {
 }
 function combatRange(entity) {
   const p=faction(entity.owner);
-  return (entity.level?1+.1*(entity.boosts.range||0):1)*(entity.kind==='laserTower'&&p.tech.tl02?1.08:1)*(defFor(entity).reach||0)*(p.civ===3?1.13:1)*(entity.kind==='turret'&&p.tech.targeting?1.15:1);
+  return (entity.boosts?1+.1*(entity.boosts.range||0):1)*(entity.kind==='laserTower'&&p.tech.tl02?1.08:1)*(defFor(entity).reach||0)*(p.civ===3?1.13:1)*(entity.kind==='turret'&&p.tech.targeting?1.15:1);
 }
 function acquire(entity,rangeLimit,excluded=null,sensorsOnly=false) {
   let best=null,distance=rangeLimit,preferred=false;
@@ -3218,9 +3229,9 @@ function updateBuilding(building,dt) {
   }
 }
 function recover(entity,dt) {
-  if(entity.level) {
+  if(entity.boosts) {
     const idle=outOfCombat(entity);
-    if(idle>=5) entity.shield=Math.min(entity.maxShield,entity.shield+dt*5*(1+.02*(entity.level-1)));
+    if(idle>=5) entity.shield=Math.min(entity.maxShield,entity.shield+dt*5*(1+.02*(faction(entity.owner).growthLevel-1)));
     if(idle>=15) entity.hp=Math.min(entity.maxHp,entity.hp+dt*(.01+.002*(entity.boosts?.regen||0))*entity.maxHp);
     return;
   }
