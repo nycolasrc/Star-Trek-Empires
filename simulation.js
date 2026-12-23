@@ -326,6 +326,14 @@ function initRuntime() {
     runtime.staticGrid.add(planet);
   }
   migrateSatellites();
+  // Before 1.4.31 high throughput followed automation directly.
+  for(const player of game.players) {
+    if(player.tech.refining_high_throughput) player.tech.refining_optimization=true;
+  }
+  for(const building of game.buildings) {
+    if(building.queue?.some(task=>task.type==='tech'&&task.key==='refining_high_throughput'))
+      faction(building.owner).tech.refining_optimization=true;
+  }
   for(const building of game.buildings) if(building.kind==='base') building.r=BUILD.base.r;
   for(const entity of [...game.units,...game.buildings,...game.meteors]) {
     runtime.entities.set(entity.id,entity);

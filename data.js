@@ -213,9 +213,10 @@ const TECH = {
   warp:{name:'Propulsão de dobra',time:30,cost:[150,100,90,10],stage:2,description:'Libera a viagem em dobra. Níveis mais altos de dobra consomem mais cristais energéticos por segundo.'},
   shields:{name:'Escudos regenerativos',time:28,cost:[135,80,65,5],stage:2,description:'Recupera escudos mais rapidamente após combate.'},
   industry:{name:'Replicação industrial',time:30,cost:[150,90,70,10],stage:2,description:'Acelera construção e descarregamento e aumenta em 20% a velocidade do refino.'},
-  refining_calibration:{name:'Calibração de refino',time:22,cost:[85,45,18,0],stage:1,refiningBonus:15,description:'Aumenta em 15% a velocidade de refino de ligas, cristais e raros.'},
-  refining_automation:{name:'Processamento automatizado',time:30,cost:[135,90,60,10],stage:2,requires:'refining_calibration',refiningBonus:30,description:'Eleva de 15% para 30% o bônus de velocidade de refino.'},
-  refining_high_throughput:{name:'Refino de alta vazão',time:42,cost:[230,155,135,55],stage:4,requires:'refining_automation',refiningBonus:50,description:'Eleva de 30% para 50% o bônus de velocidade de refino.'},
+  refining_calibration:{name:'Calibração de refino',time:22,cost:[85,45,18,0],stage:1,refiningBonus:18,description:'Aumenta em 18% a velocidade de refino de ligas, cristais e raros.'},
+  refining_automation:{name:'Processamento automatizado',time:30,cost:[135,90,60,10],stage:2,requires:'refining_calibration',refiningBonus:34,description:'Eleva de 18% para 34% o bônus de velocidade de refino.'},
+  refining_optimization:{name:'Refino de precisão',time:36,cost:[180,120,95,30],stage:3,requires:'refining_automation',refiningBonus:46,description:'Eleva de 34% para 46% o bônus de velocidade de refino de ligas, cristais e raros.'},
+  refining_high_throughput:{name:'Refino de alta vazão',time:42,cost:[230,155,135,55],stage:4,requires:'refining_optimization',refiningBonus:58,description:'Eleva de 46% para 58% o bônus de velocidade de refino.'},
   warehouse_expansion:{name:'Armazéns ampliados',time:22,cost:[75,40,15,0],stage:1,oreCapacity:600,description:'Amplia de '+POST_ORE_CAPACITY+' para 600 unidades a capacidade de minério bruto de cada Posto de Extração.'},
   warehouse_modules:{name:'Depósitos modulares',time:30,cost:[145,75,50,10],stage:2,requires:'warehouse_expansion',oreCapacity:720,description:'Amplia de 600 para 720 unidades a capacidade de minério bruto de cada Posto de Extração.'},
   warehouse_complex:{name:'Complexo de armazenamento',time:42,cost:[250,150,120,45],stage:4,requires:'warehouse_modules',oreCapacity:960,description:'Amplia de 720 para 960 unidades a capacidade de minério bruto de cada Posto de Extração.'},
@@ -270,7 +271,7 @@ const TECH = {
     description:'Amplia o raio de visão dos seus Postos de Vigia de '+(WATCH_VISION_UPGRADES[index-1]?.[1]??BUILD.watch.vision)+' para '+radius+' u.'
   }]))
 };
-const REFINING_TECHS = ['refining_calibration','refining_automation','refining_high_throughput'];
+const REFINING_TECHS = ['refining_calibration','refining_automation','refining_optimization','refining_high_throughput'];
 const POST_STORAGE_TECHS = ['warehouse_expansion','warehouse_modules','warehouse_complex'];
 const REFINERY_UPGRADES = [...REFINING_TECHS,'industry'];
 const EXTRACTION_TECHS = [...POST_STORAGE_TECHS,'mining','cargo','deep_mining','bulk_cargo'];

@@ -663,7 +663,7 @@ const RESEARCH_ICON_FAMILIES = {
   warp:['warp','tug_warp','warp_network','combat_warp','warp_efficiency'],
   shield:[...FORTIFICATION_TECHS,'shields'],
   factory:['civilian_assembly','civilian_assembly_2','industry','production_line','mobilize','satellite_assembly'],
-  refining:['refining_calibration','refining_automation','refining_high_throughput'],
+  refining:REFINING_TECHS,
   warehouse:['warehouse_expansion','warehouse_modules','warehouse_complex'],
   trade:['trade_logistics','trade'],
   exchange:['market_clearance','market_integration'],

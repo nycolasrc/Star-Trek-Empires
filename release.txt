@@ -1,1 +1,1 @@
-Contadores na barra superior mostram quantas operárias estão atribuídas a cada recurso, inclusive durante a entrega.
+Refino de precisão no estágio III. Os bônus de velocidade de refino agora são 18%, 34%, 46% e 58%, sem alterar o rendimento.

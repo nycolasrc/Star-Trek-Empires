@@ -36,8 +36,27 @@ function check() {
     assert(enqueue(b,'tech',key),key);
     completeProduction(b,b.queue.pop());
   };
-  research(make('refinery'),'refining_calibration');
-  for(const r of [0,2,3]) assert.equal(refiningRate(p,r),REFINING[r].rate*1.15);
+  const plants=MINERAL_REFINERIES.map(make);
+  for(const [index,bonus] of [18,34,46,58].entries()) {
+    const key=REFINING_TECHS[index];
+    p.stage=index+1;
+    assert.equal(TECH[key].stage,p.stage);
+    if(index<3) {
+      p.stage++;
+      assert(!availableTech(plants[0],REFINING_TECHS[index+1]));
+      p.stage--;
+    }
+    research(plants[index%3],key);
+    for(const plant of plants) {
+      assert(!availableTech(plant,key));
+      if(index<3) assert(!availableTech(plant,REFINING_TECHS[index+1]));
+      const r=BUILD[plant.kind].refines;
+      assert.equal(refiningRate(p,r),REFINING[r].rate*(1+bonus/100));
+    }
+  }
+  research(plants[0],'industry');
+  for(const r of [0,2,3]) assert.equal(refiningRate(p,r),REFINING[r].rate*1.58*1.2);
+  p.stage=3;
   assert.equal(marketQuote(0,true,p),130);
   for(const [index,defense] of [1.15,1.30,1.50,2].entries()) {
     const key=FORTIFICATION_TECHS[index];
