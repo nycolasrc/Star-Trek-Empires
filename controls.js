@@ -243,6 +243,9 @@ function orderAt(point,position,append,explicit=null,planetsVisible=ui.worldPlan
   const hits=clickedEntities(point,touch?19:13);
   const targeted=hits[0];
   const planet=clickedPlanet(point,planetsVisible,touch?16:9);
+  if(planet?.integrity&&ships.length&&!targeted&&(!explicit||explicit==='attackMove')) {
+    return orderBombard(ships,planet,append);
+  }
   if(!explicit&&planet&&planet.id===p.relief?.from&&ships.some(u=>u.kind==='apollo')) {openRelief();return true;}
   if(!explicit&&!targeted&&openAnchorPlanetOrbit(ships,planet,append)) return true;
   if((!explicit||explicit==='move')&&tractorClick(ships,point,hits)) return true;

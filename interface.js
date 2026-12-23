@@ -73,6 +73,7 @@ const COMMAND_HELP = {
   relief:['train:apollo','Confira a rota e a recompensa antes de enviar a Apollo.'],
   discard:['redirect','Descarta toda a carga das operárias selecionadas sem creditá-la ao estoque. Interrompe a coleta e a entrega atuais.'],
   redirect:['redirect','Alterna a busca por outro planeta com o mesmo recurso após o esgotamento.'],
+  growthMenu:['research','Evolua a classe, replique sua nave ou fortaleça um atributo.'],
   planetBack:['back','Retorna aos comandos da frota ou estação selecionada.'],
   cancelMode:['back','Fecha o catálogo e retorna às ordens das naves selecionadas.']
 };
@@ -222,6 +223,7 @@ function surveyShips(planet,scouts=selectedScouts()) {
 }
 const surveyingPlanet = (unit,planet) => unit.current?.type==='scan'&&unit.current.planet===planet.id;
 function firstBase() {
+  if(game.config.victory==='growth') return unitsOf(human().id).find(alive);
   const structures=buildingsOf(human().id).filter(alive);
   return structures.find(b=>b.kind==='base')||structures[0];
 }
@@ -362,7 +364,11 @@ function openOperation(restore) {
   }
   $('operation').style.setProperty('--faction',prefs.theme?CIVS[p.civ].theme:'#8bf0eb');
   $('operation').classList.toggle('domination-mode',game.config.victory==='domination');
-  if(!restore) toast('Estação de Comando operacional.');
+  const growth=game.config.victory==='growth';
+  $('operation').classList.toggle('growth-mode',growth);
+  $('stock').setAttribute('aria-label',growth?'Progresso da frota':'Recursos e população');
+  if(growth) {ui.miniPlanets=true;updateMapLayerButtons();}
+  if(!restore) toast(growth?'Crescimento · Clique com o botão direito em um planeta para atacar.':'Estação de Comando operacional.');
   if(game.result) revealResult();
   refreshHud(true);
   $('world').focus({preventScroll:true});
@@ -370,6 +376,10 @@ function openOperation(restore) {
 }
 
 function planetPanel(planet,level) {
+  if(planet.grade!==undefined) {
+    const [type,hp,xp]=GROWTH_WORLDS[planet.grade];
+    return '<div class="planet-info"><canvas id="portrait" width="64" height="64"></canvas><div><h3>'+safe(planet.name)+'</h3><p>Classe '+(planet.grade+1)+' · '+type+'</p><p>'+Math.ceil(planet.integrity)+' / '+hp+' HP · '+xp*game.config.growthRate+' XP</p>'+statsBar(planet.integrity/hp,'#ffba6a')+'</div></div>';
+  }
   const scanned=level>=3;
   const player=human();
   const ownScan=hasOwnSurvey(player.id,planet);
@@ -506,7 +516,7 @@ function entitiesPanel(entities) {
       '" title="'+safe((unit.structure?BUILD[unit.kind].name:unitName(p.civ,unit.kind))+' · '+defFor(unit).role)+'"><canvas width="28" height="28" data-unit-icon="'+unit.id+
       '"></canvas><span>'+Math.round(unit.hp/unit.maxHp*100)+'%</span></button>').join('')+(entities.length>21?'<span>+'+(entities.length-21)+'</span>':'')+'</div>';
   }
-  const shipMode=e.current?.type==='circuit'?'Patrulha · '+(e.current.index+1)+'/'+e.current.points.length:
+  const shipMode=e.current?.type==='bombard'?'Bombardeio':e.current?.type==='circuit'?'Patrulha · '+(e.current.index+1)+'/'+e.current.points.length:
     e.current?.type==='escort'?'Em escolta':e.current?.type==='withdraw'?'Em retirada':e.returnLoad?'Devolvendo carga':e.current?.type==='relief'?'Ajuda planetária':e.current?.paintSector!==undefined?'Pintando o mapa':
     e.autoScout==='autoPaint'&&!e.current?'Buscando setor para pintar':
     e.autoRepair&&!e.current?'Aguardando reparo':UNIT_MODES[e.mode]||e.mode;
@@ -524,7 +534,7 @@ function entitiesPanel(entities) {
     inFlight||(baseWarp?baseWarp+(boosted?' ↑'+warpLimit:''):'—'),
     shipBaseWarp(def)+(boosted?' · máxima atual '+warpLimit:'')+
     (baseWarp&&!warpLimit?' · bloqueada':'')+(inFlight?' · atual '+inFlight:''));
-  const damage=e.structure?'':selectionMetric('weapons',2,'Dano base por disparo',number(def.attack??0));
+  const damage=e.structure?'':selectionMetric('weapons',2,'Dano base por disparo',number((def.attack??0)*(e.level?growthDamage(e):1)));
   const route=e.current?.type==='trade'?e.current:null;
   const from=at(route?.from),target=at(route?.target);
   const income=route&&canTradeRoute(p.id,from,target)?'<span>Rota de '+number(dist(from,target))+' u</span>'+
@@ -557,9 +567,9 @@ function entitiesPanel(entities) {
   const maintenance=upkeep||selectionMetric('cargo',1,'Manutenção','0/min');
   return {
     shell:'<div class="ship-selection" data-kind="'+safe(e.kind)+'" data-civ="'+p.civ+'" data-color="'+safe(p.color)+'"><div class="ship-heading"><img class="ship-portrait" width="64" height="64" draggable="false" alt="">'+
-      '<div><h3>'+safe(name)+'</h3><span>'+safe(def.role)+'</span></div><strong></strong></div><div class="ship-readings"></div></div>',
+      '<div><h3>'+safe(name)+(e.level?' · Nv. '+e.level:'')+'</h3><span>'+safe(def.role)+'</span></div><strong></strong></div><div class="ship-readings"></div></div>',
     mode,ship:e,player:p,
-    readings:'<div class="ship-health">'+health+'</div><div class="ship-values">'+damage+warp+crystals+maintenance+'</div>'+
+    readings:'<div class="ship-health">'+health+'</div>'+(e.level?growthReadings(e):'<div class="ship-values">'+damage+warp+crystals+maintenance+'</div>')+
       (e.kind==='worker'?workerCargoPanel(e):collected)+queue+(def.collector?satelliteSummary(e,p):'')+details+survey
   };
 }
@@ -640,6 +650,10 @@ function shipCommands(ships) {
   const warpFleet=ships.filter(canWarp);
   const following=ships.some(ship=>ship.id===ui.followShip);
   const actions=[];
+  if(game.config.victory==='growth') {
+    const points=sum(ships.map(s=>s.points));
+    actions.push(cmd('growthMenu',points?'Melhorar · '+points:'Evolução','Escolhas e prioridades automáticas',{hot:points>0}));
+  }
   if(human().relief&&ships.some(u=>u.kind==='apollo')) actions.push(cmd('relief','Alerta verde','Ver pedido de ajuda',{hot:true}));
   if(workers.length) actions.push(cmd('buildMenu','Construções','Abrir catálogo',{hot:true}),
     cmd('militaryBuildMenu','Construções militares','Abrir catálogo',{hot:true}));
@@ -754,6 +768,7 @@ for(const button of $('commandPages').querySelectorAll('button')) {
   });
 }
 function planetCommands(planet,entities) {
+  if(planet.grade!==undefined) return '<div class="cmd-grid">'+cmd('bombard','Atacar planeta','Dividir XP entre as atacantes',{hot:true,disabled:!entities.length})+cmd('planetBack','Voltar')+'</div>';
   const p=human();
   const workers=entities.filter(e=>e.kind==='worker');
   const base=entities.find(e=>e.structure&&e.kind==='base');
@@ -798,6 +813,7 @@ const updateMarkup = (element,content) => {
   return false;
 };
 function commandContext(planet,entities,meteor,contact) {
+  if(planet?.integrity) return ['CRESCIMENTO','Atacar planeta','A experiência é dividida entre as naves sobreviventes que causaram dano.'];
   if(planet) return ['COMANDOS PLANETÁRIOS','Ordens orbitais','Envie uma sonda para revelar reservas ou atribua operárias à extração.'];
   if(meteor) return ['INTERCEPTAÇÃO',METEORS[meteor.type].name,'Selecione naves armadas e dê a ordem de interceptação antes do impacto.'];
   if(ui.star) return ['RISCO ESTELAR',STELLAR_PROFILES[ui.star.type].name,'Contorne o limite tracejado ou atravesse entre pulsos.'];
@@ -810,6 +826,7 @@ function commandContext(planet,entities,meteor,contact) {
   if(ui.mode?.catalog) return ['CONSTRUÇÃO',ui.mode.catalog==='military'?'Construções militares':'Construções','Escolha uma instalação e depois indique onde construí-la no mapa.'];
   if(entities.length===1) {
     const entity=entities[0],def=defFor(entity);
+    if(entity.level&&game.config.victory==='growth') return ['CRESCIMENTO',def.role,'Clique com o botão direito em um planeta para atacá-lo. Cada nível concede uma melhoria.'];
     const description=def.tug?
       (entity.current?.type==='tow'?'Clique com o botão direito no destino ou em um Porto Espacial próprio.':'Clique numa construção para rebocar ou num planeta para orbitar. Alcance do raio trator de '+tractorRange(entity)+' u a partir da borda da construção.'):
       def.description;
@@ -950,7 +967,7 @@ function refreshThreatAlerts() {
   refreshRelief();
   const combat=combatAlertPoint();
   const meteor=meteorAlertTarget();
-  const exhausted=criticalResources(human());
+  const exhausted=game.config.victory==="growth"?[]:criticalResources(human());
   const shortage=exhausted.length>0;
   const shortageMessage=shortage?'Alerta azul · '+exhaustedResources(exhausted)+' esgotados.':'';
   if(!combat) threatSounds.combat=false;
@@ -1129,6 +1146,7 @@ function refreshHud(force=false) {
   if(ui.inspectedEntity!==null&&!inspected) {ui.inspectedEntity=null;ui.selectionStamp++;ui.miniDirty=true;}
   if(ui.orbitEdit&&!ui.orbitEdit.fleet.some(id=>canOrbit(at(id),orbitalBody(ui.orbitEdit)))) closeOrbitSettings();
   if(ui.selected.size!==entities.length) ui.selected=new Set(entities.map(e=>e.id));
+  if(planet?.integrity===0) {ui.planet=null;return refreshHud(true);}
   renderControlGroups(p.civ,entities);
   renderProductionQueue(p);
   const miners=refreshFleetTotals(p.id);
@@ -1155,7 +1173,7 @@ function refreshHud(force=false) {
       gem(index,miners[index])+stockAmount(stockLabel(value))+'<small>'+RES[index].short+'</small></div>').join('')+
       '<div class="stock-item'+(used+reserved>=cap?' pop-warning':'')+'" id="popStat" title="'+capTitle+'"><span class="gem population-gem" style="--gem:#f3c98d" aria-hidden="true"></span>'+
       stockAmount(used+'/'+cap)+'<small>População</small></div>';
-    updateMarkup($('stock'),stock);
+    updateMarkup($('stock'),game.config.victory==='growth'?growthStock(p):stock);
     $('inspectorLabel').textContent=planet?'INTELIGÊNCIA PLANETÁRIA':targetMeteor?'AMEAÇA ORBITAL':
       ui.star?'RISCO ESTELAR':inspected?(inspected.structure?'CONSTRUÇÃO':'NAVE'):'SELEÇÃO';
     const scuttleCount=selectedScuttleTargets(entities).length;
@@ -1264,6 +1282,10 @@ function refreshHud(force=false) {
   const treatyStatus=treaty===Infinity?'Tratado infinito':treaty>0?'Tratado '+clockLabel(treaty):'';
   const title=game.mission?.name||{conquest:'Conquista',domination:'Dominação por planetas',economy:'Supremacia econômica',science:'Supremacia científica',sandbox:'Partida livre'}[game.config.victory]||EXTRA_MODES.find(([id])=>id===game.config.victory)?.[1];
   const goal=game.mission?.goal||game.config.victory;
+  if(goal==='growth') {
+    updateMarkup($('mission'),'<b>Crescimento</b> · '+count+' rivais<br>'+(treatyStatus||(p.tech.galactic_vision?'Frotas reveladas':game.config.growthRenew?'Planetas renováveis':'Planetas finitos')));
+    return;
+  }
   if(goal==='domination') {
     const required=dominationRequired();
     updateMarkup($('mission'),'<div class="domination-heading"><b>'+safe(game.mission?.name||'Dominação')+'</b><span>Meta <b>'+
@@ -1416,6 +1438,8 @@ function executeCommand(action,event) {
       if(!ordered) toast('Produção indisponível.','warn');
       break;
     }
+    case 'growthMenu':showGrowth(ships);break;
+    case 'bombard':if(planet&&orderBombard(ships,planet,append)) ui.planet=null;break;
     case 'defense':
       if(base) gameAction('defense',{entity:base.id,option:argument},()=>configureDefense(p.id,base,argument));
       refreshHud(true);
@@ -1597,3 +1621,58 @@ $('selectionInfo').addEventListener('click',event=>{
 for(const element of [$('commands'),$('selectionInfo')]) element.addEventListener('pointerdown',()=>{ui.holdPanel=true;});
 document.addEventListener('pointerup',()=>{ui.holdPanel=false;});
 document.addEventListener('pointercancel',()=>{ui.holdPanel=false;});
+
+function orderBombard(ships,w,append) {
+  if(!w.integrity||!ships.length) return false;
+  for(const s of ships) orderShip(s,{type:'bombard',planet:w.id,cycle:w.cycle||0},append);
+  toast(w.name+' · Bombardeio '+(append?'na fila':'iniciado'));
+  return true;
+}
+function growthReadings(s) {
+  const cap=s.level===game.config.growthLimit,cost=growthCost(s.level);
+  const xp=cap?'Máximo':Number(s.xp.toFixed(1))+' / '+cost;
+  return '<div class="growth-line"><b>XP '+xp+'</b><span>'+GROWTH_POLICIES[s.policy]+'</span><span>↑ '+s.points+'</span></div>'+
+    statsBar(cap?1:s.xp/cost,'#ffce82')+'<div class="growth-line"><span>Dano '+number(UNIT[s.kind].attack*growthDamage(s)*(faction(s.owner).civ===1?1.1:1))+
+    '</span><span>Alcance '+number(combatRange(s))+'</span><span>Dobra '+formatWarpFactor(warpCapacity(s))+'</span></div>';
+}
+function growthStock(p) {
+  const fleet=unitsOf(p.id).filter(alive),points=sum(fleet.map(u=>u.points));
+  const best=fleet.reduce((n,u)=>Math.max(n,u.level),0);
+  return [['Frota',fleet.length+'/'+(game.config.growthFleet||'∞')],['Nível máx.',best],['Planetas',p.worldKills||0],['Abates',p.battle.shipsDestroyed]]
+    .map(([label,value])=>'<span><b>'+value+'</b>'+label+'</span>').join('')+
+    '<button data-upgrades '+(points?'class="ready"':'')+'>↑ '+points+' melhorias</button>';
+}
+$('stock').addEventListener('click',event=>{
+  if(!event.target.closest('[data-upgrades]')) return;
+  const fleet=unitsOf(human().id).filter(alive);
+  const next=fleet.find(u=>u.points)||selectedShips()[0]||fleet[0];
+  if(next) {setSelection([next]);focusPoint(next);showGrowth([next]);}
+});
+function showGrowth(ships) {
+  if(!ships.length||game.config.victory!=='growth') return;
+  const dialog=$('growthDialog'),p=human(),s=ships.find(u=>u.points)||ships[0];
+  const next=GROWTH_CLASSES[GROWTH_CLASSES.indexOf(s.kind)+1];
+  const options=(values,current)=>Object.entries(values).map(([key,label])=>'<option value="'+key+'"'+(key===current?' selected':'')+'>'+label+'</option>').join('');
+  const button=(id,title,subtitle,blocked=false)=>'<button data-growth="'+id+'"'+(!s.points||blocked?' disabled':'')+'>'+title+'<small>'+subtitle+'</small></button>';
+  dialog.innerHTML='<header><img alt="" src="'+shipPortrait(s,p)+'"><div><small>NÍVEL '+s.level+' · '+s.points+' MELHORIA(S)</small><h2>'+safe(unitName(p.civ,s.kind))+'</h2></div><button data-close aria-label="Fechar">×</button></header>'+
+    '<div class="growth-grid">'+button('evolve','Evoluir',next?safe(unitName(p.civ,next)):'Classe máxima',!next)+
+    button('clone','Replicar',growthCanClone(p.id)?safe(unitName(p.civ,'frigate'))+' · Nv. 1':'Frota cheia',!growthCanClone(p.id))+'</div>'+
+    '<label>Especialização<select id="growthBoost">'+options(GROWTH_BOOSTS,s.boostChoice)+'</select></label>'+
+    button('boost','Fortalecer','Aplicar à nave atual')+
+    '<hr><label>Automação · '+ships.length+' nave(s)<select id="growthPolicy">'+options(GROWTH_POLICIES,s.policy)+'</select></label>'+
+    '<p>O automático usa os pontos disponíveis e futuros. Se atingir o limite de classe ou frota, aplica a especialização selecionada.</p><button data-apply>Aplicar prioridade</button>';
+  dialog.onclick=event=>{
+    const button=event.target.closest('button');
+    if(!button) return;
+    if(button.hasAttribute('data-close')) {dialog.close();return;}
+    const boost=$('growthBoost').value,choice=button.dataset.growth;
+    const action=choice?{ships:[s.id],choice:choice==='boost'?boost:choice}:
+      {ships:ships.map(u=>u.id),policy:$('growthPolicy').value,boost};
+    gameAction('growth',action,()=>growthAction(p.id,action));
+    dialog.close();
+    refreshHud(true);
+    if(choice&&!isLanGame()&&alive(s)&&s.points) showGrowth(ships);
+  };
+  ui.keys.clear();
+  if(!dialog.open) dialog.showModal();
+}

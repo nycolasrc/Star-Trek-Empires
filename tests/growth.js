@@ -1,0 +1,55 @@
+const fs=require('node:fs');
+const assert=require('node:assert/strict');
+const source='data simulation stellar meteors walls game-modes ai lan-actions'.split(' ')
+  .map(name=>fs.readFileSync(name+'.js','utf8')).join('\n');
+new Function('assert',source+'\n('+check.toString()+')();')(assert);
+function check(){
+  const start=(growthRenew=0)=>createGame({...DEFAULTS,victory:'growth',size:1,visibility:'full',seed:'Crescimento',growthRenew,growthDelay:1,growthPeace:0},
+    [0,1].map(id=>({id,team:id+1,civ:id,name:'C'+id,colorId:id+1,difficulty:1,control:id?'ai':'human'})));
+  start();
+  const home=()=>game.planets.find(w=>w.startFor===0);
+  const attack=(s,w)=>command(s,{type:'bombard',planet:w.id,cycle:w.cycle||0});
+  const run=seconds=>{for(let i=0;i<20*seconds;i++) tick(.05);};
+  const s=game.units[0],w=home();
+  assert.equal(game.buildings.length,0);
+  assert.deepEqual(game.units.map(u=>u.kind),['frigate','frigate']);
+  assert.equal(new Set(game.planets.map(w=>w.grade)).size,10);
+  attack(s,w);
+  run(35);
+  assert.equal(w.integrity,0);
+  assert.equal(s.xp,10);
+  assert.ok(faction(1).worldKills>0);
+  awardGrowth(s,85);
+  assert.equal(s.points,3);
+  const use=choice=>applyLanAction(0,{type:'growth',ships:[s.id],choice});
+  assert.equal(growthAction(1,{ships:[s.id],choice:'clone'}),false);
+  assert.ok(use('clone'));
+  assert.ok(use('evolve'));
+  assert.equal(s.kind,'tactical');
+  assert.ok(use('power'));
+  assert.equal(s.points,0);
+  const child=game.units.at(-1);
+  assert.equal(child.level,1);
+  game.config.growthFleet=2;
+  growthAction(0,{ships:[s.id],policy:'clone',boost:'range'});
+  awardGrowth(s,65);
+  assert.equal(s.boosts.range,1);
+  start(1);
+  const a=game.units[0],b=growthShip(0,a.x+10,a.y);
+  attack(a,home());attack(b,home());
+  run(20);
+  assert.equal(a.xp,5);
+  assert.equal(b.xp,5);
+  run(62);
+  assert.equal(home().integrity,100);
+  start();
+  for(const world of game.planets) if(world!==home()) world.integrity=0;
+  game.worldsLeft=1;
+  faction(1).aiNext=1e6;
+  attack(game.units[0],home());
+  run(25);
+  assert.ok(game.players.every(p=>p.tech.galactic_vision));
+  destroy(game.units[1]);
+  updateVictory();
+  assert.equal(game.result,'win');
+}

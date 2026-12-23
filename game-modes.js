@@ -1,4 +1,4 @@
-const EXTRA_MODES = [['timed','Limite de Tempo'],['horde','Horda'],['paint','Pintura Galáctica'],['zones','Dominação por zonas'],['sudden','Nave-mãe'],['suddenBase','Base súbita']];
+const EXTRA_MODES = [['growth','Crescimento'],['timed','Limite de Tempo'],['horde','Horda'],['paint','Pintura Galáctica'],['zones','Dominação por zonas'],['sudden','Nave-mãe'],['suddenBase','Base súbita']];
 const MODE_SETTINGS = {
   timeLimit:{mode:'timed',label:'Limite de tempo (min)',min:1,max:180},
   hordeInterval:{mode:'horde',label:'Intervalo entre hordas (minutos)',min:0,max:15},
@@ -262,6 +262,10 @@ function modeWinners(goal,remaining) {
     const team=teamOwner(remaining[0]);
     return remaining.every(player=>teamOwner(player)===team)?remaining.map(player=>player.id):null;
   }
+  if(goal==='growth') {
+    if(game.players.every(p=>teamOwner(p)===teamOwner(game.players[0]))) return null;
+    return remaining.every(p=>teamOwner(p)===teamOwner(remaining[0]))?remaining.map(p=>p.id):null;
+  }
   if(goal==='zones') {
     if(!game.zones.length) return null;
     const winners=remaining.filter(player=>game.zones.every(zone=>zone.owner!==null&&ally(player.id,zone.owner)));
@@ -447,5 +451,182 @@ function checkPaintNavigation(unit) {
   } else if(game.time-state.lastProgress>=5) {
     state.failed.set(order.paintSector,game.time+30);
     finish(unit);
+  }
+}
+
+// Crescimento. Planet IDs remain stable across destruction and renewal.
+const GROWTH_WORLDS=[
+  ['Microplaneta',100,10],['Planeta anão',200,20],['Rochoso',350,35],
+  ['Árido',550,55],['Oceânico',850,90],['Terrestre',1300,145],
+  ['Superterra',2000,240],['Gigante de gelo',3200,400],['Gigante gasoso',5000,650],['Colosso',8000,1100]
+];
+const GROWTH_CLASSES=['frigate','tactical','cruiser','heavy','flagship'];
+const GROWTH_BOOSTS={hull:'Casco +25%',shield:'Escudo +25%',power:'Dano +20%',drive:'Impulso +15%',range:'Alcance +10%'};
+const GROWTH_POLICIES={manual:'Manual',evolve:'Evoluir',clone:'Replicar',boost:'Fortalecer'};
+function growthWorlds(planets) {
+  const homes=new Map();
+  const free=planets.filter(w=>w.startFor==null).sort((a,b)=>a.r-b.r);
+  for(const [i,w] of free.entries()) w.grade=Math.round(i*9/Math.max(1,free.length-1));
+  for(const w of planets) {
+    if(w.startFor!=null) {
+      w.grade=(homes.get(w.startFor)||0)%3;
+      homes.set(w.startFor,w.grade+1);
+    }
+    w.r=30+w.grade*10;
+    w.small=w.grade<2;
+    w.giant=w.grade>=7;
+    w.integrity=GROWTH_WORLDS[w.grade][1];
+  }
+}
+function growthCost(level) {
+  const steps=[[1,20],[2,30],[3,45],[4,65],[5,90],[10,220],[15,400],[20,650],[25,950],[30,1300]];
+  for(let i=1;i<steps.length;i++) {
+    const [hi,b]=steps[i],[lo,a]=steps[i-1];
+    if(level<=hi) return Math.round(a+(b-a)*(level-lo)/(hi-lo));
+  }
+  return 1300+80*(level-30);
+}
+function growthShip(owner,x,y) {
+  return Object.assign(addUnit(owner,'frigate',x,y),{level:1,xp:0,points:0,boosts:{},policy:'manual',boostChoice:'power'});
+}
+function growthStats(ship) {
+  const base=unitState(ship.owner,ship.kind,ship.x,ship.y,ship.id),n=ship.level-1,b=ship.boosts;
+  const hp=Math.round(base.maxHp*(1+.05*n+.25*(b.hull||0)));
+  const shield=Math.round(base.maxShield*(1+.04*n+.25*(b.shield||0)));
+  ship.hp=ship.hp/ship.maxHp*hp;
+  ship.shield=ship.shield/ship.maxShield*shield;
+  Object.assign(ship,{maxHp:hp,maxShield:shield,r:base.r});
+}
+function growthDamage(ship) {
+  return 1+.04*(ship.level-1)+.20*(ship.boosts.power||0);
+}
+function growthCanClone(owner) {
+  const limit=game.config.growthFleet;
+  return !limit||population(owner)<limit;
+}
+function growthSpend(ship,choice) {
+  if(!ship.points) return false;
+  if(choice==='evolve') {
+    const next=GROWTH_CLASSES[GROWTH_CLASSES.indexOf(ship.kind)+1];
+    if(!next) return false;
+    ship.kind=next;
+    ship.nav=null;
+  } else if(choice==='clone') {
+    if(!growthCanClone(ship.owner)) return false;
+    const angle=game.nextId*2.4;
+    const pos=navigablePoint(ship.x+55*Math.cos(angle),ship.y+55*Math.sin(angle));
+    const child=growthShip(ship.owner,pos.x,pos.y);
+    child.policy=ship.policy;
+    child.boostChoice=ship.boostChoice;
+    faction(ship.owner).battle.shipsBuilt++;
+  } else if(Object.hasOwn(GROWTH_BOOSTS,choice)) {
+    ship.boosts[choice]=(ship.boosts[choice]||0)+1;
+  } else return false;
+  ship.points--;
+  growthStats(ship);
+  return true;
+}
+function growthAuto(ship) {
+  const ai=!faction(ship.owner).human;
+  while(ship.points&&(ai||ship.policy!=='manual')) {
+    let choice=ship.policy;
+    if(ai) choice=(ship.level-ship.points+1)%3===2&&growthCanClone(ship.owner)?'clone':'evolve';
+    if(!growthSpend(ship,choice)&&!growthSpend(ship,ship.boostChoice)) break;
+  }
+}
+function growthAction(owner,action) {
+  if(game.config.victory!=='growth'||!Array.isArray(action.ships)) return false;
+  let changed=false;
+  for(const id of new Set(action.ships)) {
+    const ship=at(id);
+    if(!alive(ship)||ship.owner!==owner||!ship.level) continue;
+    if(typeof action.policy==='string'&&Object.hasOwn(GROWTH_POLICIES,action.policy)) {
+      ship.policy=action.policy;
+      if(typeof action.boost==='string'&&Object.hasOwn(GROWTH_BOOSTS,action.boost)) ship.boostChoice=action.boost;
+      growthAuto(ship);
+      changed=true;
+    } else if(typeof action.choice==='string'&&growthSpend(ship,action.choice)) changed=true;
+  }
+  return changed;
+}
+function awardGrowth(ship,xp) {
+  const limit=game.config.growthLimit;
+  ship.xp+=xp;
+  const prior=ship.level;
+  while((!limit||ship.level<limit)&&ship.xp+1e-8>=growthCost(ship.level)) {
+    ship.xp=Math.max(0,ship.xp-growthCost(ship.level));
+    ship.level++;
+    ship.points++;
+  }
+  if(ship.level===limit) ship.xp=0;
+  if(prior===ship.level) return;
+  growthStats(ship);
+  ship.hp=Math.min(ship.maxHp,ship.hp+ship.maxHp*.15*(ship.level-prior));
+  growthAuto(ship);
+  if(ship.points) notifyPlayer(ship.owner,unitName(faction(ship.owner).civ,ship.kind)+' · Nível '+ship.level+' · '+ship.points+' melhoria(s) disponível(is).','survey');
+}
+function bombard(ship,order,dt) {
+  const w=planetAt(order.planet);
+  if(!w?.integrity||order.cycle!==(w.cycle||0)) {finish(ship);return;}
+  const range=combatRange(ship);
+  if(dist(ship,w)>range+w.r) {navigate(ship,w,dt,8);return;}
+  if(ship.warp!=='idle') cancelWarp(ship);
+  ship.travelSpeed=0;
+  ship.angle=Math.atan2(w.y-ship.y,w.x-ship.x);
+  if(ship.attackAt>game.time) return;
+  const def=UNIT[ship.kind],p=faction(ship.owner);
+  ship.attackAt=game.time+def.fire;
+  ship.lastFire=game.time;
+  (w.hitBy??={})[ship.id]=true;
+  w.integrity=Math.max(0,w.integrity-def.attack*growthDamage(ship)*(p.civ===1?1.1:1));
+  runtime.effects.push({type:'shot',x:ship.x,y:ship.y,toX:w.x,toY:w.y,time:game.time,style:CIVS[p.civ].weapon,kind:def.damage});
+  if(w.integrity) return;
+  const participants=Object.keys(w.hitBy).map(id=>at(Number(id))).filter(alive);
+  delete w.hitBy;
+  w.cycle=(w.cycle||0)+1;
+  runtime.knowledgeVersion++;
+  const share=GROWTH_WORLDS[w.grade][2]*game.config.growthRate/participants.length;
+  for(const u of participants) awardGrowth(u,share);
+  for(const owner of new Set(participants.map(u=>u.owner))) {
+    const player=faction(owner);
+    player.worldKills=(player.worldKills||0)+1;
+    notifyPlayer(owner,w.name+' destruído · +'+Number(share.toFixed(2))+' XP por nave.','survey');
+  }
+  runtime.effects.push({type:'impact',x:w.x,y:w.y,time:game.time,size:w.r,style:'#ffc374'});
+  if(game.config.growthRenew) w.respawn=game.time+60*game.config.growthDelay;
+  else if(!--game.worldsLeft) {
+    for(const player of game.players) {
+      player.tech.galactic_vision=true;
+      notifyPlayer(player.id,'Último planeta destruído · Todas as frotas estão visíveis.','warn');
+    }
+    updateVision();
+  }
+  finish(ship);
+}
+function growthAI(p) {
+  p.aiNext=game.time+1.4+p.id*.07;
+  const enemies=game.units.filter(u=>alive(u)&&hostile(p.id,u.owner));
+  for(const ship of unitsOf(p.id)) {
+    if(!alive(ship)||ship.current?.type==='attack'&&alive(at(ship.current.target))) continue;
+    const target=enemies.find(u=>dist(u,ship)<visionRadius(ship)&&visibleEntity(p.id,u));
+    if(target) {command(ship,{type:'attack',target:target.id});continue;}
+    if(ship.current?.type==='bombard'&&planetAt(ship.current.planet)?.integrity) continue;
+    let best=null,cost=Infinity;
+    if(!game.config.growthLimit||ship.level<game.config.growthLimit) {
+      for(const w of game.planets) {
+        if(!w.integrity) continue;
+        const score=dist(ship,w)+w.integrity*12/UNIT[ship.kind].attack;
+        if(score<cost) {best=w;cost=score;}
+      }
+    }
+    if(best) command(ship,{type:'bombard',planet:best.id,cycle:best.cycle||0});
+    else if(enemies.length) {
+      const foe=enemies.find(u=>visibleEntity(p.id,u));
+      if(foe) command(ship,{type:'attack',target:foe.id});
+      else if(!ship.current&&game.planets.length) {
+        const scout=game.planets[(ship.id+Math.floor(game.time/2))%game.planets.length];
+        command(ship,{type:'attackMove',x:scout.x,y:scout.y});
+      }
+    }
   }
 }

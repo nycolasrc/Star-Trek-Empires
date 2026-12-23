@@ -63,6 +63,9 @@ function lanShipOrder(unit,raw) {
   const target=Number.isInteger(raw.target)?at(raw.target):null;
   const planet=Number.isInteger(raw.planet)?planetAt(raw.planet):null;
   switch(type) {
+    case 'bombard':
+      return game.config.victory==='growth'&&unit.level&&planet?.integrity&&known(owner,planet)>0?
+        {type,planet:planet.id,cycle:planet.cycle||0}:null;
     case 'move':case 'attackMove':
       return lanPoint(raw)?{type,x:raw.x,y:raw.y}:null;
     case 'tow': {
@@ -188,6 +191,7 @@ function applyLanAction(owner,action) {
     case 'planetSignal':return sendMapSignal(owner,'planet',action.planet,action.kind);
     case 'zoneSignal':return sendMapSignal(owner,'zone',action.zone,action.kind);
     case 'removePlanetSignal':return removePlanetSignal(owner,action.signal);
+    case 'growth':return growthAction(owner,action);
     case 'defense':return configureDefense(owner,building,action.option);
     case 'scuttle': {
       if(action.entities===undefined) return scuttleEntities(owner,[entity]);

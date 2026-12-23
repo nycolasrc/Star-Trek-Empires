@@ -81,6 +81,17 @@ function fields(settings=lobby,prefix='opt-') {
     ['peace','Tratado de paz',[[0,'Sem tratado'],[3,'3 minutos'],[8,'8 minutos'],[15,'15 minutos'],[-1,'Infinito']]],
     ['startPlacement','Posições iniciais',START_PLACEMENTS]
   ];
+  if(settings.victory==='growth') {
+    const hidden=['initial','deposits','stage','maxStage','pop','peace'];
+    for(let i=options.length-1;i>=0;i--) if(hidden.includes(options[i][0])) options.splice(i,1);
+    const limits=values=>values.map(v=>[v,v||'Ilimitado']);
+    options.push(['growthRenew','Planetas',[[0,'Finitos'],[1,'Renováveis']]]);
+    if(settings.growthRenew) options.push(['growthDelay','Renascimento',[1,3,5,10].map(n=>[n,n+' min'])]);
+    options.push(['growthLimit','Nível máximo',limits([20,30,50,0])],
+      ['growthFleet','Limite de naves',limits([10,25,50,100,0])],
+      ['growthRate','Experiência',[[.5,'Lenta · ½×'],[1,'Normal'],[2,'Rápida · 2×']]],
+      ['growthPeace','Proteção inicial',[[0,'Desativada'],[2,'2 min'],[5,'5 min'],[10,'10 min']]]);
+  }
   const goalField='<div class="field domination-field" data-victory-field="domination"'+(settings.victory==='domination'?'':' hidden')+'><label for="'+prefix+'domination">Meta de dominação (%)</label>'+
     '<input type="number" id="'+prefix+'domination" data-key="domination" inputmode="numeric" min="1" max="100" step="1" value="'+dominationPercent(settings.domination)+'">'+
     '<small>Conclua o escaneamento para dominar um planeta. Os planetas aliados somam na meta da equipe.</small></div>';
@@ -97,6 +108,7 @@ function fields(settings=lobby,prefix='opt-') {
     safe(settings.seed)+'" placeholder="Automática"></div>';
 }
 const VICTORY_HELP={
+  growth:'Comece com uma escolta. Destrua planetas para dividir XP entre as atacantes. A cada nível, evolua, replique ou fortaleça. Elimine as frotas adversárias.',
   conquest:'Elimine a capacidade de combate dos seus rivais para conquistar a galáxia.',
   domination:'Escaneie planetas e controle a porcentagem definida na meta. Os rivais podem retomar planetas.',
   economy:'Entregue recursos até alcançar a meta econômica da galáxia.',
@@ -116,7 +128,7 @@ function lobbyRules(settings,prefix='opt-') {
     ['instantProduction','Produção instantânea','Construções, naves e pesquisas são concluídas assim que a ordem é aceita. Os custos e requisitos continuam valendo.'],
     ['noHangars','População sem hangares','Todos começam com o teto populacional configurado, sem precisar construir hangares.'],
     ['cheats','Cheats','Ativa o botão de +'+number(CHEAT_RESOURCE_AMOUNT)+' de cada recurso na barra superior.'],
-    ['maxResearch','Pesquisas no máximo','Todos começam no estágio máximo configurado, com as pesquisas disponíveis já concluídas. Com o mapa oculto, a Visão Galáctica ainda precisa ser pesquisada.']].map(([key,label,description])=>
+    ['maxResearch','Pesquisas no máximo','Todos começam no estágio máximo configurado, com as pesquisas disponíveis já concluídas. Com o mapa oculto, a Visão Galáctica ainda precisa ser pesquisada.']].filter(([key])=>settings.victory!=='growth'||key==='vision').map(([key,label,description])=>
     '<label'+(description?' title="'+safe(description)+'"':'')+'><input type="checkbox" id="'+prefix+key+'" data-key="'+key+'"'+
     (description?' aria-description="'+safe(description)+'"':'')+(settings[key]?' checked':'')+'><span>'+label+'</span></label>').join('')+'</div>'+
     '<p class="mode-help" aria-live="polite">'+VICTORY_HELP[settings.victory]+'</p>';
@@ -299,8 +311,7 @@ $('lobby').addEventListener('change',event=>{
   if(!el.dataset.key) return;
   const key=el.dataset.key;
   lobby[key]=el.type==='checkbox'?el.checked:typeof lobby[key]==='number'?Number(el.value):el.value;
-  if(key==='victory') $('rules').querySelector('.mode-help').textContent=VICTORY_HELP[lobby.victory];
-  if(key==='victory') for(const field of $('options').querySelectorAll('[data-victory-field]')) field.hidden=field.dataset.victoryField!==lobby.victory;
+  if(key==='victory'||key==='growthRenew') {renderLobby();return;}
   if(Object.hasOwn(MODE_SETTINGS,key)) el.value=lobby[key]=modeSetting(key,el.valueAsNumber);
   if(key==='hordeInterval'||key==='hordeSeconds') {
     normalizeHordeInterval(lobby);

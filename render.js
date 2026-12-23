@@ -547,6 +547,15 @@ function drawWorld() {
   if(ui.worldPlanets) for(const planet of seen) {
     const level=known(p.id,planet);
     if(level) drawPlanet(ctx,planet,level,thin,t,surveys.get(planet.id));
+    if(level&&planet.integrity&&!thin&&view.zoom>=.35) {
+      const w=planet,[,max,xp]=GROWTH_WORLDS[w.grade];
+      ctx.save();ctx.translate(w.x,w.y-w.r-15/view.zoom);ctx.scale(1/view.zoom,1/view.zoom);
+      ctx.fillStyle='#0a1021ee';ctx.fillRect(-42,-15,84,21);
+      ctx.font='bold 12px monospace';ctx.textAlign='center';ctx.fillStyle='#ffe0a4';
+      ctx.fillText((w.grade+1)+' · '+xp*game.config.growthRate+' XP',0,-2);
+      ctx.fillStyle='#40364a';ctx.fillRect(-38,1,76,3);
+      ctx.fillStyle='#f2a957';ctx.fillRect(-38,1,76*w.integrity/max,3);ctx.restore();
+    }
   }
   drawDefenseOrbits(ctx,p.id,[left,top,right,bottom]);
   drawConversionAreas(ctx,p.id,[left,top,right,bottom]);
@@ -1039,7 +1048,7 @@ function drawPlanet(ctx,p,level,thin,t,survey) {
     circle(ctx,p.x,p.y,radius*(1+sweep*.87));ctx.stroke();
   }
   if(survey) drawPlanetSurvey(ctx,p,survey.ownProgress??survey.progress);
-  if(level>=2) drawSurveyBadge(ctx,p.x+p.r*.83,p.y-p.r*.85,ownScan,Boolean(survey));
+  if(level>=2&&!p.integrity) drawSurveyBadge(ctx,p.x+p.r*.83,p.y-p.r*.85,ownScan,Boolean(survey));
   if(depleted) drawDepletionBadge(ctx,p.x-radius*.83,p.y-radius*.85);
   const finished=runtime.scanFlashes.get(p.id);
   if(prefs.motion&&ownScan&&finished!==undefined&&game.time-finished<1.25) {
@@ -1520,6 +1529,10 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
     if(selected) {
       ctx.strokeStyle=color;ctx.lineWidth=1.1/view.zoom;
       circle(ctx,x,y,Math.max((thin&&!e.structure?7:11)/view.zoom,displayRadius*(e.structure?1.13:1.30)));ctx.stroke();
+    }
+    if(e.level&&!thin&&(selected||inspected||view.zoom>.65)) {
+      ctx.save();ctx.textAlign='center';ctx.fillStyle=e.points?'#ffdb86':'#d2efff';
+      ctx.font='bold '+11/view.zoom+'px monospace';ctx.fillText((e.points?'↑':'')+e.level,x,y+displayRadius+12/view.zoom);ctx.restore();
     }
     if(selected||inspected||target||!thin&&e.lastHit>game.time-3||!thin&&e.structure&&e.build<1) {
       const r=Math.max(displayRadius,12/view.zoom),barWidth=r*1.53;
