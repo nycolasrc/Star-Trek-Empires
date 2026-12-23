@@ -1,1 +1,1 @@
-No Crescimento, a barra superior começa com o nível e o XP da nave, seguidos pela contagem da frota.
+No Crescimento, consulte os pontos disponíveis ao lado da contagem de naves na barra superior.
