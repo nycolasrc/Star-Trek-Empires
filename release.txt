@@ -1,1 +1,1 @@
-Guarde planetas com Ctrl + 1 a 9. Pressione o número para selecionar e duas vezes para centralizar a câmera.
+Contadores de operárias no canto dos ícones de recursos, sem parênteses e com zeros ocultos.
