@@ -1,4 +1,26 @@
 const WALL_LINK_RANGE = 240;
+const wallRange=owner=>faction(owner).tech.mu01?280:WALL_LINK_RANGE;
+function configureDefense(owner,b,option) {
+  if(!alive(b)||!b.structure||b.owner!==owner||b.build<1||typeof option!=='string') return false;
+  const t=faction(owner).tech;
+  if(b.kind==='turret'&&t.pd01&&option==='priority') {
+    const modes=['light','heavy','support',null];
+    b.priority=modes[(modes.indexOf(b.priority)+1)%modes.length];
+    return true;
+  }
+  if(b.kind==='wallgate'&&option==='lock'&&t.pt03) {
+    b.lockedGate=!b.lockedGate;
+    b.openUntil=0;
+  } else if(b.kind==='wallgate'&&option==='access'&&t.pt01) b.privateGate=!b.privateGate;
+  else if(b.kind==='wall'&&t.mu03) {
+    const link=wallLinks().find(({node,other})=>node===b&&String(other.id)===option||other===b&&String(node.id)===option);
+    if(!link) return false;
+    const disabled=link.node.disabledLinks??={};
+    disabled[link.other.id]=!disabled[link.other.id];
+  } else return false;
+  runtime.layoutVersion++;
+  return true;
+}
 const WALL_GATE_MIN_SPAN = 126;
 const WALL_GATE_SNAP = 45;
 const WALL_GATE_HALF_WIDTH = 78;
@@ -10,14 +32,14 @@ function wallLinks() {
     if(node.kind!=='wall'||!alive(node)||node.build<1) continue;
     for(const id of node.wallLinks||[]) {
       const other=at(id);
-      if(!alive(other)||other.build<1||other.owner!==node.owner||dist(node,other)>WALL_LINK_RANGE) continue;
+      if(!alive(other)||other.build<1||other.owner!==node.owner||dist(node,other)>(node.extendedWall?280:wallRange(node.owner))) continue;
       const center={x:(node.x+other.x)/2,y:(node.y+other.y)/2};
       const gateId=node.wallGates?.[id],gate=at(gateId);
       links.push({node,other,center,gateId,gate:alive(gate)&&gate.owner===node.owner&&dist(gate,center)<24?gate:null});
     }
   }
   const signature=links.map(({node,other,gate,gateId})=>
-    [node.id,node.owner,node.x,node.y,other.id,other.x,other.y,gateId,gate?.id,gate?.build>=1].join(':')).join('|');
+    [node.id,node.owner,node.x,node.y,other.id,other.x,other.y,gateId,gate?.id,gate?.build>=1,gate?.lockedGate,gate?.privateGate,node.disabledLinks?.[other.id]].join(':')).join('|');
   const previous=runtime.wallNetwork;
   runtime.wallNetwork={version:runtime.layoutVersion,links,signature,
     revision:(previous?.revision??0)+Number(previous?.signature!==signature)};
@@ -30,7 +52,7 @@ function distanceToWall(a,b,point) {
   return Math.hypot(point.x-a.x-dx*t,point.y-a.y-dy*t);
 }
 function wallNeighbors(owner,point) {
-  const candidates=game.buildings.filter(node=>node.kind==='wall'&&alive(node)&&node.owner===owner&&dist(node,point)<=WALL_LINK_RANGE)
+  const candidates=game.buildings.filter(node=>node.kind==='wall'&&alive(node)&&node.owner===owner&&dist(node,point)<=wallRange(owner))
     .sort((a,b)=>dist(point,a)-dist(point,b));
   return candidates.filter(node=>!candidates.some(middle=>middle!==node&&dist(point,middle)<dist(point,node)-1&&
     distanceToWall(point,node,middle)<35&&dist(middle,node)<dist(point,node))).slice(0,2);
@@ -53,6 +75,7 @@ function wallSegments() {
     minX:Math.min(a.x,b.x),maxX:Math.max(a.x,b.x),minY:Math.min(a.y,b.y),maxY:Math.max(a.y,b.y)});
   for(const link of links) {
     const {node,other,center,gate,gateId}=link;
+    if(node.disabledLinks?.[other.id]) continue;
     if(gateId===undefined||gate?.build<1||dist(node,other)<WALL_GATE_MIN_SPAN) {
       add(node,other,link);
       continue;
@@ -101,7 +124,8 @@ function wallHitTime(segment,from,to,radius) {
   }
   return Number.isFinite(time)?time:null;
 }
-const wallPassable = (segment,ship) => segment.gate&&ally(ship.owner,segment.gate.owner);
+const wallPassable = (segment,ship) => segment.gate&&!segment.gate.lockedGate&&
+  (ship.owner===segment.gate.owner||!segment.gate.privateGate&&ally(ship.owner,segment.gate.owner));
 function firstWallHit(ship,from,to,segments=wallSegments()) {
   let hit=1;
   for(const segment of segments) {
@@ -122,6 +146,14 @@ function keepShipOutsideWalls(ship,from) {
   const segments=movementWalls(ship,from);
   const hit=firstWallHit(ship,from,ship,segments);
   if(hit<1) {
+    for(const segment of segments) {
+      const node=segment.link.node;
+      if(faction(node.owner).tech.mu04&&opposed(node.owner,ship.owner)&&!(node.alertAt>game.time)&&
+        wallHitTime(segment,from,ship,ship.r+3)!==null) {
+        node.alertAt=game.time+12;
+        notifyPlayer(node.owner,'Tentativa de travessia · '+sectorName(node),'warn');
+      }
+    }
     const fraction=Math.max(0,hit-.03/Math.max(.03,dist(from,ship)));
     ship.x=from.x+(ship.x-from.x)*fraction;
     ship.y=from.y+(ship.y-from.y)*fraction;
@@ -129,7 +161,7 @@ function keepShipOutsideWalls(ship,from) {
     cancelWarp(ship);
   }
   for(const segment of segments) {
-    if(wallPassable(segment,ship)&&wallHitTime(segment,from,ship,ship.r+16)!==null) segment.gate.openUntil=game.time+.75;
+    if(wallPassable(segment,ship)&&wallHitTime(segment,from,ship,ship.r+16)!==null) segment.gate.openUntil=game.time+(faction(segment.gate.owner).tech.pt02?.375:.75);
   }
 }
 function gateCrossingPoints(segment,clearance) {

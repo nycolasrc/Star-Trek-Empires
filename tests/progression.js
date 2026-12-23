@@ -15,8 +15,8 @@ function check() {
   for(const civ of CIVS.keys()) {
     assert(researchCatalog(civ,1).includes('planetary_patrol'));
     assert.deepEqual(costFor({civ},'tech','galactic_vision'),[650,1000,800,1000]);
-    const post=[...POST_STORAGE_TECHS,'mining','cargo','deep_mining','bulk_cargo'];
-    const refinery=[...REFINING_TECHS,'industry'];
+    const post=[...POST_STORAGE_TECHS,'mining','cargo','deep_mining','bulk_cargo','pe01','pe02','pe03','pe04','pe05'];
+    const refinery=[...REFINING_TECHS,'industry','rf01','rf02','rf03','rf04'];
     assert.deepEqual(facilityTechnologies('post',civ),post);
     for(const kind of MINERAL_REFINERIES) assert.deepEqual(facilityTechnologies(kind,civ),refinery);
     for(const key of [...post,...refinery]) {

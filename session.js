@@ -347,8 +347,9 @@ function validSnapshot(candidate) {
       !Number.isFinite(e.stellarSlow.factor)||e.stellarSlow.factor<=0||e.stellarSlow.factor>1)))||
     candidate.buildings.some(e=>!entityShape(e)||!e.structure||(e.kind!=='satellite'&&!BUILD[e.kind]))) return false;
   if(candidate.buildings.some(building=>building.ore!==undefined&&(
-    building.kind!=='post'||!building.ore||typeof building.ore!=='object'||Array.isArray(building.ore)||
+    (building.kind!=='post'&&!MINERAL_REFINERIES.includes(building.kind))||!building.ore||typeof building.ore!=='object'||Array.isArray(building.ore)||
     Object.entries(building.ore).some(([resource,lots])=>![0,2,3].includes(Number(resource))||!Array.isArray(lots)||
+      (building.kind!=='post'&&(BUILD[building.kind].refines!==Number(resource)||sum(lots.map(lot=>lot?.remaining))>100.001))||
       lots.some(lot=>!lot||!ids.has(lot.owner)||lot.resource!==Number(resource)||
         !Number.isFinite(lot.amount)||!Number.isFinite(lot.remaining)||lot.remaining<0||lot.remaining>lot.amount||
         (lot.credited!==undefined&&(!Number.isFinite(lot.credited)||lot.credited<0||lot.credited>lot.amount+.001))))))) return false;
@@ -398,7 +399,7 @@ function validSnapshot(candidate) {
       building.crystalsHarvested<0||building.lastHarvestAt!==undefined&&!Number.isFinite(building.lastHarvestAt)) return false;
   }
   if(candidate.marketPrices!==undefined&&(!Array.isArray(candidate.marketPrices)||candidate.marketPrices.length!==4||
-    MARKET_RESOURCES.some(resource=>!Number.isInteger(candidate.marketPrices[resource])||
+    MARKET_RESOURCES.some(resource=>!Number.isFinite(candidate.marketPrices[resource])||
       candidate.marketPrices[resource]<MARKET_PRICE_LIMITS[0]||candidate.marketPrices[resource]>MARKET_PRICE_LIMITS[1]))) return false;
   return candidate.planets.every((p,i)=>p&&p.id===i&&PLANETS[p.type]&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&
     Number.isFinite(p.r)&&Array.isArray(p.reserves)&&p.reserves.length===4&&(p.controller==null||ids.has(p.controller))&&

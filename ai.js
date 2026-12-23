@@ -1,6 +1,6 @@
 function aiConstruction(player,kind,origin,workers) {
   const available=workers.filter(unit=>!['build','repair'].includes(unit.current?.type));
-  if(!available.length||player.stage<constructionStage(player.id,kind)||!hasCost(player,BUILD[kind].cost)) return false;
+  if(!available.length||player.stage<constructionStage(player.id,kind)||!hasCost(player,costFor(player,'build',kind))) return false;
   const ordered=available.sort((a,b)=>(a.mode==='delivery')-(b.mode==='delivery')||dist(a,origin)-dist(b,origin));
   if(kind==='bio') {
     for(const base of buildingsOf(player.id).filter(b=>b.kind==='base'&&b.build>=1&&alive(b))) {
@@ -417,7 +417,7 @@ function aiRelief(p,base,units,buildings,targets,pressure,visible) {
   if(job.ends-game.time<travel/UNIT.apollo.speed+20+(transport?0:UNIT.apollo.time)) return;
   const value=i=>i===1?1:MARKET_BASE_PRICES[i]/MARKET_LOT;
   if(job.reward*value(job.receive)-job.cost*value(job.give)<travel/120) return;
-  if(job.cost&&p.bank[job.give]-job.cost<Math.min(targets[job.give],BUILD.base.cost[job.give]+100)) return;
+  if(job.cost&&p.bank[job.give]-job.cost<Math.min(targets[job.give],costFor(p,'build','base')[job.give]+100)) return;
   const unsafe=(a,b)=>visible.some(enemy=>{
     if(!defFor(enemy).attack) return false;
     const dx=b.x-a.x,dy=b.y-a.y;
@@ -432,10 +432,10 @@ function aiRelief(p,base,units,buildings,targets,pressure,visible) {
 function aiSurvival(player,workers,combat,buildings) {
   const id=player.id;
   if(workers.length&&!buildings.some(b=>b.kind==='base')) {
-    if(!hasCost(player,BUILD.base.cost)&&game.config.commerce) {
+    if(!hasCost(player,costFor(player,'build','base'))&&game.config.commerce) {
       const market=buildings.find(tradeCenter);
       if(market) {
-        const cost=BUILD.base.cost;
+        const cost=costFor(player,'build','base');
         const need=MARKET_RESOURCES.find(i=>player.bank[i]<cost[i]);
         const spare=MARKET_RESOURCES.find(i=>player.bank[i]>=cost[i]+MARKET_LOT);
         if(need!==undefined&&player.bank[1]>=cost[1]+marketQuote(need,true,player)) marketExchange(player,market,need,true);
@@ -445,7 +445,7 @@ function aiSurvival(player,workers,combat,buildings) {
         if(friend===player||friend.defeated||!ally(friend.id,id)||!hasMarket(friend)) continue;
         if(friend.human) {
           if((player.nextHelp??0)<=game.time) notifyPlayer(friend.id,player.name+' pede recursos para reconstruir a estação.');
-        } else BUILD.base.cost.forEach((cost,i)=>{
+        } else costFor(player,'build','base').forEach((cost,i)=>{
           const amount=Math.floor(Math.min(cost-player.bank[i],friend.bank[i]-cost*2));
           if(amount>0) transferResources(friend,player,i,amount);
         });
@@ -511,7 +511,8 @@ function updateAI(player) {
   const attacked=nearThreat||player.combatSignal&&game.time-player.combatSignal.time<28;
   const pressure=Boolean(attacked||meteors.some(({eta})=>eta<26));
   // Reserve enough for replacement and upkeep before optional spending.
-  const reserves=targets.map((target,i)=>Math.max(target,BUILD.base.cost[i]+(i===1?reserve:0)));
+  const basePrice=costFor(player,'build','base');
+  const reserves=targets.map((target,i)=>Math.max(target,basePrice[i]+(i===1?reserve:0)));
   aiRelief(player,base,units,buildings,reserves,pressure,visible);
   const pursuingStage=ageCost[0]>0&&!needsAlloyRefinery&&workers.length>=5&&!base.queue.some(task=>task.key==='age');
   const savingForStage=pursuingStage&&!pressure&&(player.stage===1||player.bank[3]>=ageCost[3]*.4);
@@ -705,7 +706,7 @@ function updateAI(player) {
       if(!built&&player.bank[1]>150) built=aiBuildDefense(player,base,buildings,workers,null,level,2*level);
     }
     if(!built&&science) {
-      built=['lab','bio','shipyard','turret','spaceport','market','watch'].some(kind=>!buildings.some(building=>building.kind===kind)&&
+      built=['lab','bio','shipyard','turret','spaceport','market','watch','hangar','laserTower'].some(kind=>!buildings.some(building=>building.kind===kind)&&
         facilityTechnologies(kind,player.civ).some(key=>TECH[key].stage<=player.stage&&!player.tech[key])&&
         aiConstruction(player,kind,base,workers));
     }
@@ -760,7 +761,7 @@ function updateAI(player) {
     } else if(building.kind==='post'&&(science||oreStock(building)>storagePressure)) {
       RESEARCH_FACILITIES.post.some(key=>enqueue(building,'tech',key));
     } else if(BUILD[building.kind].refines!==undefined) REFINERY_UPGRADES.some(key=>enqueue(building,'tech',key));
-    else if(building.kind==='turret'||building.kind==='laserTower'||building.kind==='bio'||building.kind==='spaceport'||building.kind==='market'||building.kind==='watch') {
+    else if(['wall','wallgate','hangar'].includes(building.kind)||building.kind==='turret'||building.kind==='laserTower'||building.kind==='bio'||building.kind==='spaceport'||building.kind==='market'||building.kind==='watch') {
       if(building.kind==='bio'&&!lowSupplies&&orbitalEconomy.orbits.length>0&&
         satelliteOrders<Math.min(1+player.difficulty,orbitalEconomy.orbits.length+orbitalEconomy.collectors.length)&&
         enqueue(building,'unit','satellite')) {satelliteOrders++;continue;}

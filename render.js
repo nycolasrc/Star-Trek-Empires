@@ -570,6 +570,17 @@ function drawWorld() {
   drawPlanetSignals(ctx,[left,top,right,bottom]);
   drawRelief(ctx);
   drawCircuit(ctx,0,0,1,1/view.zoom);
+  if(p.radar?.length) {
+    ctx.save();
+    ctx.font='bold '+12/view.zoom+'px sans-serif';
+    ctx.textAlign='center';
+    for(const mark of p.radar) {
+      if(mark.x<left||mark.x>right||mark.y<top||mark.y>bottom) continue;
+      ctx.fillStyle=mark.until?'#efb1a3aa':'#ffbc85';
+      ctx.fillText((mark.until?'◇':mark.warp?'» DOBRA':'▾')+(mark.eta?' ~'+mark.eta+'s':''),mark.x,mark.y-24/view.zoom);
+    }
+    ctx.restore();
+  }
   drawConstructionGhost(ctx,t);
   ctx.restore();
   const location=ui.pointer?screenToWorld(ui.pointer.x,ui.pointer.y):view;

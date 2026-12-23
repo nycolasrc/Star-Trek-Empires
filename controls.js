@@ -456,7 +456,7 @@ $('world').addEventListener('pointerup',event=>{
       else setMode(null);
       if(isLanGame()) toast('Ordem de construção enviada.');
       else if(BUILD[key].refines!==undefined&&!refineryNetwork().links.has(placement.id)) {
-        toast('Refinaria sem tubo. Ela precisa de um Posto próprio a até '+REFINERY_PIPE_RANGE+' u com uma saída livre.','warn');
+        toast('Refinaria sem tubo. Ela precisa de um Posto próprio a até '+pipeRange(human().id)+' u com uma saída livre.','warn');
       } else toast('Construção posicionada · '+BUILD[key].name+'.');
     } else if(append&&workers.length&&!workers.some(canQueueOrder)) {
       toast('A fila das operárias está cheia. Aguarde uma ordem terminar.','warn');

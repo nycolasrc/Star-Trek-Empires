@@ -188,6 +188,7 @@ function applyLanAction(owner,action) {
     case 'planetSignal':return sendMapSignal(owner,'planet',action.planet,action.kind);
     case 'zoneSignal':return sendMapSignal(owner,'zone',action.zone,action.kind);
     case 'removePlanetSignal':return removePlanetSignal(owner,action.signal);
+    case 'defense':return configureDefense(owner,building,action.option);
     case 'scuttle': {
       if(action.entities===undefined) return scuttleEntities(owner,[entity]);
       if(!Array.isArray(action.entities)) return false;

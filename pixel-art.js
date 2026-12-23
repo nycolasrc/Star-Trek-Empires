@@ -691,6 +691,18 @@ const RESEARCH_ICON_PALETTES = [
 const researchIconStyles = new Map(Object.entries(RESEARCH_ICON_FAMILIES).flatMap(([shape,keys])=>
   keys.map((key,index)=>[key,{shape,palette:index%RESEARCH_ICON_PALETTES.length}])));
 
+const projectIcons={
+  base:'rally shield factory orbit biology',hangar:'warehouse warehouse armor factory',
+  post:'cargo refining engine mining cargo',refinery:'refining refining warehouse factory',
+  bio:'biology warehouse shield biology biology',market:'cargo contract trade trade exchange',
+  spaceport:'tractor armor reverse factory',lab:'scan sensor scan intel warp scan',
+  shipyard:'factory shield engine armor shield missile targeting armor',turret:'targeting missile shield missile',
+  laserTower:'biology targeting shield weapons',watch:'sensor warp cloak eye intel',
+  wall:'shield armor shield sensor',wallgate:'rally engine shield sensor'
+};
+for(const [id,kind,stage] of FACILITY_PROJECTS) {
+  researchIconStyles.set(id,{shape:projectIcons[kind].split(' ')[Number(id.slice(2))-1],palette:stage-1});
+}
 function researchIcon(key,stage) {
   const {shape,palette}=key==='age'?{shape:'advance',palette:Math.max(0,(stage??2)-2)}:
     researchIconStyles.get(key)??{shape:'research',palette:0};

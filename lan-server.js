@@ -277,7 +277,9 @@ function replicaEntity(entity,owner,visibleIds,engine) {
   return {id,owner:entity.owner,kind,x,y,r,angle,structure,build,hp,maxHp,shield,maxShield,warp,travelSpeed,cloak,mode,openUntil,
     secondBeamTarget:visibleIds.has(entity.secondBeamTarget)?entity.secondBeamTarget:undefined,
     beamTarget:visibleIds.has(entity.beamTarget)?entity.beamTarget:undefined,
-    bioStation:visibleIds.has(bioStation)?bioStation:undefined,wallLinks,wallGates,conversion,survey,current,drop,cargoType,queue:[]};
+    bioStation:visibleIds.has(bioStation)?bioStation:undefined,wallLinks,wallGates,conversion,survey,current,drop,cargoType,
+    disabledLinks:entity.disabledLinks&&Object.fromEntries(Object.entries(entity.disabledLinks).filter(([id])=>visibleIds.has(Number(id)))),
+    extendedWall:entity.kind==='wall'&&!!engine.state().players.find(p=>p.id===entity.owner)?.tech.mu01,queue:[]};
 }
 const emptyResources=[0,0,0,0],emptyIds=[];
 const planetResourceHints=new WeakMap();

@@ -101,12 +101,21 @@ function researchNodes(building,player) {
   return result;
 }
 function researchLanes(nodes) {
-  const lanes=new Map();
-  let count=0;
-  for(const node of [...nodes].sort((a,b)=>a.stage-b.stage)) {
-    lanes.set(node.id,lanes.get(node.previous)??++count);
+  // Keep prerequisite chains aligned. Unrelated projects may share a column across stages.
+  const lanes=new Map(),ends=new Map(nodes.map(n=>[n.id,n.stage]));
+  const ordered=[...nodes].sort((a,b)=>a.stage-b.stage);
+  for(const n of [...ordered].reverse()) {
+    if(ends.has(n.previous)) ends.set(n.previous,Math.max(ends.get(n.previous),ends.get(n.id)));
   }
-  return {lanes,count};
+  const occupied=[];
+  for(const n of ordered) {
+    const parent=lanes.get(n.previous);
+    let column=parent===undefined?occupied.findIndex(end=>end<n.stage):parent-1;
+    if(column<0) column=occupied.length;
+    occupied[column]=ends.get(n.id);
+    lanes.set(n.id,column+1);
+  }
+  return {lanes,count:occupied.length};
 }
 function technologyState(building,player,node,cost) {
   const advancement=node.key==='age';
@@ -256,6 +265,7 @@ function refreshResearch() {
   if(!nodes.some(node=>node.id===selectedResearchId)) {
     selectedResearchId=(nodes.find(node=>node.state==='available')||nodes[0])?.id;
   }
+  nodes.sort((a,b)=>lanes.get(a.id)-lanes.get(b.id));
   const html=range(4,index=>{
     const stage=index+1,reached=stage<=player.stage;
     const status=stage>game.config.maxStage?'Fora do teto':stage===player.stage?'Estágio atual':reached?'Alcançado':'Bloqueado';

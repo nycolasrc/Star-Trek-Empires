@@ -78,8 +78,13 @@ const COMMAND_HELP = {
 };
 function commandHelp(action) {
   const [type,key]=action.split(':');
+  if(type==='build'&&BUILD[key].refines!==undefined) {
+    const resource=BUILD[key].refines;
+    return [action,formatSupplyRate(refiningRate(human(),resource))+' u brutas/s · '+Math.round(refiningYield(human(),resource)*100)+'% de aproveitamento · Tubo de até '+pipeRange(human().id)+' u.'];
+  }
+  if(type==='build'&&key==='hangar'&&!game.config.noHangars) return [action,'Amplia a capacidade em '+hangarSlots(human())+' vagas.'];
   if(type==='build') return [action,key==='hangar'&&game.config.noHangars?
-    'O teto populacional já está liberado pela regra da partida.':BUILD[key].description];
+    'O teto populacional já está liberado pela regra da partida.':BUILD[key].description.replace('240 u',wallRange(human().id)+' u').replace('15 suprimentos/min',human().tech.tl01?'12 suprimentos/min':'15 suprimentos/min')];
   if(type==='train') {
     const def=UNIT[key];
     return [action,def.description+' '+shipStatsDescription(def)+' Manutenção base de '+formatSupplyRate(def.upkeep)+' suprimentos/min.'];
@@ -407,7 +412,7 @@ function planetPanel(planet,level) {
     Math.floor(alliedProgress*100)+'%</span><progress value="'+alliedProgress+'" max="1" aria-label="Progresso do escaneamento aliado"></progress></div>';
   const territory=game.config.victory==='domination'&&level>=2?planetTerritoryPanel(planet):'';
   return '<div class="planet-info planet-information"><canvas id="portrait" width="64" height="64" aria-hidden="true"></canvas><div><h3>'+safe(title)+'</h3><p>'+category+(depletion?' · <span class="survey-state depleted">'+depletion+'</span>':'')+
-    '</p><p>'+(scanned?type.atmosphere+(planet.hazard?' · interferência local':''):level===2?'Predominância · '+(planet.resourceHints??dominant.slice(0,2).map(item=>item.index)).map(index=>RES[index].short).join(' e '):
+    '</p><p>'+(scanned?type.atmosphere+(planet.hazard?' · interferência local':''):player.predominant?.[planet.id]!==undefined?'Predominante · '+RES[player.predominant[planet.id]].short:level===2?'Predominância · '+(planet.resourceHints??dominant.slice(0,2).map(item=>item.index)).map(index=>RES[index].short).join(' e '):
     'Coordenadas '+number(planet.x)+' / '+number(planet.y))+'</p>'+traits+territory+'</div>'+minerals+
     (showSurvey?surveyProgress(player.id,planet,scanners,{showRates:true}):alliedSurvey)+'</div>';
 }
@@ -428,13 +433,15 @@ function satelliteSummary(unit,player) {
 }
 function economicFacilitySummary(entity,player) {
   if(entity.build<1) return '';
+  if(entity.kind==='hangar'&&player.tech.ha03) return '<div class="metric-row">Docas de manutenção · 1 HP/s</div>';
+  if(entity.kind==='laserTower') return '<div class="metric-row">'+shipUpkeep(entity)+' suprimentos/min · '+(player.supplyCoverage>=.999?'Ativa':entity.capacitorUntil>game.time?'Capacitores · '+Math.ceil(entity.capacitorUntil-game.time)+' s':'Sem suprimentos')+'</div>';
   if(entity.kind==='watch') {
     return '<div class="metric-row"><span>Manutenção · '+formatSupplyRate(watchUpkeep(entity))+' suprimentos/min'+
       (entity.watchOrbit?' · Em órbita':'')+'</span></div>';
   }
   if(entity.kind==='bio') {
-    if(entity.bioStation!==undefined&&!bioStation(entity)) return '<div class="metric-row">Cultivo interrompido · estação desconectada</div>';
-    const rate=formatSupplyRate(bioSupplyRate(player));
+    if(!greenhouseFactor(entity,player)) return '<div class="metric-row">Cultivo interrompido · estação desconectada</div>';
+    const rate=formatSupplyRate(bioSupplyRate(player)*greenhouseFactor(entity,player));
     return '<div class="metric-row facility-economy"><span>'+gem(1)+' Cultivo ativo · <b>'+rate+' suprimentos/min</b></span></div>';
   }
   if(entity.kind==='post') {
@@ -455,10 +462,10 @@ function economicFacilitySummary(entity,player) {
   if(resource!==undefined) {
     const post=refineryNetwork().links.get(entity.id);
     const connection=post?'Conectada ao Posto · '+number(storedOre(post,resource))+' u brutas aguardando':
-      'Sem conexão · precisa de um Posto próprio a até '+REFINERY_PIPE_RANGE+' u com tubo livre';
+      'Sem conexão · precisa de um Posto próprio a até '+pipeRange(human().id)+' u com tubo livre';
     return '<div class="metric-row facility-economy"><span>'+gem(resource)+' <b>'+formatSupplyRate(refiningRate(player,resource))+
-      ' u brutas/s</b> · '+Math.round(REFINING[resource].yield*100)+'% de aproveitamento</span>'+
-      '<span>'+connection+'</span><span>'+number(entity.refined||0)+' u refinadas nesta partida</span></div>';
+      ' u brutas/s</b> · '+Math.round(refiningYield(player,resource)*100)+'% de aproveitamento</span>'+
+      '<span>'+connection+(player.tech.rf03?' · Reserva '+number(storedOre(entity,resource))+'/100':'')+'</span><span>'+number(entity.refined||0)+' u refinadas nesta partida</span></div>';
   }
   return '';
 }
@@ -527,7 +534,7 @@ function entitiesPanel(entities) {
   const rate=shipUpkeep(e);
   const upkeep=rate?selectionMetric('cargo',1,'Suprimentos',formatSupplyRate(rate)+'/min',
     formatSupplyRate(rate)+' suprimentos por minuto'+
-    (rate<def.upkeep?' · −50% em órbita':rate>def.upkeep?' · +50% em dobra':'')):'';
+    (rate<def.upkeep*.6?' · −50% em órbita':rate>def.upkeep?' · +50% em dobra':'')):'';
   const speedFactor=stellarSpeedFactor(e);
   const slowdown=speedFactor<1?'<span class="stellar-slow">Pulso estelar · −'+Math.round((1-speedFactor)*100)+'% velocidade</span>':'';
   const support=p.civ===2&&!e.structure&&(e.kind==='worker'||def.attack)?'<span>Coletivo Borg · +'+Math.round(borgSupportBonus(e)*100)+
@@ -543,8 +550,9 @@ function entitiesPanel(entities) {
   const extra=patrol+income+slowdown+support+armament;
   const portrait='<canvas width="64" height="64" data-unit-icon="'+e.id+'" aria-hidden="true"></canvas>';
   const details=extra?'<div class="metric-row selection-details">'+extra+'</div>':'';
-  if(e.structure) return '<div class="planet-info structure-selection">'+portrait+'<div><h3>'+safe(name)+'</h3><p title="'+safe(def.role+' · '+mode)+'">'+
-    '<span class="unit-role">'+def.role+'</span> · '+mode+'</p><div class="facts">'+health+'</div>'+economicFacilitySummary(e,p)+'</div>'+details+survey+'</div>';
+  const role=e.kind==='hangar'?'+'+hangarSlots(p)+' vagas para naves':def.role;
+  if(e.structure) return '<div class="planet-info structure-selection">'+portrait+'<div><h3>'+safe(name)+'</h3><p title="'+safe(role+' · '+mode)+'">'+
+    '<span class="unit-role">'+role+'</span> · '+mode+'</p><div class="facts">'+health+'</div>'+economicFacilitySummary(e,p)+'</div>'+details+survey+'</div>';
   const crystals=crystalUse||selectionMetric('crystals',null,'Sem dobra','—');
   const maintenance=upkeep||selectionMetric('cargo',1,'Manutenção','0/min');
   return {
@@ -581,6 +589,22 @@ function facilityCommands(entities) {
   const entity=entities.find(building=>building.build>=1);
   if(!entity) return '<p class="action-hint">Atribua operárias para concluir a construção.</p>';
   const commandButtons=[];
+  if(entity.kind==='turret'&&p.tech.pd01) {
+    const choice={light:'Leves',heavy:'Pesadas',support:'Suporte'}[entity.priority]||'Proximidade';
+    commandButtons.push(cmd('defense:priority','Alvo · '+choice,'Alternar prioridade de tiro'));
+  }
+  if(entity.kind==='wallgate') {
+    if(p.tech.pt01) commandButtons.push(cmd('defense:access',entity.privateGate?'Só próprias':'Com aliados','Alternar permissão de passagem'));
+    if(p.tech.pt03) commandButtons.push(cmd('defense:lock',entity.lockedGate?'Desbloquear':'Bloquear','Controlar portão'));
+  }
+  if(entity.kind==='wall'&&p.tech.mu03) {
+    for(const {node,other} of wallLinks()) {
+      if(node!==entity&&other!==entity) continue;
+      const end=node===entity?other:node;
+      const direction=['L','SE','S','SO','O','NO','N','NE'][(8+Math.round(Math.atan2(end.y-entity.y,end.x-entity.x)*4/Math.PI))%8];
+      commandButtons.push(cmd('defense:'+end.id,(node.disabledLinks?.[other.id]?'Ativar ':'Desativar ')+direction,'Campo até o ponto #'+end.id));
+    }
+  }
   const capacity=populationCapacity(p.id);
   const noSlots=populationCommitted(p.id)>=capacity;
   if(entity.kind==='market') commandButtons.push(cmd('openMarket','Comprar e vender','Abrir câmbio',{hot:true}));
@@ -822,6 +846,8 @@ function meteorCommands(entities) {
 function foreignEntityPanel(entity,viewer) {
   const owner=faction(entity.owner),def=defFor(entity),civ=CIVS[owner.civ];
   const name=entity.structure?def.name:unitName(owner.civ,entity.kind);
+  const reading=faction(viewer).baseReadings?.[entity.id];
+  const intelligence=reading?.stage?' · Estágio '+ROMAN_STAGES[reading.stage-1]:reading&&game.time-reading.last<1?' · Leitura '+Math.floor(reading.seconds*20)+'%':'';
   const classification=entity.structure?(entity.conversion?' · Conversão em '+Math.max(0,Math.ceil(entity.conversion.ends-game.time))+' s':entity.build<1?' · Em construção':''):' · '+def.role;
   const relation=relationTo(viewer,owner.id);
   const label={ally:'Aliada',enemy:'Inimiga',neutral:'Neutra'}[relation];
@@ -834,7 +860,7 @@ function foreignEntityPanel(entity,viewer) {
   return '<div class="planet-info"><canvas width="64" height="64" data-unit-icon="'+entity.id+'" aria-hidden="true"></canvas><div><h3>'+safe(name)+'</h3>'+
     '<p class="contact-owner"><span class="affiliation '+relation+'">'+label+'</span><span class="owner-name">'+safe(owner.name)+'</span>'+
     (team?'<span class="structure-team" style="--team-color:'+owner.color+'">Equipe '+team+'</span>':'')+'</p>'+
-    '<p>'+safe(civ.name+classification)+'</p>'+status+'</div>'+
+    '<p>'+safe(civ.name+classification+intelligence)+'</p>'+status+'</div>'+
     '<div class="reserves"><div class="reserve"><span><small>Casco</small><b>'+number(entity.hp)+' / '+number(entity.maxHp)+'</b></span>'+
     statsBar(entity.hp/entity.maxHp)+'</div><div class="reserve"><span><small>Escudos</small><b>'+number(entity.shield)+' / '+number(entity.maxShield)+'</b></span>'+
     statsBar(entity.shield/Math.max(1,entity.maxShield),'#90c8f5')+'</div></div></div>';
@@ -1183,11 +1209,11 @@ function refreshHud(force=false) {
       const cards=BUILD_CATALOGS[ui.mode.catalog].map(key=>{
         const def=BUILD[key];
         const restricted=isHordeStationRestricted(key),stage=constructionStage(p.id,key);
-        const note=restricted?'Uma por jogador na Horda':key==='post'?postOreCapacity(p)+' u brutas · '+EXTRACTION_PIPE_LIMIT+' tubos':key==='hangar'&&game.config.noHangars?'Teto populacional já liberado':def.role;
+        const note=restricted?'Uma por jogador na Horda':key==='post'?postOreCapacity(p)+' u brutas · '+EXTRACTION_PIPE_LIMIT+' tubos':key==='hangar'&&game.config.noHangars?'Teto populacional já liberado':key==='hangar'?'+'+hangarSlots(p)+' vagas para naves':def.role;
         return cmd('build:'+key,safe(def.shortName||def.name),
           p.stage<stage?'Requer estágio '+stage:'',{
-            disabled:restricted||p.stage<stage||!hasCost(p,def.cost),hot:key==='post'||key==='hangar',
-            note,cost:def.cost,fullName:def.shortName?def.name:null});
+            disabled:restricted||p.stage<stage||!hasCost(p,costFor(p,'build',key)),hot:key==='post'||key==='hangar',
+            note,cost:costFor(p,"build",key),fullName:def.shortName?def.name:null});
       });
       commands='<div class="cmd-grid build-grid">'+cards.join('')+cmd('cancelMode','Voltar','Comandos da seleção')+'</div>';
     } else if(entities.length&&entities.every(e=>e.structure)) commands=facilityCommands(entities.filter(e=>e.structure&&e.kind===entities[0].kind));
@@ -1390,13 +1416,17 @@ function executeCommand(action,event) {
       if(!ordered) toast('Produção indisponível.','warn');
       break;
     }
+    case 'defense':
+      if(base) gameAction('defense',{entity:base.id,option:argument},()=>configureDefense(p.id,base,argument));
+      refreshHud(true);
+      break;
     case 'openResearch':if(base) openResearch(base);break;
     case 'openMarket':if(base) showMarket(base.id);break;
     case 'orbitStar':if(ui.star) assignStellarOrbit(ui.star,append);break;
     case 'buildMenu':setMode({catalog:'civil'});break;
     case 'militaryBuildMenu':setMode({catalog:'military'});break;
-    case 'build':setMode({build:argument},orderPrompt(argument==='wallgate'?'Escolha o centro de um trecho de muro':argument==='wall'?'Posicione um ponto do muro a até '+WALL_LINK_RANGE+' u de outro ponto':argument==='bio'?'Escolha um encaixe da Estação de Comando':BUILD[argument].refines===undefined?'Posicione a construção':
-      'Refinaria a até '+REFINERY_PIPE_RANGE+' u de um Posto', '+ Fila para repetir')+(touchLayout.matches?'':' · '+queueName()+' repete'));break;
+    case 'build':setMode({build:argument},orderPrompt(argument==='wallgate'?'Escolha o centro de um trecho de muro':argument==='wall'?'Posicione um ponto do muro a até '+wallRange(p.id)+' u de outro ponto':argument==='bio'?'Escolha um encaixe da Estação de Comando':BUILD[argument].refines===undefined?'Posicione a construção':
+      'Refinaria a até '+pipeRange(human().id)+' u de um Posto', '+ Fila para repetir')+(touchLayout.matches?'':' · '+queueName()+' repete'));break;
     case 'cancelMode':setMode(null);break;
     case 'doctrine': {
       const fleet=ships.filter(u=>UNIT[u.kind].attack);

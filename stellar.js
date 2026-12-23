@@ -174,11 +174,13 @@ function advanceStellarPulses(dt) {
         }
         continue;
       }
-      ship.shield=Math.max(0,ship.shield-profile.shieldLoss);
-      ship.hp=Math.max(0,ship.hp-profile.hullLoss*(faction(ship.owner).tech.armor ? .82 : 1));
+      const tech=faction(ship.owner).tech;
+      const radiation=tech.cb03&&!UNIT[ship.kind].attack?.75:1;
+      ship.shield=Math.max(0,ship.shield-profile.shieldLoss*radiation);
+      ship.hp=Math.max(0,ship.hp-profile.hullLoss*radiation*(faction(ship.owner).tech.armor ? .82 : 1));
       ship.lastHit=game.time;
       const factor=stellarSpeedFactor(ship);
-      ship.stellarSlow={factor:Math.min(factor,1-profile.slow),until:Math.max(game.time+profile.slowTime,ship.stellarSlow?.until||0)};
+      ship.stellarSlow={factor:Math.min(factor,1-profile.slow),until:Math.max(game.time+profile.slowTime*(tech.bm08&&UNIT[ship.kind].attack?.8:1),ship.stellarSlow?.until||0)};
       if(!alive(ship)) destroy(ship);
     }
     for(const [owner,totals] of harvested) {
