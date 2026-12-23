@@ -1660,7 +1660,7 @@ function growthPanel(p,fleet) {
   const selected=fleet.filter(u=>ui.selected.has(u.id));
   const ordered=selected.concat(fleet.filter(u=>!ui.selected.has(u.id)));
   const action=(key,label,enabled,ids=[],hint='')=>
-    '<button data-growth="'+key+'" data-ids="'+ids.join(',')+'" title="'+safe(hint)+'"'+(enabled?'':' disabled')+'>'+growthIcon(key==='merge'?'evolve':key)+label+'</button>';
+    '<button data-growth="'+key+'" data-ids="'+ids.join(',')+'" title="'+safe(hint)+' · Shift + clique para '+(key==='merge'?'fundir todos os pares desta classe':key==='clone'?'replicar até o limite':'aplicar o máximo de pontos')+'"'+(enabled?'':' disabled')+'>'+growthIcon(key==='merge'?'evolve':key)+label+'</button>';
   const rows=Object.entries(GROWTH_BOOSTS).map(([key,label])=>{
     const rank=p.attributes?.[key]||0;
     return action(key,label+'<b>'+rank+'/'+GROWTH_RANKS+'</b>',points&&rank<GROWTH_RANKS,[],'1 ponto · Todas as naves atuais e futuras');
@@ -1686,7 +1686,7 @@ $('growthPanel').addEventListener('click',event=>{
     return;
   }
   const choice=button.dataset.growth,ships=button.dataset.ids?button.dataset.ids.split(',').map(Number):[];
-  const action={choice,ships};
+  const action={choice,ships,bulk:event.shiftKey};
   gameAction('growth',action,()=>growthAction(human().id,action));
   refreshHud(true);
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)

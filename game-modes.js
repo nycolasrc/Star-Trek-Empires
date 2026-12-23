@@ -509,7 +509,7 @@ function growthCanClone(owner) {
 function growthFleet(owner) {
   return (runtime.nextIndex>0?unitsOf(owner):game.units).filter(u=>u.owner===owner&&u.level&&alive(u));
 }
-function growthAction(owner,{choice,ships=[]}) {
+function growthAction(owner,{choice,ships=[],bulk=false}) {
   if(game.config.victory!=='growth'||typeof choice!=='string'||!Array.isArray(ships)) return false;
   const p=faction(owner),a=at(ships[0]),b=at(ships[1]);
   const valid=u=>alive(u)&&u.owner===owner&&u.level;
@@ -517,32 +517,46 @@ function growthAction(owner,{choice,ships=[]}) {
     if(!valid(a)||!valid(b)||a===b||a.kind!==b.kind) return false;
     const index=GROWTH_CLASSES.indexOf(a.kind);
     if(index<0||!GROWTH_CLASSES[index+1]) return false;
-    const [keep,other]=b.level>a.level||b.level===a.level&&b.xp>a.xp?[b,a]:[a,b];
-    keep.kind=GROWTH_CLASSES[index+1];
-    keep.nav=null;
-    growthStats(keep);
-    // Remove the second hull without awarding a kill or recording a combat loss.
-    other.hp=0;
+    // Snapshot one class to avoid cascading into the next tier.
+    const pairs=[a,b];
+    if(bulk===true) for(const u of growthFleet(owner)) {
+      if(u.kind===a.kind&&u!==a&&u!==b) pairs.push(u);
+    }
+    for(let i=0;i+1<pairs.length;i+=2) {
+      const first=pairs[i],second=pairs[i+1];
+      const swap=second.level>first.level||second.level===first.level&&second.xp>first.xp;
+      const keep=swap?second:first;
+      keep.kind=GROWTH_CLASSES[index+1];
+      keep.nav=null;
+      growthStats(keep);
+      (swap?first:second).hp=0;
+    }
     reindex();
     return true;
   }
-  if(!(p.attributePoints>0)) return false;
+  if(!Number.isSafeInteger(p.attributePoints)||p.attributePoints<=0) return false;
+  let spend=bulk===true?p.attributePoints:1;
   if(choice==='clone') {
-    if(!valid(a)||!growthCanClone(owner)) return false;
-    const angle=game.nextId*2.4;
-    const pos=navigablePoint(a.x+55*Math.cos(angle),a.y+55*Math.sin(angle));
-    growthShip(owner,pos.x,pos.y);
-    p.battle.shipsBuilt++;
+    if(!valid(a)) return false;
+    if(game.config.growthFleet) spend=Math.min(spend,game.config.growthFleet-growthFleet(owner).length);
+    if(spend<=0) return false;
+    for(let i=0;i<spend;i++) {
+      const angle=game.nextId*2.4,radius=55*Math.sqrt(1+i/4);
+      const pos=navigablePoint(a.x+radius*Math.cos(angle),a.y+radius*Math.sin(angle));
+      growthShip(owner,pos.x,pos.y);
+    }
+    p.battle.shipsBuilt+=spend;
   } else if(Object.hasOwn(GROWTH_BOOSTS,choice)) {
     const rank=p.attributes[choice]||0;
     if(rank>=GROWTH_RANKS) return false;
-    p.attributes[choice]=rank+1;
+    spend=Math.min(spend,GROWTH_RANKS-rank);
+    p.attributes[choice]=rank+spend;
     for(const u of growthFleet(owner)) {
-      u.boosts[choice]=(u.boosts[choice]||0)+1;
+      u.boosts[choice]=(u.boosts[choice]||0)+spend;
       if(choice==='hull'||choice==='shield') growthStats(u);
     }
   } else return false;
-  p.attributePoints--;
+  p.attributePoints-=spend;
   return true;
 }
 function growComputerFleet(p) {

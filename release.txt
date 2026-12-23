@@ -1,1 +1,1 @@
-No Crescimento, use pontos compartilhados para melhorar a frota ou replicar. Funda duas naves da mesma classe para criar uma superior.
+No Crescimento, use Shift + clique para maximizar um atributo, replicar várias naves ou fundir todos os pares de uma classe.
