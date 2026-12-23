@@ -150,7 +150,7 @@ function technologyNode(node,lane) {
   const {state,label}=node;
   const short=TECH_STATES[state].short;
   const selected=selectedResearchId===node.id;
-  return '<button type="button" class="tech-node '+state+'" data-tree-node="'+node.id+'" data-select-tech="'+node.id+'" style="grid-column:'+lane+'"'+
+  return '<button type="button" class="tech-node '+state+'" data-tree-node="'+node.id+'" data-select-tech="'+node.id+'" title="'+safe(node.name+' · '+label)+'" style="grid-column:'+lane+'"'+
     (node.previous?' data-previous="'+node.previous+'"':'')+' aria-pressed="'+selected+'" aria-label="'+
     safe(node.name+' · '+short+(label===short?'':' · '+label))+'">'+
     '<span class="tech-symbol"><span class="tech-diamond">'+researchIcon(node.key,node.stage)+'</span>'+
@@ -269,8 +269,8 @@ function refreshResearch() {
   const html=range(4,index=>{
     const stage=index+1,reached=stage<=player.stage;
     const status=stage>game.config.maxStage?'Fora do teto':stage===player.stage?'Estágio atual':reached?'Alcançado':'Bloqueado';
-    return '<section class="research-tier" data-stage="'+stage+'"><header class="tech-stage'+(reached?' reached':'')+'" data-tree-node="stage-'+stage+'">'+
-      '<strong>Estágio '+ROMAN_STAGES[index]+'</strong><span>'+status+'</span></header><div class="tech-row">'+
+    return '<section class="research-tier" data-stage="'+stage+'"><header class="tech-stage'+(reached?' reached':'')+(stage===player.stage?' current':'')+'" title="Estágio '+ROMAN_STAGES[index]+' · '+status+'" data-tree-node="stage-'+stage+'">'+
+      '<strong aria-label="Estágio '+ROMAN_STAGES[index]+' · '+status+'">'+ROMAN_STAGES[index]+'</strong></header><div class="tech-row">'+
       nodes.filter(node=>node.stage===stage).sort((a,b)=>lanes.get(a.id)-lanes.get(b.id))
         .map(node=>technologyNode(node,lanes.get(node.id))).join('')+'</div></section>';
   }).join('');
@@ -326,4 +326,4 @@ $('researchPanel').addEventListener('close',()=>{
   researchFacilityId=null;
   if(game&&!$('operation').hidden) $('world').focus({preventScroll:true});
 });
-window.addEventListener('resize',()=>{if($('researchPanel').open) drawResearchLinks();});
+new ResizeObserver(()=>{if($('researchPanel').open) drawResearchLinks();}).observe($('researchGraph'));
