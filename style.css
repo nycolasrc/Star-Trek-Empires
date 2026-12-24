@@ -1863,3 +1863,9 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
   #growthPanel section small{font-size:10px}
   #growthPanel section button{padding-inline:0;column-gap:1px}
 }
+
+#lanDiscovery{padding:12px;border:1px solid var(--lan-line);border-radius:6px}
+#lanSearch{font-size:13px;margin-top:5px}
+#lanFound{display:grid;gap:6px;max-height:180px;overflow:auto}
+#lanFound button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;overflow-wrap:anywhere}
+#lanFound strong{color:var(--console-gold)}

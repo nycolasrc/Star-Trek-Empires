@@ -39,6 +39,8 @@ async function launch(mode) {
       await page.click('[data-panel=multi]');
       await page.click('[data-page=network]');
       await page.waitForSelector('#lanEntry input[placeholder*="192.168"]');
+      await page.waitForSelector('#lanDiscovery');
+      assert(await page.evaluate(()=>typeof window.lanBrowser?.scan==='function'));
       await page.click('#lanBack');
       await page.waitForSelector('#check:visible');
       await page.click('#solo');

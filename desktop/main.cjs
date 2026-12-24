@@ -290,8 +290,13 @@ else {
       await launchMenu();
       return true;
     });
-    let roomWindow;
-    ipcMain.handle('network',async(event,invite)=>{
+    let roomWindow,scan;
+    ipcMain.handle('discover',async event=>{
+      if(event.senderFrame?.url?.split('#')[0]!==pathToFileURL(gamePath()).href) return [];
+      if(!scan) scan=require('./discovery.cjs').discover(current.m.version).finally(()=>{scan=null;});
+      return scan;
+    });
+    ipcMain.handle('network',async(event,invite,quick=false)=>{
       if(event.senderFrame?.url?.split('#')[0]!==pathToFileURL(gamePath()).href) return false;
       if(roomWindow&&!roomWindow.isDestroyed()){roomWindow.focus();return true;}
       try {
@@ -309,6 +314,8 @@ else {
         roomWindow.on('closed',()=>{if(!url&&server?.listening) server.close();});
         if(url) await roomWindow.loadURL(url);
         else await host(roomWindow);
+        if(url&&quick) await roomWindow.webContents.executeJavaScript(
+          "if(!document.getElementById('lanEntry').hidden) document.getElementById('lanEntry').requestSubmit()");
         if(!url||!new URL(url).searchParams.has('lan'))
           await roomWindow.webContents.executeJavaScript("document.querySelector('.hero-lan').click()");
         return true;

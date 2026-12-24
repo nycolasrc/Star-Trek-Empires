@@ -471,8 +471,20 @@ async function readMessage(req) {
   } catch {}
   fail('Mensagem LAN inválida.');
 }
+function availableRooms() {
+  const now=Date.now(),result=[];
+  for(const room of rooms.values()) {
+    if(room.match) continue;
+    const members=[...room.members.values()];
+    const host=members.find(m=>m.id===0);
+    const count=members.filter(m=>now-m.seen<=IDLE_MS).length;
+    if(host&&now-host.seen<ONLINE_MS&&count<8) result.push({code:room.code,name:host.name,count});
+  }
+  return result;
+}
 function handleMessage(input) {
   if(input.version!==version) fail('Versões incompatíveis. Atualize o jogo ou reabra o convite do anfitrião.',409);
+  if(input.op==='list') return availableRooms();
   if(input.op==='create') return createRoom(input.name);
   let room=rooms.get(input.code);
   if(!room&&input.token&&['room','state'].includes(input.op)) room=recover(input);
@@ -671,6 +683,9 @@ server.on('error',error=>{
   process.exitCode=1;
 });
 server.once('close',()=>{clearInterval(timer);rooms.clear();});
+server.once('listening',()=>{
+  if(server.address().address==='0.0.0.0') require('./desktop/discovery.cjs').advertise(server,version,availableRooms);
+});
 server.addresses=networkAdapters;
 return server;
 }

@@ -27,6 +27,7 @@ async function run() {
   }
   await request('settings',host,{settings:{reconnect:5,seed:'resume'}});
   await request('start',host);
+  assert.deepEqual(await request('list'),[]);
   await request('checkpoint',guest,{},403);
   await new Promise(resolve=>setTimeout(resolve,350));
   await request('checkpoint',host);

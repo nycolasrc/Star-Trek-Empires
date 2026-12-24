@@ -1,1 +1,1 @@
-No Crescimento, o XP de cada planeta é proporcional ao dano causado por jogador. A contribuição expira após 30 segundos sem causar dano ao planeta.
+Multiplayer LAN encontra salas abertas automaticamente. Escolha a partida e clique em Entrar sem digitar o convite.

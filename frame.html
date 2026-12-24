@@ -35,8 +35,13 @@
     <header class="screen-head"><div><button class="back quiet" id="lanBack">← Menu principal</button><h2 id="lanTitle">Multiplayer LAN</h2></div></header>
     <form id="lanEntry" class="lobby-panel lan-entry">
       <div class="lobby-panel-head"><h3>Rede local</h3></div>
-      <p>Um jogador cria a sala. Os demais entram pelo link do anfitrião ou digitam o código.</p>
+      <p>Crie uma sala ou escolha uma partida disponível. Todos na rede local podem encontrar salas abertas.</p>
       <label class="field">Seu nome<input id="lanName" maxlength="22" autocomplete="nickname" placeholder="Comandante"></label>
+      <section id="lanDiscovery" hidden>
+        <strong>Partidas disponíveis</strong>
+        <p id="lanSearch" role="status"></p>
+        <div id="lanFound"></div>
+      </section>
       <label class="field">Código da sala<input id="lanCode" maxlength="8" autocomplete="off" spellcheck="false" placeholder="Ex. 2A8D1F54"></label>
       <div class="lan-actions"><button type="button" id="lanResume" class="quiet" hidden>Retomar sala</button><button type="button" id="lanCreate" class="primary">Criar sala</button><button type="submit" class="secondary">Entrar na sala</button></div>
     </form>

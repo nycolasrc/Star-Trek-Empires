@@ -16,16 +16,22 @@ if(location.protocol==='file:'&&location.pathname.endsWith('/meridiano-estelar.h
   if(location.protocol==='file:'&&location.hash==='#client-resume') {
     contextBridge.exposeInMainWorld('onResumeMatch',fn=>ipcRenderer.once('resume-match',(_,save)=>fn(save)));
   }
+  if(location.protocol==='file:') contextBridge.exposeInMainWorld('lanBrowser',{
+    scan:()=>ipcRenderer.invoke('discover'),
+    join:invite=>ipcRenderer.invoke('network',invite,true)
+  });
   if(location.protocol==='file:') window.addEventListener('DOMContentLoaded',()=>{
     const entry=document.getElementById('lanEntry');
+    const rooms=document.getElementById('lanDiscovery');
     entry.innerHTML='<h3>Multiplayer LAN</h3><button type="button" class="primary">Hospedar partida</button>'+
       '<label class="field">Convite ou IP do anfitrião<input required placeholder="192.168.1.10:3000"></label>'+
       '<button class="secondary">Entrar no servidor</button><p role="status"></p>';
+    if(rooms) entry.querySelector('h3').after(rooms);
     async function open(invite) {
       if(!await ipcRenderer.invoke('network',invite))
-        entry.querySelector('p').textContent='Confira o endereço da rede local ou a disponibilidade da porta 3000.';
+        entry.lastElementChild.textContent='Confira o endereço da rede local ou a disponibilidade da porta 3000.';
     }
-    entry.querySelector('button').onclick=()=>open('');
+    entry.querySelector('button.primary').onclick=()=>open('');
     entry.addEventListener('submit',event=>{
       event.preventDefault();event.stopImmediatePropagation();open(entry.querySelector('input').value.trim());
     },true);

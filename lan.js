@@ -168,6 +168,73 @@ function leaveLan({notify=true,page='home',message=''}={}) {
   showPage(page);
   lanMessage(message);
 }
+function setupLanDiscovery() {
+  const desktop=window.lanBrowser;
+  if(!desktop&&!['http:','https:'].includes(location.protocol)) return;
+  const panel=$('lanDiscovery'),status=$('lanSearch'),list=$('lanFound');
+  let timer,generation=0,previous='',joining=false;
+  async function refresh(id) {
+    try {
+      const rooms=desktop?await desktop.scan():await lanRequest('list',{},null);
+      if(id!==generation||joining) return;
+      const signature=JSON.stringify(rooms);
+      if(signature!==previous) {
+        previous=signature;
+        list.replaceChildren();
+        for(const room of rooms) {
+          const button=document.createElement('button'),label=document.createElement('span');
+          button.type='button';
+          button.className='secondary';
+          label.textContent=room.name+' · '+room.count+'/8'+(room.address?' · '+room.address:'');
+          const action=document.createElement('strong');
+          action.textContent='Entrar';
+          button.append(label,action);
+          button.onclick=async()=>{
+            if(joining) return;
+            joining=true;
+            button.disabled=true;
+            try {
+              if(desktop) {
+                if(!await desktop.join(room.invite)) throw Error();
+              } else {
+                $('lanCode').value=room.code;
+                await createOrJoinLan('join');
+              }
+            } catch {status.textContent='Não foi possível entrar. Confira se a sala continua aberta.';}
+            finally {joining=false;button.disabled=false;}
+          };
+          list.append(button);
+        }
+      }
+      status.textContent=rooms.length?'Selecione uma sala para entrar.':
+        'Buscando salas… Se a partida não aparecer, use o convite ou código.';
+    } catch {
+      if(id!==generation) return;
+      list.replaceChildren();
+      previous='';
+      status.textContent='Busca indisponível. Use o convite ou código.';
+    } finally {
+      if(id===generation) timer=setTimeout(()=>refresh(id),2500);
+    }
+  }
+  function sync() {
+    clearTimeout(timer);
+    generation++;
+    panel.hidden=document.hidden||$('front').hidden||$('lan').hidden||$('lanEntry').hidden;
+    previous='';
+    list.replaceChildren();
+    if(!panel.hidden) {
+      status.textContent='Buscando salas…';
+      refresh(generation);
+    }
+  }
+  const observer=new MutationObserver(sync);
+  for(const el of [$('front'),$('lan'),$('lanEntry')]) observer.observe(el,{attributeFilter:['hidden']});
+  document.addEventListener('visibilitychange',sync);
+  sync();
+}
+window.addEventListener('DOMContentLoaded',setupLanDiscovery);
+
 async function createOrJoinLan(op) {
   if(lan||$('lanEntry').ariaBusy==='true') return;
   const code=$('lanCode').value.trim().toUpperCase();
