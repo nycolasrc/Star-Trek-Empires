@@ -519,6 +519,7 @@ function drawWorld() {
   ctx.translate(worldWidth/2-view.x*view.zoom,worldHeight/2-view.y*view.zoom);
   ctx.scale(view.zoom,view.zoom);
   drawFog(ctx,p.id,left,top,right,bottom);
+  drawGas(ctx,0,0,game.size,2/view.zoom);
   drawPaintedTerritory(ctx,0,0,game.size,.26,[left,top,right,bottom]);
   drawCoordinates(ctx,left,top,right,bottom);
   drawSectors(ctx,0,0,game.size);
@@ -2071,6 +2072,7 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
     }
   }
   drawPaintedTerritory(ctx,m.x,m.y,m.d,.54);
+  drawGas(ctx,m.x,m.y,m.d,1);
   if(ui.miniGrid) drawSectors(ctx,m.x,m.y,m.d,true);
   drawCircuit(ctx,m.x,m.y,scale,1);
   const planetDots=new Set();
@@ -2170,4 +2172,19 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
   for(const [target,kind] of signals) {
     if(target) drawPlanetSignalBadge(ctx,kind,m.x+target.x*scale,m.y+target.y*scale,9);
   }
+}
+function drawGas(ctx,x,y,size,line) {
+  const inset=gasInset()*size/game.size;
+  if(!inset) return;
+  const safe=size-2*inset;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x,y,size,size);
+  ctx.rect(x+inset,y+inset,safe,safe);
+  ctx.fillStyle='rgba(170,220,58,.22)';
+  ctx.fill('evenodd');
+  ctx.lineWidth=line;
+  ctx.strokeStyle='#c6f864';
+  ctx.strokeRect(x+inset,y+inset,safe,safe);
+  ctx.restore();
 }

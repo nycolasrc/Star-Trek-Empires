@@ -1279,7 +1279,7 @@ function refreshHud(force=false) {
   const title=game.mission?.name||{conquest:'Conquista',domination:'Dominação por planetas',economy:'Supremacia econômica',science:'Supremacia científica',sandbox:'Partida livre'}[game.config.victory]||EXTRA_MODES.find(([id])=>id===game.config.victory)?.[1];
   const goal=game.mission?.goal||game.config.victory;
   if(goal==='growth') {
-    updateMarkup($('mission'),'<b>Crescimento</b> · '+count+' rivais<br>'+(treatyStatus||(p.tech.galactic_vision?'Frotas reveladas':game.config.growthRenew?'Planetas renováveis':'Planetas finitos')));
+    updateMarkup($('mission'),'<b>Crescimento</b> · '+count+' rivais<br>'+(treatyStatus||(p.tech.galactic_vision?'Frotas reveladas':game.config.growthRenew?'Planetas renováveis':'Planetas finitos'))+growthRuleStatus());
     return;
   }
   if(goal==='domination') {
@@ -1692,3 +1692,16 @@ $('growthPanel').addEventListener('click',event=>{
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
     panel.animate([{boxShadow:'inset 0 0 20px #88eaff66'},{boxShadow:'none'}],260);
 });
+function growthRuleStatus() {
+  const {growthGas,growthEdges,growthSectors}=game.config;
+  const lines=[];
+  if(growthGas) {
+    const inset=gasInset();
+    const exposed=inset&&growthFleet(human().id).filter(u=>edgeDistance(u)<inset).length;
+    lines.push(exposed?'<b style="color:#ff967f">Gás · '+exposed+' em risco · −2% HP/s</b>':
+      inset?'Zona segura · '+Math.round(100-200*inset/game.size)+'% da largura':'Gás em '+clockLabel(growthGasStart()-game.time));
+  }
+  if(growthEdges&&game.time<960) lines.push(game.time<60?'Bordas em '+clockLabel(60-game.time):'Bordas avançando');
+  if(growthSectors&&game.time<30*sectorCount()**2) lines.push('Próximo setor em '+clockLabel(30-game.time%30));
+  return lines.length?'<br>'+lines.join('<br>'):'';
+}

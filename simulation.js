@@ -663,6 +663,7 @@ function detectsCloak(owner,target) {
 
 function updateVision() {
   runtime.visionVersion++;
+  const reveal=game.config.victory==='growth'?growthReveal():null;
   const cells=game.fogCells;
   for(const p of game.players) {
     const visible=runtime.fog.get(p.id);
@@ -719,6 +720,17 @@ function updateVision() {
           p.contacts.push(other.owner);
           notifyPlayer(p.id,'Primeiro contato com '+faction(other.owner).name+' · '+CIVS[faction(other.owner).civ].name,'contact');
         }
+      }
+    }
+    if(reveal) {
+      for(const i of previous||[]) if(reveal.mask[i]) visible[i]=1;
+      if(reveal.changed) {
+        for(let i=0;i<visible.length;i++) if(reveal.mask[i]) visible[i]=p.explored[i]=1;
+        for(const w of game.planets) if(p.knowledge[w.id]<2&&reveal.includes(w.x,w.y)) {
+          p.knowledge[w.id]=2;
+          runtime.knowledgeVersion++;
+        }
+        for(const layer of layers) layer.full=true;
       }
     }
     // Each canvas may skip multiple simulation updates.
@@ -3705,9 +3717,15 @@ function tick(dt) {
   if(game.config.victory==='horde') scheduleHorde();
   else scheduleMeteor();
   for(const building of game.buildings) updateBuilding(building,dt);
+  const gas=game.config.victory==='growth'?gasInset():0;
   const flights=updateFlightFormations(dt);
   runtime.deferredRoutes=fleetRouteBudget(flights);
   for(const unit of game.units) {
+    if(gas&&alive(unit)&&edgeDistance(unit)<gas) {
+      unit.lastHit=game.time;
+      unit.hp-=unit.maxHp*.02*dt;
+      if(unit.hp<=0) {destroy(unit);continue;}
+    }
     let pose=runtime.shipPoses.get(unit.id);
     if(!pose) {pose={};runtime.shipPoses.set(unit.id,pose);}
     pose.x=unit.x;pose.y=unit.y;pose.angle=unit.angle;

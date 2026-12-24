@@ -87,7 +87,7 @@ function fields(settings=lobby,prefix='opt-') {
     const limits=values=>values.map(v=>[v,v||'Ilimitado']);
     options.push(['growthRenew','Planetas',[[0,'Finitos'],[1,'Renováveis']]]);
     if(settings.growthRenew) options.push(['growthDelay','Renascimento',[1,3,5,10].map(n=>[n,n+' min'])]);
-    options.push(['growthLimit','Nível máximo',limits([20,30,50,0])],
+    options.push(['growthLimit','Nível máximo',limits([20,30,50,100,0])],
       ['growthFleet','Limite de naves',limits([10,25,50,100,0])],
       ['growthRate','Experiência',[[.5,'Lenta · ½×'],[1,'Normal'],[2,'Rápida · 2×']]],
       ['growthPeace','Proteção inicial',[[0,'Desativada'],[2,'2 min'],[5,'5 min'],[10,'10 min']]]);
@@ -128,7 +128,10 @@ function lobbyRules(settings,prefix='opt-') {
     ['instantProduction','Produção instantânea','Construções, naves e pesquisas são concluídas assim que a ordem é aceita. Os custos e requisitos continuam valendo.'],
     ['noHangars','População sem hangares','Todos começam com o teto populacional configurado, sem precisar construir hangares.'],
     ['cheats','Cheats','Ativa o botão de +'+number(CHEAT_RESOURCE_AMOUNT)+' de cada recurso na barra superior.'],
-    ['maxResearch','Pesquisas no máximo','Todos começam no estágio máximo configurado, com as pesquisas disponíveis já concluídas. Com o mapa oculto, a Visão Galáctica ainda precisa ser pesquisada.']].filter(([key])=>settings.victory!=='growth'||key==='vision').map(([key,label,description])=>
+    ['growthEdges','Revelar pelas bordas','Após 1 min, a visão avança das bordas ao centro durante 15 min.'],
+    ['growthGas','Gás tóxico','Após 3 min ou ao fim da proteção, a zona segura encolhe por 15 min. Fora dela, perde-se 2% do casco máximo por segundo.'],
+    ['growthSectors','Revelar setores aleatórios','A cada 30 s, um novo setor fica visível para todos, sem repetir.'],
+    ['maxResearch','Pesquisas no máximo','Todos começam no estágio máximo configurado, com as pesquisas disponíveis já concluídas. Com o mapa oculto, a Visão Galáctica ainda precisa ser pesquisada.']].filter(([key])=>settings.victory==='growth'?key==='vision'||key.startsWith('growth'):!key.startsWith('growth')).map(([key,label,description])=>
     '<label'+(description?' title="'+safe(description)+'"':'')+'><input type="checkbox" id="'+prefix+key+'" data-key="'+key+'"'+
     (description?' aria-description="'+safe(description)+'"':'')+(settings[key]?' checked':'')+'><span>'+label+'</span></label>').join('')+'</div>'+
     '<p class="mode-help" aria-live="polite">'+VICTORY_HELP[settings.victory]+'</p>';

@@ -429,7 +429,7 @@ $('lanRoom').addEventListener('change',event=>{
       typeof settings[key]==='number'?Number(field.value):field.value;
   }
   normalizeHordeInterval(settings);
-  $('lan-opt-hordeSeconds').value=settings.hordeSeconds;
+  if($('lan-opt-hordeSeconds')) $('lan-opt-hordeSeconds').value=settings.hordeSeconds;
   if(event.target.dataset.key==='maxStage'&&settings.stage>settings.maxStage) {
     settings.stage=settings.maxStage;
     $('lan-opt-stage').value=String(settings.stage);

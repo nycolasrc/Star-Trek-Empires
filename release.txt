@@ -1,1 +1,1 @@
-No Crescimento, Visão aumenta o raio de detecção da frota em 5% por nível, até 50%.
+Crescimento agora permite nível máximo 100 e três regras opcionais combináveis. Revele o mapa pelas bordas, ative gás tóxico ou revele setores aleatórios.

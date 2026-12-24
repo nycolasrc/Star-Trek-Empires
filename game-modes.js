@@ -640,17 +640,23 @@ function bombard(ship,order,dt) {
 }
 function growthAI(p) {
   growComputerFleet(p);
+  const gas=gasInset();
   p.aiNext=game.time+1.4+p.id*.07;
   const enemies=game.units.filter(u=>alive(u)&&hostile(p.id,u.owner));
   for(const ship of unitsOf(p.id)) {
-    if(!alive(ship)||ship.current?.type==='attack'&&alive(at(ship.current.target))) continue;
+    if(!alive(ship)) continue;
+    if(gas&&edgeDistance(ship)<gas+game.size*.015) {
+      if(!ship.current?.escapeGas) command(ship,{type:'move',x:game.size/2,y:game.size/2,escapeGas:true});
+      continue;
+    }
+    if(ship.current?.type==='attack'&&alive(at(ship.current.target))) continue;
     const target=enemies.find(u=>dist(u,ship)<visionRadius(ship)&&visibleEntity(p.id,u));
     if(target) {command(ship,{type:'attack',target:target.id});continue;}
     if(ship.current?.type==='bombard'&&planetAt(ship.current.planet)?.integrity) continue;
     let best=null,cost=Infinity;
     if(!game.config.growthLimit||p.growthLevel<game.config.growthLimit) {
       for(const w of game.planets) {
-        if(!w.integrity) continue;
+        if(!w.integrity||gas&&edgeDistance(w)<gas) continue;
         const score=dist(ship,w)+w.integrity*12/UNIT[ship.kind].attack;
         if(score<cost) {best=w;cost=score;}
       }
@@ -665,4 +671,47 @@ function growthAI(p) {
       }
     }
   }
+}
+
+// Match time drives both the authoritative simulation and the client overlay.
+const growthGasStart=()=>Math.max(180,60*game.config.growthPeace);
+function gasInset() {
+  if(game.config.victory!=='growth'||!game.config.growthGas) return 0;
+  return game.size*.45*clamp((game.time-growthGasStart())/900,0,1);
+}
+const edgeDistance=point=>Math.min(point.x,point.y,game.size-point.x,game.size-point.y);
+function growthReveal() {
+  const {growthEdges,growthSectors}=game.config;
+  if(!growthEdges&&!growthSectors) return null;
+  const n=sectorCount(),cells=game.fogCells;
+  const depth=growthEdges?Math.ceil(cells*.5*clamp((game.time-60)/900,0,1)):0;
+  const count=growthSectors?Math.min(n*n,Math.floor(game.time/30)):0;
+  const old=runtime.growthReveal;
+  if(old&&old.depth===depth&&old.count===count) {
+    old.changed=false;
+    return old;
+  }
+  // Recreate the same permutation after a save without consuming simulation RNG.
+  const order=old?.order||Array.from({length:n*n},(_,i)=>i);
+  if(!old&&growthSectors) {
+    const random=seeded(game.seed^0x41629);
+    for(let i=order.length-1;i>0;i--) {
+      const j=Math.floor(random()*(i+1));
+      [order[i],order[j]]=[order[j],order[i]];
+    }
+  }
+  const sectors=new Set(order.slice(0,count));
+  const includes=(x,y)=>Math.min(x,y,game.size-x,game.size-y)<depth*FOG_SIZE||
+    sectors.has(Math.floor(x*n/game.size)+n*Math.floor(y*n/game.size));
+  const mask=old?.mask||new Uint8Array(cells*cells);
+  for(let i=0;i<mask.length;i++) {
+    const x=Math.min(game.size-.01,(i%cells+.5)*FOG_SIZE);
+    const y=Math.min(game.size-.01,(Math.floor(i/cells)+.5)*FOG_SIZE);
+    mask[i]=includes(x,y);
+  }
+  if(count>(old?.count||0)&&old) {
+    const id=order[count-1],code=SECTOR_NAMES[id%n][0]+(1+Math.floor(id/n));
+    for(const p of game.players) if(!p.defeated) notifyPlayer(p.id,'Setor '+code+' revelado.','info',null);
+  }
+  return runtime.growthReveal={order,depth,count,mask,includes,changed:true};
 }
