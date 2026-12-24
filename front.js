@@ -89,7 +89,7 @@ function fields(settings=lobby,prefix='opt-') {
     if(settings.growthRenew) options.push(['growthDelay','Renascimento',[1,3,5,10].map(n=>[n,n+' min'])]);
     options.push(['growthLimit','Nível máximo',limits([20,30,50,100,0])],
       ['growthFleet','Limite de naves',limits([10,25,50,100,0])],
-      ['growthRate','Experiência',[[.5,'Lenta · ½×'],[1,'Normal'],[2,'Rápida · 2×']]],
+      ['growthRate','Experiência',[[.5,'Lenta · ½×'],[1,'Normal'],[2,'Rápida · 2×'],[3,'Tripla · 3×'],[4,'Quádrupla · 4×'],[5,'Quíntupla · 5×']]],
       ['growthPeace','Proteção inicial',[[0,'Desativada'],[2,'2 min'],[5,'5 min'],[10,'10 min']]]);
   }
   const goalField='<div class="field domination-field" data-victory-field="domination"'+(settings.victory==='domination'?'':' hidden')+'><label for="'+prefix+'domination">Meta de dominação (%)</label>'+

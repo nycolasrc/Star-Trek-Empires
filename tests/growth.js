@@ -186,6 +186,12 @@ function check(){
   game.config.growthLimit=6;
   hit(growthShip(1,0,0));
   assert.equal(killer.attributePoints,5);
+  for(const rate of [3,4,5]){
+    start();
+    game.config.growthRate=rate;
+    applyDamage(game.units[0],growthShip(1,0,0),1e6,'laser');
+    assert.equal(faction(0).totalXP,10*rate);
+  }
   for(let grade=10;grade<15;grade++) {
     start(1);
     const target=game.planets.find(w=>w.grade===grade),ship=game.units[0];

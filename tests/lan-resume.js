@@ -21,6 +21,10 @@ async function run() {
   await open();
   const host=await request('create');
   const guest=await request('join',host);
+  for(const growthRate of [3,4,5]){
+    await request('settings',host,{settings:{victory:'growth',growthRate}});
+    assert.equal((await request('room',guest)).settings.growthRate,growthRate);
+  }
   await request('settings',host,{settings:{reconnect:5,seed:'resume'}});
   await request('start',host);
   await request('checkpoint',guest,{},403);
