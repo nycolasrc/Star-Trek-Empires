@@ -1695,13 +1695,20 @@ $('growthPanel').addEventListener('click',event=>{
 function growthRuleStatus() {
   const {growthGas,growthEdges,growthSectors}=game.config;
   const lines=[];
+  function phase(label,start) {
+    const f=growthFront(start);
+    if(!f.wave) return label+' em '+clockLabel(Math.ceil(f.left));
+    return label+' '+f.wave+'/'+GROWTH_WAVES+(f.moving?' · avança ':' · pausa ')+clockLabel(Math.ceil(f.left));
+  }
   if(growthGas) {
     const inset=gasInset();
     const exposed=inset&&growthFleet(human().id).filter(u=>edgeDistance(u)<inset).length;
-    lines.push(exposed?'<b style="color:#ff967f">Gás · '+exposed+' em risco · −2% HP/s</b>':
-      inset?'Zona segura · '+Math.round(100-200*inset/game.size)+'% da largura':'Gás em '+clockLabel(growthGasStart()-game.time));
+    const status=growthFront(growthGasStart()).progress===1?'Gás · limite final':phase('Gás',growthGasStart());
+    lines.push(status);
+    if(exposed) lines.push('<b style="color:#ff967f">'+exposed+' em risco · −2% HP/s</b>');
+    else if(inset) lines.push('Zona segura · '+Math.round(100-200*inset/game.size)+'% da largura');
   }
-  if(growthEdges&&game.time<960) lines.push(game.time<60?'Bordas em '+clockLabel(60-game.time):'Bordas avançando');
+  if(growthEdges&&growthFront(60).progress<1) lines.push(phase('Bordas',60));
   if(growthSectors&&game.time<30*sectorCount()**2) lines.push('Próximo setor em '+clockLabel(30-game.time%30));
   return lines.length?'<br>'+lines.join('<br>'):'';
 }

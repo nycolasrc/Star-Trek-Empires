@@ -128,8 +128,8 @@ function lobbyRules(settings,prefix='opt-') {
     ['instantProduction','Produção instantânea','Construções, naves e pesquisas são concluídas assim que a ordem é aceita. Os custos e requisitos continuam valendo.'],
     ['noHangars','População sem hangares','Todos começam com o teto populacional configurado, sem precisar construir hangares.'],
     ['cheats','Cheats','Ativa o botão de +'+number(CHEAT_RESOURCE_AMOUNT)+' de cada recurso na barra superior.'],
-    ['growthEdges','Revelar pelas bordas','Após 1 min, a visão avança das bordas ao centro durante 15 min.'],
-    ['growthGas','Gás tóxico','Após 3 min ou ao fim da proteção, a zona segura encolhe por 15 min. Fora dela, perde-se 2% do casco máximo por segundo.'],
+    ['growthEdges','Revelar pelas bordas','Após 1 min, a visão avança até o centro em 8 etapas de 60 s, com pausas de 60 s.'],
+    ['growthGas','Gás tóxico','Após 3 min e encerrada a proteção, o gás avança 8 vezes por 60 s, com pausas de 60 s. Fora dela, perde-se 2% do casco máximo por segundo.'],
     ['growthSectors','Revelar setores aleatórios','A cada 30 s, um novo setor fica visível para todos, sem repetir.'],
     ['maxResearch','Pesquisas no máximo','Todos começam no estágio máximo configurado, com as pesquisas disponíveis já concluídas. Com o mapa oculto, a Visão Galáctica ainda precisa ser pesquisada.']].filter(([key])=>settings.victory==='growth'?key==='vision'||key.startsWith('growth'):!key.startsWith('growth')).map(([key,label,description])=>
     '<label'+(description?' title="'+safe(description)+'"':'')+'><input type="checkbox" id="'+prefix+key+'" data-key="'+key+'"'+

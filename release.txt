@@ -1,1 +1,1 @@
-O modo Crescimento ganhou cinco planetas de nível 11 a 15, com mais resistência e XP.
+No Crescimento, as bordas e o gás avançam em oito etapas com pausas e contagem regressiva.

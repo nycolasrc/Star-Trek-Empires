@@ -20,6 +20,11 @@ function check(){
   assert.equal(fogAt(0,1,1),2);
   assert.equal(fogAt(1,1,1),2);
   assert.equal(runtime.growthReveal.mask[Math.floor(game.fogCells/2)*(game.fogCells+1)],0);
+  const held=runtime.growthReveal.depth;
+  game.time=179;
+  assert.equal(growthReveal().depth,held);
+  game.time=210;
+  assert.ok(growthReveal().depth>held);
   game.time=960;
   updateVision();
   assert.ok(runtime.fog.get(0).every(Boolean));
@@ -37,6 +42,17 @@ function check(){
   start({growthGas:true,growthPeace:5,growthEdges:true,growthSectors:true});
   game.time=290;
   assert.equal(gasInset(),0);
+  for(let i=0;i<8;i++) {
+    game.time=300+i*120+30;
+    assert.equal(gasInset(),game.size*.45*((i+.5)/8));
+    game.time+=30;
+    const hold=gasInset();
+    assert.equal(hold,game.size*.45*((i+1)/8));
+    game.time+=59;
+    assert.equal(gasInset(),hold);
+  }
+  game.time=9000;
+  assert.equal(gasInset(),game.size*.45);
   game.time=750;
   const [a,b]=game.units;
   a.x=50;a.y=b.x=b.y=game.size/2;

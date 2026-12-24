@@ -693,16 +693,28 @@ function growthAI(p) {
 
 // Match time drives both the authoritative simulation and the client overlay.
 const growthGasStart=()=>Math.max(180,60*game.config.growthPeace);
+const GROWTH_WAVES=8, GROWTH_STEP=60;
+// Even steps advance, odd steps hold. Derive both from simulation time for LAN and saves.
+function growthFront(start) {
+  const elapsed=game.time-start;
+  const step=Math.floor(elapsed/GROWTH_STEP);
+  if(elapsed<0) return {progress:0,left:-elapsed};
+  if(step>=2*GROWTH_WAVES-1) return {progress:1,left:0};
+  const moving=step%2===0, wave=Math.floor(step/2)+1;
+  const fraction=elapsed/GROWTH_STEP-step;
+  return {moving,wave,left:(step+1)*GROWTH_STEP-elapsed,
+    progress:(wave-1+(moving?fraction:1))/GROWTH_WAVES};
+}
 function gasInset() {
   if(game.config.victory!=='growth'||!game.config.growthGas) return 0;
-  return game.size*.45*clamp((game.time-growthGasStart())/900,0,1);
+  return game.size*.45*growthFront(growthGasStart()).progress;
 }
 const edgeDistance=point=>Math.min(point.x,point.y,game.size-point.x,game.size-point.y);
 function growthReveal() {
   const {growthEdges,growthSectors}=game.config;
   if(!growthEdges&&!growthSectors) return null;
   const n=sectorCount(),cells=game.fogCells;
-  const depth=growthEdges?Math.ceil(cells*.5*clamp((game.time-60)/900,0,1)):0;
+  const depth=growthEdges?Math.ceil(cells*.5*growthFront(60).progress):0;
   const count=growthSectors?Math.min(n*n,Math.floor(game.time/30)):0;
   const old=runtime.growthReveal;
   if(old&&old.depth===depth&&old.count===count) {
