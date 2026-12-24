@@ -1,1 +1,1 @@
-Crescimento · O mapa e o minimapa mostram apenas o limite atual da zona segura.
+Crescimento · Nova ordem dos atributos no painel de evolução, de Casco a Dobra.

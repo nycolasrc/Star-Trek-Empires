@@ -1720,7 +1720,9 @@ function growthPanel(p,fleet) {
   const ordered=selected.concat(fleet.filter(u=>!ui.selected.has(u.id)));
   const action=(key,label,enabled,ids=[],hint='')=>
     '<button data-growth="'+key+'" data-ids="'+ids.join(',')+'" title="'+safe(hint)+' · Shift + clique para '+(key==='merge'?'fundir todos os pares desta classe':key==='clone'?'replicar até o limite':'aplicar o máximo de pontos')+'"'+(enabled?'':' disabled')+'>'+growthIcon(key==='merge'?'evolve':key)+label+'</button>';
-  const rows=Object.entries(GROWTH_BOOSTS).map(([key,label])=>{
+  const order=['hull','shield','regen','power','critical','rate','range','sight','drive','warp'];
+  const rows=order.map(key=>{
+    const label=GROWTH_BOOSTS[key];
     const rank=p.attributes?.[key]||0;
     const [name,bonus]=label.split(' +');
     const hint=key==='warp'?'Velocidade de dobra +1 por nível · Ativação automática em trajetos longos quando supera o impulso':key==='critical'?'Acerto crítico · +2% de chance de dano dobrado por nível':key==='sight'?'Campo de visão +10% por nível · Revela uma área maior sem alterar o alcance das armas':key==='regen'?'Regeneração de HP após 15 s sem disparar nem receber dano · '+((5+rank)/5).toLocaleString('pt-BR')+'% do casco máximo por segundo':
