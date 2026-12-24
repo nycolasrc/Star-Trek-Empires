@@ -376,8 +376,11 @@ function openOperation(restore) {
 
 function planetPanel(planet,level) {
   if(planet.grade!==undefined) {
-    const [type,hp,xp]=GROWTH_WORLDS[planet.grade];
-    return '<div class="planet-info"><canvas id="portrait" width="64" height="64"></canvas><div><h3>'+safe(planet.name)+'</h3><p>Classe '+(planet.grade+1)+' · '+type+'</p><p>'+Math.ceil(planet.integrity)+' / '+hp+' HP · '+xp*game.config.growthRate+' XP</p>'+statsBar(planet.integrity/hp,'#ffba6a')+'</div></div>';
+    const [type,hp]=GROWTH_WORLDS[planet.grade];
+    const special=GROWTH_SPECIAL[planet.special];
+    const details=special?'<p style="color:'+special[1]+'">'+special[0]+' · '+special[2]+'</p>':'';
+    const shield=planet.barrier==null?'':' · Escudo '+Math.ceil(planet.barrier)+' / '+worldShieldMax(planet);
+    return '<div class="planet-info"><canvas id="portrait" width="64" height="64"></canvas><div><h3>'+safe(planet.name)+'</h3><p>Classe '+(planet.grade+1)+' · '+type+'</p><p>'+Math.ceil(planet.integrity)+' / '+hp+' HP · '+growthWorldXP(planet)+' XP'+shield+'</p>'+details+statsBar(planet.integrity/hp,'#ffba6a')+'</div></div>';
   }
   const scanned=level>=3;
   const player=human();
@@ -808,7 +811,7 @@ const updateMarkup = (element,content) => {
   return false;
 };
 function commandContext(planet,entities,meteor,contact) {
-  if(planet?.integrity) return ['CRESCIMENTO','Atacar planeta','A experiência é dividida igualmente entre jogadores com naves sobreviventes que causaram dano.'];
+  if(planet?.integrity) return ['CRESCIMENTO','Atacar planeta','XP proporcional ao dano de cada jogador. A contribuição expira após 30 s sem causar dano ao planeta.'];
   if(planet) return ['COMANDOS PLANETÁRIOS','Ordens orbitais','Envie uma sonda para revelar reservas ou atribua operárias à extração.'];
   if(meteor) return ['INTERCEPTAÇÃO',METEORS[meteor.type].name,'Selecione naves armadas e dê a ordem de interceptação antes do impacto.'];
   if(ui.star) return ['RISCO ESTELAR',STELLAR_PROFILES[ui.star.type].name,'Contorne o limite tracejado ou atravesse entre pulsos.'];
@@ -1663,7 +1666,7 @@ function growthStock(p) {
   growthPanel(p,fleet);
   const level=p.growthLevel,cap=level===game.config.growthLimit,max=growthCost(level);
   const xp=cap?'Máximo':Number(p.growthXP.toFixed(1))+' / '+max+' XP';
-  return '<div class="xpBand" title="Experiência do jogador · 1 ponto por nível"><div>Nível '+level+'<b>'+xp+'</b></div>'+
+  return '<div class="xpBand" title="1 ponto e 10% de reparo por nível, até 30% por evento de XP. Metade durante os 5 s após combate entre frotas."><div>Nível '+level+'<b>'+xp+'</b></div>'+
     '<progress aria-label="Experiência do jogador" max="'+max+'" value="'+(cap?max:p.growthXP)+'"></progress></div>'+
     '<span>'+growthIcon('fleet')+'<b>'+fleet.length+'/'+(game.config.growthFleet||'∞')+'</b><small>Naves</small></span>'+
     '<span class="growth-points" title="Pontos disponíveis para melhorias e replicação">'+growthIcon('points')+
@@ -1711,6 +1714,8 @@ $('growthPanel').addEventListener('click',event=>{
 function growthRuleStatus() {
   const {growthGas,growthEdges,growthSectors}=game.config;
   const lines=[];
+  if(human().exoticUntil>game.time) lines.push('Exótico · Dano +25% · '+Math.ceil(human().exoticUntil-game.time)+' s');
+  if(human().fleetCombatUntil>game.time) lines.push('Em combate · Reparo por nível 5% (máx. 15%)');
   if(human().traitPoints){
     const civ=human().civ;
     lines.push('Início · '+growthStartLabel(civ));

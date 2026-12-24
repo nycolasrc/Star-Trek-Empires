@@ -344,7 +344,7 @@ function generateGalaxy(config, slots) {
     const small=smallCount<smallLimit&&smallRandom()<.24;
     if(add(x,y,type,rich*(small?.45:1),null,[],false,small)&&small) smallCount++;
   }
-  if(config.victory==='growth') growthWorlds(planets);
+  if(config.victory==='growth') growthWorlds(planets,config,seed);
   const stars=config.stars===false?[]:generateStars(size,seed,starts,planets);
   return {size,seed,mode,starts,planets,arena,stars:arena?stars.filter(s=>arenaContains(arena,s,(s.r||80)+35)):stars};
 }
@@ -2999,6 +2999,9 @@ function emergencyProtocol(base) {
 function applyDamage(attacker,target,damage,kind) {
   if(!alive(target)) return;
   if(attacker?.boosts) {
+    if(target.boosts&&attacker.owner!==target.owner) {
+      faction(attacker.owner).fleetCombatUntil=faction(target.owner).fleetCombatUntil=game.time+5;
+    }
     if(!target.meteor&&growthTrait(faction(target.owner),3)&&randomState(game)<.1) return;
     if(!target.meteor&&legacyGrowthTrait(faction(attacker.owner),1)) damage*=1.15;
     damage=growthStrike(attacker,damage);
@@ -3928,7 +3931,7 @@ function tick(dt) {
     runtime.growthCheck=game.time+1;
     for(const w of game.planets) if(w.respawn<=game.time) {
       if(runtime.dynamicGrid.candidates(w,w.r+40).some(u=>alive(u)&&dist(w,u)<w.r+u.r+5)) continue;
-      w.integrity=GROWTH_WORLDS[w.grade][1];
+      resetGrowthWorld(w);
       delete w.respawn;
       runtime.knowledgeVersion++;
     }
@@ -3947,6 +3950,7 @@ function tick(dt) {
   else scheduleMeteor();
   for(const building of game.buildings) updateBuilding(building,dt);
   const gas=game.config.victory==='growth'?gasInset():0;
+  if(game.config.victory==='growth'&&game.config.growthSpecial) advanceSpecialWorlds(dt);
   const flights=updateFlightFormations(dt);
   runtime.deferredRoutes=fleetRouteBudget(flights);
   for(const unit of game.units) {

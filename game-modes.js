@@ -486,7 +486,7 @@ const holeRadius=seconds=>310*(1+.5*Math.min(1,seconds/150));
 function initSpace() {
   const c=game.config,g=c.victory==='growth';
   if(!(c.nebulae||c.blackHoles||c.wormholes||c.solarStorms||c.meteorRain||c.supernova||
-       g&&(c.growthBoss||c.growthCrates))) return;
+       g&&(c.growthBoss||c.growthCrates||c.growthSpecial))) return;
   const s=game.space={fields:[],nextStorm:150,nextRain:120,nextNova:240,nextBoss:300,nextCrate:75};
   const add=(kind,r)=>s.fields.push({...spaceSite(r,s.fields),kind,r});
   if(c.wormholes) {add('portal',85);add('portal',85);}
@@ -504,7 +504,7 @@ function advanceSpace(dt) {
   const growth=c.victory==='growth';
   if(c.blackHoles) {
     const radius=holeRadius(t);
-    for(const field of s.fields) if(field.kind==='hole') field.r=radius;
+    for(const field of s.fields) if(field.kind==='hole'&&!field.collapseEnd) field.r=radius;
   }
   if(c.meteorRain&&t>=s.nextRain) {
     s.nextRain=t+210;
@@ -678,7 +678,62 @@ const growthStartLabel=civ=>Object.entries(GROWTH_STARTS[civ]).map(([key,n])=>
   GROWTH_BOOSTS[key].split(' +')[0]+' +'+n).join(' · ');
 // Saves created before starting ranks still use the original passive modifiers.
 const legacyGrowthTrait=(p,id)=>growthTrait(p,id)&&!p.traitPoints;
-function growthWorlds(planets) {
+const GROWTH_SPECIAL={
+  volcanic:['Vulcânico','#ff805e','Explode a até 300 da superfície. Dano de 25% do casco máximo.'],
+  frozen:['Congelado','#8ceaff','Cadência −25% a até 300 da superfície. Não acumula.'],
+  crystal:['Cristalino','#68ffde','Concede 50% mais XP.'],
+  radioactive:['Radioativo','#cfff63','Ao bombardear, sofre dano de 2% do casco máximo por segundo.'],
+  habitable:['Habitável','#7bf398','Repara até 20% do casco da frota conforme sua participação.'],
+  fortified:['Fortificado','#85adff','Escudo de 25% da vida. Regenera 5% do escudo por segundo após 5 s sem ataques.'],
+  exotic:['Exótico','#db97ff','Maior contribuição recebe +25% de dano por 30 s. Não acumula.'],
+  golden:['Dourado','#ffd452','Maior contribuição recebe +1 ponto de atributo.'],
+  collapsed:['Colapsado','#baaaff','35% de chance de criar um buraco negro por 45 s, mesmo sem buracos negros iniciais.']
+};
+const growthWorldXP=w=>GROWTH_WORLDS[w.grade][2]*game.config.growthRate*(w.special==='crystal'?1.5:1);
+const worldShieldMax=w=>GROWTH_WORLDS[w.grade][1]*.25;
+function resetGrowthWorld(w) {
+  w.integrity=GROWTH_WORLDS[w.grade][1];
+  if(w.special==='fortified') {
+    w.barrier=worldShieldMax(w);
+    delete w.barrierHit;
+  }
+}
+function assignSpecialWorlds(free,count,seed) {
+  const random=seeded(hash(seed+':special-worlds'));
+  const kinds=Object.keys(GROWTH_SPECIAL);
+  for(let i=0;i<Math.min(count,free.length);i++) {
+    const j=i+Math.floor(random()*(free.length-i));
+    [free[i],free[j]]=[free[j],free[i]];
+    free[i].special=kinds[Math.floor(random()*kinds.length)];
+  }
+}
+function advanceSpecialWorlds(dt) {
+  const worlds=runtime.specialWorlds??=game.planets.filter(w=>w.special==='fortified');
+  for(const w of worlds) {
+    if(!w.integrity||!(game.time>=w.barrierHit+5)) continue;
+    const max=worldShieldMax(w);
+    w.barrier=Math.min(max,w.barrier+max*.05*dt);
+    if(w.barrier===max) delete w.barrierHit;
+  }
+  const fields=game.space?.fields;
+  if(fields) for(let i=fields.length-1;i>=0;i--) {
+    if(fields[i].collapseEnd<=game.time) fields.splice(i,1);
+  }
+}
+function specialWorldAftermath(w) {
+  if(w.special==='volcanic') {
+    for(const u of game.units) if(alive(u)&&dist(u,w)<=w.r+300) spaceHit(u,u.maxHp*.25);
+    runtime.effects.push({type:'impact',x:w.x,y:w.y,time:game.time,size:w.r+300,style:'#ff805e'});
+  }
+  if(w.special==='collapsed'&&randomState(game)<.35) {
+    const fields=game.space.fields;
+    const temporary=fields.filter(f=>f.collapseEnd);
+    if(temporary.length>=4) fields.splice(fields.indexOf(temporary[0]),1);
+    fields.push({kind:'hole',x:w.x,y:w.y,r:310,collapseEnd:game.time+45});
+    spaceNotice('Colapso · Buraco negro por 45 s · '+sectorName(w));
+  }
+}
+function growthWorlds(planets,config,seed) {
   const homes=new Map();
   const free=planets.filter(w=>w.startFor==null).sort((a,b)=>a.r-b.r);
   // Keep the largest worlds rare and preserve the opening around each spawn.
@@ -688,6 +743,7 @@ function growthWorlds(planets) {
     w.grade=i<common?Math.round(i*9/Math.max(1,common-1)):
       10+Math.floor((i-common)*(GROWTH_WORLDS.length-10)/high);
   }
+  if(config.growthSpecial) assignSpecialWorlds(free,Math.round(planets.length*.15),seed);
   for(const w of planets) {
     if(w.startFor!=null) {
       w.grade=(homes.get(w.startFor)||0)%3;
@@ -696,7 +752,7 @@ function growthWorlds(planets) {
     w.r=30+w.grade*10;
     w.small=w.grade<2;
     w.giant=w.grade>=7;
-    w.integrity=GROWTH_WORLDS[w.grade][1];
+    resetGrowthWorld(w);
   }
 }
 function growthCost(level) {
@@ -728,12 +784,15 @@ function growthStats(ship) {
   Object.assign(ship,{maxHp:hp,maxShield:shield,r:base.r});
 }
 function growthFireRate(ship) {
-  return 1+.1*(ship.boosts.rate||0);
+  const rate=1+.1*(ship.boosts.rate||0);
+  if(!game.config.growthSpecial) return rate;
+  const frozen=runtime.frozenWorlds??=game.planets.filter(w=>w.special==='frozen');
+  return frozen.some(w=>w.integrity&&dist(ship,w)<=w.r+300)?rate*.75:rate;
 }
 function growthDamage(ship) {
   const fusion=GROWTH_FUSIONS[ship.kind],def=UNIT[ship.kind];
   const scale=fusion?fusion.dps*def.fire/def.attack:1;
-  return scale*(1+.04*(faction(ship.owner).growthLevel-1)+.20*(ship.boosts.power||0));
+  return scale*(faction(ship.owner).exoticUntil>game.time?1.25:1)*(1+.04*(faction(ship.owner).growthLevel-1)+.20*(ship.boosts.power||0));
 }
 function growthCanClone(owner) {
   const limit=game.config.growthFleet;
@@ -825,9 +884,10 @@ function awardGrowth(player,xp) {
   const gained=player.growthLevel-prior;
   if(!gained) return 0;
   player.attributePoints+=gained;
+  const repair=Math.min(3,gained)*(player.fleetCombatUntil>game.time?.05:.10);
   for(const ship of growthFleet(player.id)) {
     growthStats(ship);
-    ship.hp=Math.min(ship.maxHp,ship.hp+ship.maxHp*.15*gained);
+    ship.hp=Math.min(ship.maxHp,ship.hp+ship.maxHp*repair);
   }
   return gained;
 }
@@ -850,13 +910,17 @@ function bombard(ship,order,dt) {
   const range=combatRange(ship);
   if(dist(ship,w)>range+w.r) {navigate(ship,w,dt,8);return;}
   if(ship.warp!=='idle') cancelWarp(ship);
+  if(w.special==='radioactive') {
+    spaceHit(ship,ship.maxHp*.02*dt);
+    if(!alive(ship)) return;
+  }
   ship.travelSpeed=0;
   ship.angle=Math.atan2(w.y-ship.y,w.x-ship.x);
   if(ship.attackAt>game.time) return;
   const def=UNIT[ship.kind],p=faction(ship.owner);
   ship.attackAt=game.time+def.fire/growthFireRate(ship);
   ship.lastFire=game.time;
-  const damage=Math.min(w.integrity,growthStrike(ship,def.attack*growthDamage(ship)*(p.civ===1?1.1:1)));
+  const damage=Math.min(w.integrity+(w.barrier||0),growthStrike(ship,def.attack*growthDamage(ship)*(p.civ===1?1.1:1)));
   // Prune before crediting the shot so returning players cannot revive expired damage.
   const contributions=w.growthDamageByOwner??={};
   for(const id in contributions) {
@@ -865,7 +929,12 @@ function bombard(ship,order,dt) {
   const entry=contributions[ship.owner]??={damage:0};
   entry.damage+=damage;
   entry.lastHit=game.time;
-  w.integrity-=damage;
+  const absorbed=Math.min(w.barrier||0,damage);
+  if(w.special==='fortified') {
+    w.barrier-=absorbed;
+    w.barrierHit=game.time;
+  }
+  w.integrity=Math.max(0,w.integrity-(damage-absorbed));
   runtime.effects.push({type:'shot',x:ship.x,y:ship.y,toX:w.x,toY:w.y,time:game.time,style:CIVS[p.civ].weapon,kind:def.damage});
   if(w.integrity) return;
   delete w.growthDamageByOwner;
@@ -874,17 +943,25 @@ function bombard(ship,order,dt) {
   runtime.knowledgeVersion++;
   const owners=Object.keys(contributions).map(Number);
   const total=owners.reduce((sum,id)=>sum+contributions[id].damage,0);
-  const reward=GROWTH_WORLDS[w.grade][2]*game.config.growthRate;
+  const reward=growthWorldXP(w);
+  const leader=owners.reduce((a,b)=>contributions[b].damage>contributions[a].damage?b:a);
   for(const owner of owners) {
     const player=faction(owner);
     const share=reward*(contributions[owner].damage/total);
     const earned=share*(growthTrait(player,4)?1.15:1);
-    const points=awardGrowth(player,earned);
+    let points=awardGrowth(player,earned);
+    if(w.special==='habitable') {
+      const repair=.2*contributions[owner].damage/total;
+      for(const u of growthFleet(owner)) u.hp=Math.min(u.maxHp,u.hp+u.maxHp*repair);
+    }
+    if(owner===leader&&w.special==='golden') {player.attributePoints++;points++;}
+    if(owner===leader&&w.special==='exotic') player.exoticUntil=game.time+30;
     player.worldKills=(player.worldKills||0)+1;
     const bonus=points?' · +'+points+(points===1?' ponto':' pontos')+' de atributo':'';
     notifyPlayer(owner,w.name+' destruído · +'+Number(earned.toFixed(2))+' XP'+bonus+'.','survey','planetDestroyed');
   }
   runtime.effects.push({type:'impact',x:w.x,y:w.y,time:game.time,size:w.r,style:'#ffc374'});
+  if(w.special) specialWorldAftermath(w);
   if(game.config.growthRenew) w.respawn=game.time+60*game.config.growthDelay;
   else if(!--game.worldsLeft) {
     for(const player of game.players) {

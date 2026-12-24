@@ -431,7 +431,7 @@ function validSnapshot(candidate) {
   if(candidate.space) {
     const s=candidate.space;
     const validField=f=>f&&[f.x,f.y,f.r].every(Number.isFinite)&&f.r>0;
-    if(!Array.isArray(s.fields)||s.fields.length>16||s.fields.some(f=>!validField(f)||
+    if(!Array.isArray(s.fields)||s.fields.length>(candidate.config.victory==='growth'&&candidate.config.growthSpecial?20:16)||s.fields.some(f=>!validField(f)||
       !['portal','cloud','hole'].includes(f.kind))||
       s.fields.filter(f=>f.kind==='portal').length!==(candidate.config.wormholes?2:0)||
       s.fields.some((f,i)=>(f.kind==='portal')!==(Boolean(candidate.config.wormholes)&&i<2))||

@@ -333,6 +333,7 @@ function applyLanFrame(connection,frame) {
     runtime.fog.set(id,visible);
   }
   if(!geo&&frame.records.planets.some(([id,value])=>!value||!runtime.planets.has(id))) {
+    runtime.frozenWorlds=null;
     runtime.planets=new Map(game.planets.map(planet=>[planet.id,planet]));
     runtime.staticGrid=new Sectors();
     for(const planet of game.planets) runtime.staticGrid.add(planet);

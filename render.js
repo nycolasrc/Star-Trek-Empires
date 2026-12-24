@@ -620,12 +620,24 @@ function drawWorld() {
   if(ui.worldPlanets) for(const planet of seen) {
     const level=known(p.id,planet);
     if(level) drawPlanet(ctx,planet,level,thin,t,surveys.get(planet.id));
+    const special=level&&planet.integrity&&GROWTH_SPECIAL[planet.special];
+    if(special) {
+      ctx.save();
+      ctx.strokeStyle=special[1];ctx.lineWidth=2/view.zoom;
+      ctx.beginPath();ctx.arc(planet.x,planet.y,planet.r+4/view.zoom,0,Math.PI*2);ctx.stroke();
+      ctx.restore();
+    }
     if(level&&planet.integrity&&!thin&&view.zoom>=.35) {
-      const w=planet,[,max,xp]=GROWTH_WORLDS[w.grade];
+      const w=planet,[,max]=GROWTH_WORLDS[w.grade];
       ctx.save();ctx.translate(w.x,w.y-w.r-15/view.zoom);ctx.scale(1/view.zoom,1/view.zoom);
       ctx.fillStyle='#0a1021ee';ctx.fillRect(-54,-15,108,21);
       ctx.font='bold 12px monospace';ctx.textAlign='center';ctx.fillStyle='#ffe0a4';
-      ctx.fillText((w.grade+1)+' · '+xp*game.config.growthRate+' XP',0,-2);
+      ctx.fillText((w.grade+1)+' · '+growthWorldXP(w)+' XP',0,-2);
+      if(special) {
+        ctx.fillStyle='#0a1021ee';ctx.fillRect(-54,-30,108,16);
+        ctx.fillStyle=special[1];ctx.fillText(special[0],0,-18);
+        if(w.barrier) ctx.fillRect(-38,5,76*w.barrier/worldShieldMax(w),3);
+      }
       ctx.fillStyle='#40364a';ctx.fillRect(-38,1,76,3);
       ctx.fillStyle='#f2a957';ctx.fillRect(-38,1,76*w.integrity/max,3);ctx.restore();
     }

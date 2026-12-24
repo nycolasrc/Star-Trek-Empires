@@ -140,6 +140,7 @@ function lobbyRules(settings,prefix='opt-') {
     ['supernova','Supernova','Evacue o setor marcado em 25 s para evitar dano de 65% do casco máximo.'],
     ['growthBoss','Chefes espaciais','Três chefes móveis se alternam. Ganhe de 1.200 a 2.000 XP na taxa normal.'],
     ['growthCrates','Caixas de suprimentos','Aproxime-se para obter XP, reparos ou um ponto de atributo.'],
+    ['growthSpecial','Planetas especiais','Cerca de 15% dos planetas recebem uma de nove propriedades. Os planetas iniciais ficam protegidos. Colapsados podem gerar buracos negros temporários.'],
     ['growthTraits','Bônus por civilização','2 pontos iniciais por frota. Federação · escudo e visão. Klingons · dano e cadência. Borg · regeneração dupla. Romulanos · impulso e crítico. Ferengi · impulso e visão.'],
     ['growthMeteors','Meteoros','Meteoros passam perto das frotas e podem ser interceptados por naves armadas.'],
     ['growthEdges','Revelar pelas bordas','Após 1 min, a visão avança até o centro em 8 etapas de 60 s, com pausas de 60 s.'],
@@ -147,7 +148,7 @@ function lobbyRules(settings,prefix='opt-') {
     ['growthSectors','Revelar setores aleatórios','A cada minuto, um setor aleatório se revela do centro aos cantos em 10 segundos, sem repetir.'],
     ['maxResearch','Pesquisas no máximo','Todos começam no estágio máximo configurado, com as pesquisas disponíveis já concluídas. Com o mapa oculto, a Visão Galáctica ainda precisa ser pesquisada.']].filter(([key])=>key!=='centerStarts'||!['hollow','maze','realms'].includes(settings.shape)).filter(([key])=>settings.victory==='growth'?['vision','nebulae','blackHoles','wormholes','solarStorms','meteorRain','supernova'].includes(key)||key.startsWith('growth'):!key.startsWith('growth'));
   const hacks=['instantProduction','noHangars','cheats','maxResearch'];
-  const general=['locked','diplomacy','vision','sharedWin','commerce','centerStarts','growthTraits','growthEdges','growthSectors'];
+  const general=['locked','diplomacy','vision','sharedWin','commerce','centerStarts','growthSpecial','growthTraits','growthEdges','growthSectors'];
   const group=(title,kind,items)=>items.length?
     '<fieldset class="rule-set '+kind+'"><legend>'+title+'</legend><div class="toggles">'+items.map(([key,label,description])=>
     '<label'+(description?' title="'+safe(description)+'"':'')+'><input type="checkbox" id="'+prefix+key+'" data-key="'+key+'"'+

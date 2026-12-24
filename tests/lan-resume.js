@@ -17,7 +17,7 @@ async function request(op,session={},extra={},status=200) {
   assert.equal(res.status,status,result.error);
   return result;
 }
-async function run() {
+async function run(special) {
   await open();
   const host=await request('create');
   const guest=await request('join',host);
@@ -25,7 +25,7 @@ async function run() {
     await request('settings',host,{settings:{victory:'growth',growthRate}});
     assert.equal((await request('room',guest)).settings.growthRate,growthRate);
   }
-  await request('settings',host,{settings:{reconnect:5,seed:'resume'}});
+  await request('settings',host,{settings:{reconnect:5,seed:'resume',...(special?{victory:'growth',growthSpecial:true,visibility:'full'}:{})}});
   await request('start',host);
   assert.deepEqual(await request('list'),[]);
   await request('checkpoint',guest,{},403);
@@ -33,6 +33,8 @@ async function run() {
   await request('checkpoint',host);
   const before=await request('state',host);
   assert(before.summary.time>0);
+  const properties=frame=>frame.records.planets.filter(([,w])=>w.special).map(([id,w])=>[id,w.special,w.barrier]).sort();
+  if(special) assert.ok(properties(before).length>0);
   await new Promise(resolve=>server.close(resolve));
   await open();
   await request('room',host,{token:'invalid'},401);
@@ -40,6 +42,7 @@ async function run() {
   assert(after.meta&&after.paused);
   assert.notEqual(after.epoch,before.epoch);
   assert(after.summary.time>0);
+  assert.deepEqual(properties(after),properties(before));
   assert.equal(after.records.fog[0][0],guest.id);
   assert((await request('checkpoint',host)).resumed);
   assert(!(await request('state',guest)).paused);
@@ -56,6 +59,9 @@ async function run() {
   await request('orders',guest,{epoch:after.epoch,batch:1,actions:[]},409);
   await request('orders',guest,{epoch:fresh.epoch,batch:1,actions:[]});
 }
-run().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{
+run(false).then(async()=>{
+  await new Promise(resolve=>server.close(resolve));
+  await run(true);
+}).catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{
   server?.close();fs.rmSync(dir,{recursive:true,force:true});
 });
