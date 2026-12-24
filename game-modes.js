@@ -482,7 +482,7 @@ function spaceNotice(message) {
   for(const p of game.players) if(p.human) notifyPlayer(p.id,message,'info',null);
 }
 // Simulated seconds keep saves, LAN and the map overlay in sync.
-const holeRadius=seconds=>310*(1+.5*Math.min(1,seconds/300));
+const holeRadius=seconds=>310*(1+.5*Math.min(1,seconds/150));
 function initSpace() {
   const c=game.config,g=c.victory==='growth';
   if(!(c.nebulae||c.blackHoles||c.wormholes||c.solarStorms||c.meteorRain||c.supernova||

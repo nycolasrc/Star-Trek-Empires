@@ -15,10 +15,10 @@ function check(){
   advanceSpace(.05);
   assert.equal(hole.r,310);
   assert.equal(probe.shield,initial);
-  game.time=150;advanceSpace(.05);
+  game.time=75;advanceSpace(.05);
   assert.equal(hole.r,387.5);
   assert.ok(probe.shield<initial&&probe.x<hole.x+360);
-  for(const time of [300,900]){
+  for(const time of [150,300,900]){
     game.time=time;advanceSpace(.05);
     assert.equal(hole.r,465);
     assert.equal(game.space.fields[0].r,85);

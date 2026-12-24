@@ -133,7 +133,7 @@ function lobbyRules(settings,prefix='opt-') {
     ['noHangars','População sem hangares','Todos começam com o teto populacional configurado, sem precisar construir hangares.'],
     ['cheats','Cheats','Ativa o botão de +'+number(CHEAT_RESOURCE_AMOUNT)+' de cada recurso na barra superior.'],
     ['nebulae','Nebulosas','Ocultam naves dentro da nuvem.'],
-    ['blackHoles','Buracos negros','Atraem e danificam naves próximas. O raio cresce 50% nos primeiros 5 minutos.'],
+    ['blackHoles','Buracos negros','Atraem e danificam naves próximas. O raio cresce 50% em 2 minutos e 30 segundos.'],
     ['wormholes','Buracos de minhoca','Dois portais ligados. Atravesse para viajar. Recarga individual de 12 s.'],
     ['solarStorms','Tempestades solares','Desativam os escudos de naves na área por 18 s.'],
     ['meteorRain','Chuva de meteoros','Cinco meteoros por chuva, independente da regra de meteoros isolados.'],
