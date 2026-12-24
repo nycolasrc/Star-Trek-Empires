@@ -596,6 +596,11 @@ function drawWorld() {
   drawPaintedTerritory(ctx,0,0,game.size,.26,[left,top,right,bottom]);
   drawCoordinates(ctx,left,top,right,bottom);
   drawSectors(ctx,0,0,game.size);
+  const sun=game.meteors.find(m=>m.sun&&alive(m))?.sun;
+  if(sun) {
+    const sprite=runtime.helioSprite??={...sun};
+    ctx.drawImage(stellarSprite(sprite),sun.x-136,sun.y-136,272,272);
+  }
   drawSpace(ctx,0,0,1);
   drawArena(ctx,game.arena,(x,y)=>[x*game.size,y*game.size],2/view.zoom);
   if(ui.worldStars) drawStellarBodies(ctx,thin,[left,top,right,bottom]);

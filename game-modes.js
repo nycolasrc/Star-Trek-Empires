@@ -653,9 +653,97 @@ function bossStats(profile) {
   const base=profile.hp+Math.floor(game.time/300)*2200;
   return {hp:Math.round(base*scale),damage:Math.round(profile.damage*Math.sqrt(scale))};
 }
+function bossContact(m,u) {
+  const p=faction(u.owner);
+  if(!p) return;
+  p.combatBoss=m.id;
+  p.bossCombatUntil=game.time+8;
+}
+function bossHitShip(m,u,damage) {
+  bossContact(m,u);
+  spaceHit(u,damage);
+}
+function guardianSite(m) {
+  // Aggregate intact planets once per patrol decision, including adjacent cells.
+  const grid=new Sectors(1000),cells=grid.cells,width=grid.step;
+  for(const w of game.planets) if(w.integrity) {
+    const x=Math.floor(w.x/width),y=Math.floor(w.y/width),key=grid.key(x,y);
+    if(!cells.has(key)) cells.set(key,{x,y,world:w,count:0});
+    cells.get(key).count++;
+  }
+  let best=null,score=-1;
+  for(const {x,y,world,count} of cells.values()) {
+    let density=count;
+    for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++)
+      if(i||j) density+=.35*(cells.get(grid.key(x+i,y+j))?.count||0);
+    const value=density/(1+dist(m,world)/5000)*(world.id===m.lastSite ? .3 : 1);
+    if(value>score) {best=world;score=value;}
+  }
+  return best;
+}
+function isolatedPrey(m) {
+  const ships=game.units.filter(u=>alive(u)&&!faction(u.owner).defeated);
+  const grid=new Sectors(800);
+  for(const u of ships) grid.add(u);
+  let best=null,cost=Infinity;
+  for(const u of ships) {
+    const d=dist(m,u);
+    if(d>=cost) continue;
+    const supported=grid.candidates(u,800).some(v=>v!==u&&(v.owner===u.owner||ally(v.owner,u.owner))&&dist(v,u)<800);
+    const score=d+(supported?2000:0);
+    if(score<cost) {cost=score;best=u;}
+  }
+  return best;
+}
+function helioAnchor(m) {
+  const center={x:game.size/2,y:game.size/2};
+  if(game.stars.length) return game.stars.reduce((a,b)=>dist(a,center)<dist(b,center)?a:b);
+  // Growth has no economic stars. The spawn site already favors clear central space.
+  return m.sun??={x:m.x,y:m.y,type:1,seed:m.seed};
+}
+function bossPatrol(m,dt) {
+  const t=game.time;
+  const attacker=m.chaseUntil>t?at(m.chaseId):null;
+  const chase=alive(attacker)&&dist(m,attacker)<=1600;
+  const plan=runtime.bossPatrol;
+  if(!plan||plan.id!==m.id||plan.chasing!==chase||t>=plan.next||!plan.path.length) {
+    let goal,delay=5;
+    if(chase) {
+      goal=attacker;delay=.45;
+    } else if(m.form===1) {
+      goal=isolatedPrey(m);delay=2;
+    } else if(m.form===2) {
+      const star=helioAnchor(m);
+      const angle=Math.atan2(m.y-star.y,m.x-star.x)+.75;
+      goal={x:star.x+Math.cos(angle)*480,y:star.y+Math.sin(angle)*480};
+    } else {
+      const w=guardianSite(m);
+      if(w) {
+        const angle=t*.14;
+        goal={x:w.x+Math.cos(angle)*(w.r+300),y:w.y+Math.sin(angle)*(w.r+300)};
+        m.lastSite=w.id;delay=24;
+      }
+    }
+    if(goal&&dist(m,goal)<50) {
+      const angle=t*.6;
+      goal={x:goal.x+140*Math.cos(angle),y:goal.y+140*Math.sin(angle)};
+    }
+    if(!goal) {driftSpace(m,dt,m.speed);return;}
+    const point=arenaProject(game.arena,{x:clamp(goal.x,m.r,game.size-m.r),y:clamp(goal.y,m.r,game.size-m.r)},m.r);
+    runtime.bossPatrol={id:m.id,chasing:chase,next:t+delay,path:arenaRoute(m,point)};
+  }
+  const path=runtime.bossPatrol.path,q=path[0],d=dist(m,q);
+  if(d<1) {path.shift();return;}
+  m.angle=Math.atan2(q.y-m.y,q.x-m.x);
+  const step=Math.min(d,m.speed*dt*(chase?1.45:1));
+  const next={x:m.x+step*Math.cos(m.angle),y:m.y+step*Math.sin(m.angle)};
+  if(arenaClear(game.arena,m,next)) Object.assign(m,next);
+  else {runtime.bossPatrol=null;driftSpace(m,dt,m.speed);}
+  if(step===d) path.shift();
+}
 function bossShot(m,u,amount,origin=m,kind='laser') {
   const dealt=Math.min(u.hp+u.shield,amount);
-  spaceHit(u,amount);
+  bossHitShip(m,u,amount);
   runtime.effects.push({type:'shot',x:origin.x,y:origin.y,toX:u.x,toY:u.y,time:game.time,style:bossProfile(m).color,kind});
   return dealt;
 }
@@ -669,7 +757,7 @@ function advanceBossSkills(m,dt) {
   if(m.volley&&t>=m.volley.end) {
     for(const point of m.volley.points) {
       for(const u of game.units) if(alive(u)&&dist(point,u)<=point.r&&arenaClear(game.arena,point,u))
-        spaceHit(u,m.damage*.85);
+        bossHitShip(m,u,m.damage*.85);
       runtime.effects.push({type:'impact',x:point.x,y:point.y,size:point.r,time:t,style:'#ff8860'});
     }
     delete m.volley;
@@ -680,7 +768,7 @@ function advanceBossSkills(m,dt) {
       if(!alive(u)||dist(m,u)>740) continue;
       const x=u.x-m.x,y=u.y-m.y;
       if(Math.min(Math.abs(x*c+y*s),Math.abs(y*c-x*s))<=18+u.r&&arenaClear(game.arena,m,u))
-        spaceHit(u,m.damage*dt*2);
+        bossHitShip(m,u,m.damage*dt*2);
     }
   }
   const rush=m.rush;
@@ -692,13 +780,14 @@ function advanceBossSkills(m,dt) {
   Object.assign(m,next);
   for(const u of game.units) if(alive(u)&&dist(m,u)<=m.r+u.r&&!rush.hit.includes(u.id)&&arenaClear(game.arena,m,u)) {
     rush.hit.push(u.id);
-    spaceHit(u,m.damage*1.6);
+    bossHitShip(m,u,m.damage*1.6);
   }
   if(fraction===1||d<1) delete m.rush;
   return true;
 }
 function bossAttack(m,dt) {
   const profile=bossProfile(m),t=game.time,phase=bossPhase(m);
+  if(m.form===2) helioAnchor(m);
   if(phase>(m.phase||1)) {
     if(phase===3) delete m.rush;
     m.specialAt=t;
@@ -706,7 +795,7 @@ function bossAttack(m,dt) {
     spaceNotice(profile.name+' · Fase '+phase+(phase===3?' · Enfurecido':'')+' · '+bossSkill(m));
   }
   m.phase=phase;
-  if(!advanceBossSkills(m,dt)) driftSpace(m,dt,profile.speed);
+  if(!advanceBossSkills(m,dt)) bossPatrol(m,dt);
   if(m.attackAt>t) return;
   m.attackAt=t+(phase===3?.8:1.2);
   const targets=game.units.filter(u=>alive(u)&&dist(m,u)<=740&&arenaClear(game.arena,m,u))

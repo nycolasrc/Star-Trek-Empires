@@ -240,7 +240,7 @@ function publish(frame) {
   const {engine}=frame, game=engine.state(), runtime=engine.runtime();
   frame.version++;
   for(const [key,secret] of [['meteors','contacts'],['stars','pulseHits']]) {
-    publishRecords(frame,key,game[key].map(({[secret]:omitted,...entity})=>entity));
+    publishRecords(frame,key,game[key].map(({[secret]:omitted,chaseId,...entity})=>entity));
   }
   if(game.territory&&frame.paintVersion!==game.paintVersion) {
     publishRecords(frame,'territory',game.territory);

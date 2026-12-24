@@ -1,1 +1,1 @@
-Crescimento · Os três chefes ajustam vida e dano ao surgir, mudam de fase com 70% de vida e ficam enfurecidos com 30%. Evacue a área quando Hélio cair!
+Crescimento · Acompanhe vida, fase e próximos ataques no topo da tela. Cada chefe patrulha de forma própria e pode perseguir a nave que o atingiu.

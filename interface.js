@@ -1139,9 +1139,37 @@ function refreshOffers(player) {
   }
   panel.querySelector('time').textContent=clockLabel(Math.max(0,Math.ceil(offer.ends-game.time)));
 }
+function bossCountdown(m) {
+  const t=game.time,phase=bossPhase(m),cadence=phase===3?.8:1.2;
+  const seconds=end=>Math.max(1,Math.ceil(end-t))+' s';
+  if(m.volley) return 'Impacto dos mísseis em '+seconds(m.volley.end);
+  if(m.rush) return m.rush.start>t?'Investida em '+seconds(m.rush.start):'Investida em curso';
+  if(m.rayStart+4>t) return 'Raios rotativos · '+seconds(m.rayStart+4);
+  const basic=phase===1&&m.form!==2;
+  const label=m.form===2&&phase>=2?'Raios rotativos':m.form===0&&phase===2?'Disparos dos drones':bossSkill(m);
+  const next=basic||m.form===0&&phase===2?m.attackAt:
+    m.attackAt+cadence*Math.max(0,Math.ceil((m.specialAt-m.attackAt)/cadence-1e-6));
+  return label+(next>t?' em '+seconds(next):' · pronto');
+}
+function refreshBossHud(p) {
+  const panel=$('bossHud');
+  const m=game.config.victory==='growth'&&!p.defeated&&p.bossCombatUntil>game.time&&
+    game.meteors.find(b=>b.boss&&b.id===p.combatBoss&&alive(b));
+  if(!m) {panel.hidden=true;return;}
+  const phase=bossPhase(m),profile=bossProfile(m);
+  const percent=clamp(100*m.hp/m.maxHp,0,100);
+  panel.hidden=false;
+  panel.style.setProperty('--boss-color',phase===3?'#ff8576':profile.color);
+  $('bossTitle').textContent=['✦','◈','☀'][m.form||0]+' '+profile.name+' · Fase '+['I','II','III'][phase-1];
+  $('bossLife').value=percent;
+  $('bossPercent').textContent=Math.max(1,Math.round(percent))+'%';
+  $('bossNext').textContent=bossCountdown(m);
+}
+
 function refreshHud(force=false) {
   if(!game||$('operation').hidden) return;
   const p=human();
+  refreshBossHud(p);
   refreshOffers(p);
   const entities=selectedEntities();
   const planet=ui.planet===null?null:planetAt(ui.planet);

@@ -1869,3 +1869,25 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 #lanFound{display:grid;gap:6px;max-height:180px;overflow:auto}
 #lanFound button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;overflow-wrap:anywhere}
 #lanFound strong{color:var(--console-gold)}
+
+#bossHud{
+  position:absolute;top:9px;left:50%;transform:translateX(-50%);pointer-events:none;
+  width:min(304px,42vw);padding:6px 14px;display:grid;gap:2px;text-align:center;
+  background:linear-gradient(110deg,#101429ed,#211b37f5,#101429ed);
+  border:1px solid #605677;border-top:2px solid var(--boss-color);border-radius:4px 4px 12px 12px;
+  box-shadow:0 4px 14px #03061380;font:12px/1.2 var(--sans);color:#edeafa;font-variant-numeric:tabular-nums
+}
+#bossHud strong{color:var(--boss-color);text-transform:uppercase;letter-spacing:.08em}
+#bossHud div{display:flex;align-items:center;gap:8px}
+#bossLife{flex:1;min-width:0;height:8px;appearance:none;border:none;background:#433855;border-radius:4px;overflow:hidden}
+#bossLife::-webkit-progress-bar{background:#433855}
+#bossLife::-webkit-progress-value{background:var(--boss-color)}
+#bossLife::-moz-progress-bar{background:var(--boss-color)}
+#bossHud b{min-width:34px;text-align:right}
+#bossNext{color:#d4d6ed}
+@media(max-width:960px){#viewport:has(#bossHud:not([hidden])) #notices{top:81px}}
+@media(max-width:620px){
+  #bossHud{width:min(270px,90vw);top:4px;padding:4px 9px;font-size:11px}
+  #viewport:has(#bossHud:not([hidden])) .battle-status{top:67px}
+  #viewport:has(#bossHud:not([hidden])) #notices{max-width:51%;top:67px}
+}

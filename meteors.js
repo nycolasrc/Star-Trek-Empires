@@ -73,6 +73,11 @@ function destroyMeteor(meteor,attacker=null) {
   }
 }
 function hitMeteor(attacker,meteor,damage) {
+  if(meteor.boss&&attacker&&damage>0) {
+    bossContact(meteor,attacker);
+    meteor.chaseId=attacker.id;
+    meteor.chaseUntil=game.time+8;
+  }
   meteor.hp=Math.max(0,meteor.hp-damage);
   meteor.lastHit=game.time;
   if(!alive(meteor)) destroyMeteor(meteor,attacker);

@@ -199,6 +199,11 @@
   <div id="viewport">
     <output id="performancePanel" hidden></output>
     <canvas id="world" aria-label="Mapa estelar interativo" tabindex="0"></canvas>
+    <aside id="bossHud" hidden aria-label="Chefe em combate">
+      <strong id="bossTitle"></strong>
+      <div><progress id="bossLife" max="100" aria-label="Vida do chefe"></progress><b id="bossPercent"></b></div>
+      <span id="bossNext"></span>
+    </aside>
     <div class="battle-status">
       <div id="productionQueue" class="production-queue" role="group" aria-label="Fila de produção e pesquisas" hidden></div>
       <div id="mission"></div>
