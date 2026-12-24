@@ -1,1 +1,1 @@
-No Crescimento, cada um dos sete atributos da frota pode evoluir até o nível 10.
+No Crescimento, Visão aumenta o raio de detecção da frota em 5% por nível, até 50%.

@@ -461,7 +461,7 @@ const GROWTH_WORLDS=[
   ['Superterra',2000,240],['Gigante de gelo',3200,400],['Gigante gasoso',5000,650],['Colosso',8000,1100]
 ];
 const GROWTH_CLASSES=['frigate','tactical','cruiser','heavy','flagship'];
-const GROWTH_BOOSTS={hull:'Casco +25%',regen:'Regen. HP +0,2%/s',shield:'Escudo +25%',power:'Dano +20%',drive:'Impulso +15%',range:'Alcance +10%',rate:'Cadência +10%'};
+const GROWTH_BOOSTS={hull:'Casco +25%',regen:'Regen. HP +0,2%/s',shield:'Escudo +25%',power:'Dano +20%',drive:'Impulso +15%',range:'Alcance +10%',rate:'Cadência +10%',sight:'Visão +5%'};
 const GROWTH_RANKS=10;
 function growthWorlds(planets) {
   const homes=new Map();
@@ -552,6 +552,7 @@ function growthAction(owner,{choice,ships=[],bulk=false}) {
     if(rank>=GROWTH_RANKS) return false;
     spend=Math.min(spend,GROWTH_RANKS-rank);
     p.attributes[choice]=rank+spend;
+    if(choice==='sight') runtime.nextVision=0;
     for(const u of growthFleet(owner)) {
       u.boosts[choice]=(u.boosts[choice]||0)+spend;
       if(choice==='hull'||choice==='shield') growthStats(u);
@@ -564,7 +565,7 @@ function growComputerFleet(p) {
   const fleet=growthFleet(p.id);
   if(!fleet.length) return;
   const first=fleet[0];
-  const key=['power','hull','rate','shield','regen','drive','range'].find(k=>(p.attributes[k]||0)<GROWTH_RANKS);
+  const key=['power','hull','rate','shield','regen','sight','drive','range'].find(k=>(p.attributes[k]||0)<GROWTH_RANKS);
   if(p.attributePoints) {
     const boost=key&&(!growthCanClone(p.id)||fleet.length>=3&&((p.battle.shipsBuilt||0)+sum(Object.values(p.attributes)))%3===0);
     growthAction(p.id,{choice:boost?key:'clone',ships:[first.id]});

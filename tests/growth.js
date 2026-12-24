@@ -148,6 +148,16 @@ function check(){
   initRuntime();
   assert.deepEqual([faction(0).growthLevel,faction(0).growthXP,faction(0).attributePoints],[9,42,0]);
   assert.equal(extra.xp,undefined);
+  start();
+  const scout=game.units[0],radius=visionRadius(scout),reach=combatRange(scout);
+  faction(0).attributePoints=11;
+  assert.ok(applyLanAction(0,{type:'growth',choice:'sight'}));
+  assert.ok(Math.abs(visionRadius(scout)-radius*1.05)<1e-8);
+  assert.ok(batch('sight',[]));
+  assert.ok(Math.abs(visionRadius(scout)-radius*1.5)<1e-8);
+  assert.equal(combatRange(scout),reach);
+  assert.ok(batch('clone',[scout.id]));
+  assert.ok(Math.abs(visionRadius(game.units.at(-1))-radius*1.5)<1e-8);
   start(1);
   const a=game.units[0],b=growthShip(0,a.x+10,a.y);
   attack(a,home());attack(b,home());

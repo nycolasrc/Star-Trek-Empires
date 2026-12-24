@@ -1625,9 +1625,10 @@ function orderBombard(ships,w,append) {
 }
 function growthReadings(s) {
   return '<div class="growth-line"><span>Dano '+number(UNIT[s.kind].attack*growthDamage(s)*(faction(s.owner).civ===1?1.1:1))+
-    '</span><span>Alcance '+number(combatRange(s))+'</span><span>Dobra '+formatWarpFactor(warpCapacity(s))+'</span></div>';
+    '</span><span>Alcance '+number(combatRange(s))+'</span><span>Visão '+number(visionRadius(s))+'</span><span>Dobra '+formatWarpFactor(warpCapacity(s))+'</span></div>';
 }
 const growthSymbols={
+  sight:'M1 12Q12-4 23 12Q12 28 1 12ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
   regen:'M4 8a9 9 0 1 1-1 7M4 3v6h6m2-1v8m-4-4h8',
   rate:'M2 5h8l5 4-5 4H2l5-4zM9 17h9m-2-4 5 4-5 4',
   fleet:'M12 2l6 13-6-3-6 3zM5 12l-4 9 7-3m11-6 4 9-7-3',
@@ -1665,7 +1666,7 @@ function growthPanel(p,fleet) {
   const rows=Object.entries(GROWTH_BOOSTS).map(([key,label])=>{
     const rank=p.attributes?.[key]||0;
     const [name,bonus]=label.split(' +');
-    const hint=key==='regen'?'Regeneração de HP após 15 s sem disparar nem receber dano · '+((5+rank)/5).toLocaleString('pt-BR')+'% do casco máximo por segundo':
+    const hint=key==='sight'?'Campo de visão +5% por nível · Revela uma área maior sem alterar o alcance das armas':key==='regen'?'Regeneração de HP após 15 s sem disparar nem receber dano · '+((5+rank)/5).toLocaleString('pt-BR')+'% do casco máximo por segundo':
       key==='rate'?'Velocidade de ataque +10%':label;
     return action(key,'<span>'+name+'</span><b>'+rank+'/'+GROWTH_RANKS+'</b><small>+'+bonus+'</small>',points&&rank<GROWTH_RANKS,[],hint+' · 1 ponto para toda a frota');
   }).join('');
