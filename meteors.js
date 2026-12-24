@@ -60,7 +60,7 @@ function destroyMeteor(meteor,attacker=null) {
     const key=meteor.boss?'bossKills':'meteorKills';
     p[key]=(p[key]||0)+1;
     awardGrowth(p,xp);
-    notifyPlayer(p.id,(meteor.boss?'Guardião de Órion':METEORS[meteor.type].name)+' · +'+xp+' XP','survey',null);
+    notifyPlayer(p.id,(meteor.boss?bossProfile(meteor).name:METEORS[meteor.type].name)+' · +'+xp+' XP','survey',null);
   }
   meteor.hp=0;
   runtime.effects.push({type:'explosion',meteor:true,x:meteor.x,y:meteor.y,time:game.time,style:'#ffbb8d',size:meteor.r*.82});
@@ -106,7 +106,7 @@ function advanceMeteors(dt,previousPositions) {
   const impactables=[...game.buildings,...game.units];
   for(const meteor of game.meteors) {
     if(!alive(meteor)) continue;
-    if(meteor.boss) {bossAttack(meteor);continue;}
+    if(meteor.boss) {bossAttack(meteor,dt);continue;}
     const from={x:meteor.x,y:meteor.y};
     const travel=Math.min(meteor.remaining,meteor.speed*dt);
     const to={x:from.x+Math.cos(meteor.angle)*travel,y:from.y+Math.sin(meteor.angle)*travel};

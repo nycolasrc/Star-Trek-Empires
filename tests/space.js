@@ -25,10 +25,10 @@ function check(){
   assert.equal(game.meteors.length,6);
   const boss=game.meteors.find(m=>m.boss);
   hitMeteor(a,boss,1e6);
-  assert.equal(faction(0).totalXP,500);
+  assert.equal(faction(0).totalXP,1200);
   const rock=game.meteors[0];
   hitMeteor(a,rock,1e6);
-  assert.equal(faction(0).totalXP,500+meteorXP(rock));
+  assert.equal(faction(0).totalXP,1200+meteorXP(rock));
   move(e,s.crate);advanceSpace(.05);assert.equal(faction(4).crates,1);
   faction(0).attributePoints=20;
   assert.ok(growthAction(0,{choice:'critical',bulk:true,ships:[a.id]}));
@@ -47,4 +47,32 @@ function check(){
   createGame({...options,victory:'conquest'},slots);
   game.time=301;tick(.05);
   assert.ok(game.space.nova&&!game.space.crate&&!game.meteors.some(m=>m.boss));
+
+  createGame({...DEFAULTS,size:1,seed:'Trio',victory:'growth',growthBoss:true,growthCrates:true},slots);
+  const [pilot,wing]=game.units;
+  let total=0;
+  for(const form of [0,1,2,0]){
+    game.time=game.space.nextBoss;
+    advanceSpace(.05);
+    const enemy=game.meteors.find(m=>m.boss&&alive(m));
+    assert.equal(enemy.form,form);
+    const crate={...game.space.crate};
+    advanceSpace(.05);
+    assert.ok(dist(crate,game.space.crate)>0);
+    const origin={...enemy};
+    for(const ship of [pilot,wing]){
+      move(ship,enemy);ship.hp=1000;ship.shield=0;
+    }
+    wing.x+=220;
+    enemy.hp-=100;
+    game.time+=7;
+    bossAttack(enemy,.05);
+    assert.ok(dist(origin,enemy)>0);
+    assert.equal(pilot.hp,1000-enemy.damage-(form===2?85:0));
+    assert.equal(wing.hp,1000-[52,0,85][form]);
+    assert.equal(enemy.hp>enemy.maxHp-100,form===1);
+    hitMeteor(pilot,enemy,1e6);
+    total+=[1200,1600,2000][form];
+    assert.equal(faction(0).totalXP,total);
+  }
 }

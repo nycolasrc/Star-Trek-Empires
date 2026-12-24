@@ -539,11 +539,15 @@ function advanceSpace(dt) {
     s.crate={...spaceSite(60,s.fields),r:75};
     spaceNotice('Caixa de suprimentos · '+sectorName(s.crate));
   }
+  if(s.crate) driftSpace(s.crate,dt,15);
   if(growth&&c.growthBoss&&t>=s.nextBoss&&!game.meteors.some(m=>m.boss&&alive(m))) {
     s.nextBoss=t+360;
-    const pos=spaceSite(95,s.fields,true),hp=3500+Math.floor(t/300)*1500;
-    Object.assign(addMeteor(2,pos,0,game.size),{boss:true,r:75,hp,maxHp:hp,speed:0,damage:36,attackAt:t+3});
-    spaceNotice('Chefe espacial · Guardião de Órion em '+sectorName(pos));
+    const form=s.nextForm||0, profile=BOSS_FORMS[form];
+    s.nextForm=(form+1)%BOSS_FORMS.length;
+    const pos=spaceSite(125,s.fields,true),hp=profile.hp+Math.floor(t/300)*2200;
+    Object.assign(addMeteor(2,pos,0,game.size),{boss:true,form,r:105,hp,maxHp:hp,speed:profile.speed,
+      damage:profile.damage,attackAt:t+3,specialAt:t+6});
+    spaceNotice(profile.name+' · '+profile.skill+' · '+sectorName(pos));
   }
   if(!s.fields.length&&!s.crate&&!c.solarStorms) return;
   for(const u of game.units) {
@@ -589,15 +593,48 @@ function advanceSpace(dt) {
     }
   }
 }
-function meteorXP(m) {return (m.boss?500:[15,35,75][m.type])*game.config.growthRate;}
-function bossAttack(m) {
-  if(m.attackAt>game.time) return;
-  m.attackAt=game.time+1.5;
-  let target=null,range=550;
-  for(const u of game.units) if(alive(u)&&dist(m,u)<range) {target=u;range=dist(m,u);}
-  if(!target) return;
-  spaceHit(target,m.damage);
-  runtime.effects.push({type:'shot',x:m.x,y:m.y,toX:target.x,toY:target.y,time:game.time,style:'#ff8860',kind:'laser'});
+const BOSS_FORMS=[
+  {name:'Guardião de Órion',skill:'Salva em até 4 alvos',hp:9000,speed:52,damage:52,xp:1200,color:'#dc92ff'},
+  {name:'Leviatã',skill:'Drena vida do alvo',hp:11000,speed:68,damage:65,xp:1600,color:'#74ecff'},
+  {name:'Hélio',skill:'Pulso solar em área',hp:14000,speed:38,damage:72,xp:2000,color:'#ffae49'}
+];
+const bossProfile=m=>BOSS_FORMS[m.form]||BOSS_FORMS[0];
+function meteorXP(m) {return (m.boss?bossProfile(m).xp:[15,35,75][m.type])*game.config.growthRate;}
+
+function driftSpace(m,dt,speed) {
+  if(!(m.turnAt>game.time)) {
+    m.turnAt=game.time+6+randomState(game)*8;
+    m.angle=randomState(game)*TAU;
+  }
+  const q={x:m.x+Math.cos(m.angle)*speed*dt,y:m.y+Math.sin(m.angle)*speed*dt};
+  if(Math.min(q.x,q.y,game.size-q.x,game.size-q.y)<m.r||!arenaClear(game.arena,m,q)){
+    m.angle+=2.4;return;
+  }
+  m.x=q.x;m.y=q.y;
+}
+function bossAttack(m,dt) {
+  const profile=bossProfile(m),t=game.time;
+  driftSpace(m,dt,profile.speed);
+  if(m.attackAt>t) return;
+  m.attackAt=t+1.2;
+  const targets=game.units.filter(u=>alive(u)&&dist(m,u)<=740&&arenaClear(game.arena,m,u))
+    .sort((a,b)=>dist(m,a)-dist(m,b));
+  if(!targets.length) return;
+  const fire=(u,dmg)=>{
+    const before=u.hp+u.shield;
+    spaceHit(u,dmg);
+    runtime.effects.push({type:'shot',x:m.x,y:m.y,toX:u.x,toY:u.y,time:t,style:profile.color,kind:'laser'});
+    return Math.min(before,dmg);
+  };
+  const dealt=fire(targets[0],m.damage);
+  if(m.form===1) m.hp=Math.min(m.maxHp,m.hp+Math.round(dealt*.65));
+  else if(!(m.specialAt>t)){
+    if(m.form===2){
+      m.pulseAt=t;
+      for(const u of targets) if(alive(u)&&dist(m,u)<=480) fire(u,85);
+    }else for(const u of targets.slice(1,4)) fire(u,m.damage);
+    m.specialAt=t+(m.form===2?8:4);
+  }
 }
 function growthTrait(p,id) {
   return game.config.victory==='growth'&&game.config.growthTraits&&p?.civ===id;

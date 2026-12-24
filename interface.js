@@ -843,7 +843,7 @@ function starPanel(star) {
     '<span>Por satélite a cada pulso</span>'+stellarResourceList(satellitePulseYield(profile,human()))+'</div></div></div>';
 }
 function meteorPanel(meteor) {
-  if(meteor.boss) return '<h3>Guardião de Órion</h3><p>Chefe espacial · '+number(meteor.hp)+' / '+meteor.maxHp+' HP</p><p>Alcance 550 · '+meteor.damage+' de dano · '+500*game.config.growthRate+' XP</p>';
+  if(meteor.boss) return '<h3>'+bossProfile(meteor).name+'</h3><p>Chefe espacial · '+number(meteor.hp)+' / '+meteor.maxHp+' HP</p><p>'+bossProfile(meteor).skill+' · Alcance 740 · '+meteor.damage+' de dano · '+meteorXP(meteor)+' XP</p>';
   const profile=METEORS[meteor.type];
   return '<div class="planet-info"><canvas id="meteorPortrait" width="64" height="64" aria-hidden="true"></canvas><div><h3>'+
     profile.name+'</h3><p>Risco de colisão</p><div class="facts"><span>Velocidade '+number(meteor.speed)+' u/s</span><span>Dano no impacto '+number(meteor.damage)+'</span>'+

@@ -16,16 +16,18 @@ function drawMeteors(ctx,thin,[left,top,right,bottom]) {
     if(meteor.boss) {
       const k=1/view.zoom,r=Math.max(meteor.r,10*k);
       ctx.save();ctx.translate(meteor.x,meteor.y);
-      ctx.fillStyle='#261636';ctx.strokeStyle='#fa9275';ctx.lineWidth=2*k;
-      for(let i=0;i<8;i++) {
-        ctx.rotate(TAU/8);
-        ctx.beginPath();ctx.moveTo(-r*.27,-r*.3);ctx.lineTo(0,-r);ctx.lineTo(r*.27,-r*.3);
-        ctx.closePath();ctx.fill();ctx.stroke();
+      const profile=bossProfile(meteor),age=game.time-meteor.pulseAt;
+      if(age>=0&&age<.7){
+        ctx.save();ctx.globalAlpha=1-age/.7;
+        ctx.lineWidth=5*k;ctx.strokeStyle=profile.color;
+        circle(ctx,0,0,480*age/.7);ctx.stroke();ctx.restore();
       }
-      ctx.fillStyle='#e65459';circle(ctx,0,0,.42*r);ctx.fill();ctx.stroke();
-      ctx.fillStyle='#fff2bd';circle(ctx,0,0,.19*r);ctx.fill();
+      if(!cosmicSprite(ctx,3+BOSS_FORMS.indexOf(profile),r)){
+        ctx.fillStyle=profile.color;circle(ctx,0,0,r*.75);ctx.fill();
+      }
+      ctx.fillStyle=profile.color;
       ctx.font='bold '+13*k+'px sans-serif';ctx.textAlign='center';
-      ctx.fillText('Guardião de Órion',0,-r-12*k);
+      ctx.fillText(profile.name,0,-r-12*k);
       ctx.fillStyle='#4a2c43';ctx.fillRect(-53*k,-r-8*k,106*k,4*k);
       ctx.fillStyle='#ff7464';ctx.fillRect(-53*k,-r-8*k,106*k*meteor.hp/meteor.maxHp,4*k);
       ctx.restore();continue;
@@ -72,4 +74,74 @@ function drawMeteor(ctx,meteor) {
     ctx.fillStyle='#281e29';ctx.fillRect(x-bar/2,top,bar,3*unit);
     ctx.fillStyle='#ffc397';ctx.fillRect(x-bar/2,top,bar*(meteor.hp/meteor.maxHp),3*unit);
   }
+}
+
+// Source rectangles preserve the transparent gutters between sprites.
+const cosmicFrames=[[8,36,412,344],[427,18,400,368],[830,20,419,370],
+  [6,405,415,376],[425,392,383,400],[811,410,443,362],
+  [43,842,359,342],[409,817,420,370],[836,817,404,370]];
+let cosmicSheet;
+function cosmicSprite(ctx,index,r){
+  if(!cosmicSheet){
+    cosmicSheet=new Image();
+    cosmicSheet.src='/*COSMOS*/';
+  }
+  if(!cosmicSheet.naturalWidth) return false;
+  const [x,y,w,h]=cosmicFrames[index],a=r/Math.max(w,h);
+  ctx.drawImage(cosmicSheet,x,y,w,h,-w*a,-h*a,2*w*a,2*h*a);
+  return true;
+}
+function cosmicField(ctx,kind,r,k){
+  const frame={hole:0,portal:1,cloud:2,crate:6}[kind];
+  if(frame===undefined) return false;
+  const t=prefs.motion?game.time:0;
+  ctx.save();
+  if(kind==='crate') ctx.rotate(.13*Math.sin(t*.8));
+  if(kind==='cloud') ctx.globalAlpha=.57;
+  const ready=cosmicSprite(ctx,frame,r);
+  ctx.restore();
+  if(!ready) return false;
+  ctx.save();
+  ctx.globalAlpha=.48;
+  ctx.setLineDash([4*k,6*k]);circle(ctx,0,0,r);ctx.stroke();
+  ctx.restore();
+  if(frame>1) return true;
+  ctx.save();
+  ctx.rotate(frame?-.74:.26);
+  ctx.scale(1,frame?.68:.23);
+  ctx.globalCompositeOperation='lighter';
+  for(let i=0;i<24;i++){
+    const phase=(i/24+t*(frame?.27:.12))%1;
+    const angle=i*2.4+t*(frame?1.5:.85)+phase*2;
+    const radius=r*(frame?.96-.87*phase:.87-.48*phase);
+    if(!frame&&Math.sin(angle)<0&&Math.abs(Math.cos(angle)*radius)<.33*r) continue;
+    ctx.strokeStyle=frame?'#71cfff':'#ffb969';
+    ctx.globalAlpha=.78*Math.sin(phase*Math.PI);
+    ctx.lineWidth=Math.max(k,r*.014);
+    ctx.beginPath();ctx.arc(0,0,radius,angle-.31,angle);ctx.stroke();
+    ctx.fillStyle='#fff';
+    circle(ctx,Math.cos(angle)*radius,Math.sin(angle)*radius,Math.max(k,.012*r));ctx.fill();
+  }
+  ctx.restore();
+  return true;
+}
+
+function cosmicSmoke(ctx,inset,safe){
+  const [l,t,r,b]=viewBounds(),time=prefs.motion?game.time:0;
+  const step=Math.max(120,128/view.zoom),top=inset*(1-gasOffset());
+  ctx.save();ctx.clip('evenodd');
+  for(let i=Math.floor(l/step)-1;i<=r/step+1;i++){
+    for(let j=Math.floor(t/step)-1;j<=b/step+1;j++){
+      const x=i*step,y=j*step;
+      if(x>inset+step&&x<inset+safe-step&&y>top+step&&y<top+safe-step) continue;
+      const a=i*19+j*37;
+      ctx.save();
+      ctx.translate(x+step*.18*Math.cos(a+time*.19),y+step*.17*Math.sin(a+time*.15));
+      ctx.rotate(a+.08*time);
+      ctx.globalAlpha=.27+.07*Math.cos(a+time*.4);
+      cosmicSprite(ctx,8,step*.96);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
 }

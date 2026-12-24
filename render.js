@@ -409,7 +409,8 @@ function drawSpace(ctx,x,y,scale,mini=false) {
     const r=Math.max(f.r*scale,(mini?3:7)*k);
     ctx.save();ctx.translate(f.x*scale,f.y*scale);
     ctx.strokeStyle=color;ctx.lineWidth=1.5*k;
-    if(f.kind==='nova') {
+    if(!mini&&cosmicField(ctx,f.kind,r,k)) { /* sprite */ }
+    else if(f.kind==='nova') {
       ctx.fillStyle=color+'30';ctx.fillRect(-r,-r,2*r,2*r);ctx.strokeRect(-r,-r,2*r,2*r);
     } else if(f.kind==='crate') {
       ctx.fillStyle='#0c362e';ctx.fillRect(-r/2,-r/2,r,r);ctx.strokeRect(-r/2,-r/2,r,r);
@@ -2289,6 +2290,7 @@ function drawGas(ctx,x,y,size,line) {
   ctx.rect(x+inset,y+inset*(1-gasOffset()),safe,safe);
   ctx.fillStyle='rgba(170,220,58,.22)';
   ctx.fill('evenodd');
+  if(size===game.size) cosmicSmoke(ctx,inset,safe);
   ctx.lineWidth=line;
   ctx.strokeStyle='#c6f864';
   ctx.strokeRect(x+inset,y+inset*(1-gasOffset()),safe,safe);
