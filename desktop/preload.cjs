@@ -22,18 +22,31 @@ if(location.protocol==='file:'&&location.pathname.endsWith('/meridiano-estelar.h
   });
   if(location.protocol==='file:') window.addEventListener('DOMContentLoaded',()=>{
     const entry=document.getElementById('lanEntry');
-    const rooms=document.getElementById('lanDiscovery');
-    entry.innerHTML='<h3>Multiplayer LAN</h3><button type="button" class="primary">Hospedar partida</button>'+
-      '<label class="field">Convite ou IP do anfitrião<input required placeholder="192.168.1.10:3000"></label>'+
-      '<button class="secondary">Entrar no servidor</button><p role="status"></p>';
-    if(rooms) entry.querySelector('h3').after(rooms);
+    const direct=document.getElementById('lanDirect'),create=document.getElementById('lanCreate');
+    direct.innerHTML='<h3>Conexão direta</h3><p>Recebeu um convite? Cole o link ou digite o IP do anfitrião.</p>'+
+      '<label class="field">Convite ou IP<input required autocomplete="off" spellcheck="false" placeholder="192.168.1.10:3000"></label>'+
+      '<button type="submit" class="primary">Conectar →</button><p role="status"></p>';
+    create.textContent='＋ Hospedar partida';
+    const hostHelp=create.previousElementSibling.textContent;
     async function open(invite) {
-      if(!await ipcRenderer.invoke('network',invite))
-        entry.lastElementChild.textContent='Confira o endereço da rede local ou a disponibilidade da porta 3000.';
+      const message=invite?direct.lastElementChild:create.previousElementSibling;
+
+      if(create.disabled) return;
+      create.disabled=direct.querySelector('button').disabled=true;
+      message.textContent=invite?'Conectando…':'Abrindo servidor…';
+      try {
+        if(!await ipcRenderer.invoke('network',invite)) throw Error();
+        message.textContent=invite?'':hostHelp;
+      } catch {
+        message.textContent=invite?'Confira o endereço e se o anfitrião está na mesma rede.':'Não foi possível hospedar. Confira a porta 3000.';
+      } finally {create.disabled=direct.querySelector('button').disabled=false;}
     }
-    entry.querySelector('button.primary').onclick=()=>open('');
+    create.onclick=()=>open('');
     entry.addEventListener('submit',event=>{
-      event.preventDefault();event.stopImmediatePropagation();open(entry.querySelector('input').value.trim());
+      event.preventDefault();event.stopImmediatePropagation();
+      const input=direct.querySelector('input');
+      if(input.value.trim()) open(input.value.trim());
+      else {input.value='';input.reportValidity();}
     },true);
   });
 }

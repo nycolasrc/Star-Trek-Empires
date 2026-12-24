@@ -173,10 +173,14 @@ function setupLanDiscovery() {
   if(!desktop&&!['http:','https:'].includes(location.protocol)) return;
   const panel=$('lanDiscovery'),status=$('lanSearch'),list=$('lanFound');
   let timer,generation=0,previous='',joining=false;
+  const retry=$('lanRefresh'),empty=$('lanEmpty');
+  retry.onclick=()=>{clearTimeout(timer);refresh(++generation);};
   async function refresh(id) {
+    retry.disabled=true;
     try {
       const rooms=desktop?await desktop.scan():await lanRequest('list',{},null);
       if(id!==generation||joining) return;
+      empty.hidden=rooms.length>0;
       const signature=JSON.stringify(rooms);
       if(signature!==previous) {
         previous=signature;
@@ -185,13 +189,15 @@ function setupLanDiscovery() {
           const button=document.createElement('button'),label=document.createElement('span');
           button.type='button';
           button.className='secondary';
-          label.textContent=room.name+' · '+room.count+'/8'+(room.address?' · '+room.address:'');
+          const details=document.createElement('small');
+          details.textContent=room.count+'/8 jogadores'+(room.address?'  ·  '+room.address:'');
+          label.append(room.name,details);
           const action=document.createElement('strong');
-          action.textContent='Entrar';
+          action.textContent='Entrar →';
           button.append(label,action);
           button.onclick=async()=>{
             if(joining) return;
-            joining=true;
+            joining=true;action.textContent='Entrando…';
             button.disabled=true;
             try {
               if(desktop) {
@@ -201,20 +207,22 @@ function setupLanDiscovery() {
                 await createOrJoinLan('join');
               }
             } catch {status.textContent='Não foi possível entrar. Confira se a sala continua aberta.';}
-            finally {joining=false;button.disabled=false;}
+            finally {joining=false;button.disabled=false;action.textContent='Entrar →';}
           };
           list.append(button);
         }
       }
-      status.textContent=rooms.length?'Selecione uma sala para entrar.':
-        'Buscando salas… Se a partida não aparecer, use o convite ou código.';
+      const message=rooms.length?(rooms.length===1?'1 partida encontrada':rooms.length+' partidas encontradas'):
+        (desktop?'Nenhuma sala encontrada. Confira se todos estão na mesma rede e na mesma versão.':'Nenhuma sala aberta neste servidor.')+' A busca continua automaticamente.';
+      if(status.textContent!==message) status.textContent=message;
     } catch {
       if(id!==generation) return;
       list.replaceChildren();
       previous='';
-      status.textContent='Busca indisponível. Use o convite ou código.';
+      empty.hidden=false;
+      status.textContent='Busca indisponível. Tentando novamente…';
     } finally {
-      if(id===generation) timer=setTimeout(()=>refresh(id),2500);
+      if(id===generation) {retry.disabled=false;timer=setTimeout(()=>refresh(id),2500);}
     }
   }
   function sync() {
@@ -224,7 +232,7 @@ function setupLanDiscovery() {
     previous='';
     list.replaceChildren();
     if(!panel.hidden) {
-      status.textContent='Buscando salas…';
+      empty.hidden=false;status.textContent='Buscando partidas na rede local…';
       refresh(generation);
     }
   }
@@ -456,7 +464,7 @@ const orderRally = (building,order) =>
   gameAction('rally',{entity:building.id,order},()=>{building.rally=order;});
 
 $('lanEntry').addEventListener('submit',event=>{event.preventDefault();createOrJoinLan('join');});
-$('lanCreate').addEventListener('click',()=>createOrJoinLan('create'));
+if(!window.lanBrowser) $('lanCreate').addEventListener('click',()=>createOrJoinLan('create'));
 $('lanBack').addEventListener('click',()=>leaveLan());
 $('lanLeave').addEventListener('click',()=>leaveLan({page:'lan'}));
 $('lanStart').addEventListener('click',()=>{unlockAudio();runLanRequest('start',{});});

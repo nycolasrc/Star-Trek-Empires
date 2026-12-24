@@ -1,1 +1,1 @@
-Cliente Windows · O menu recarrega após a atualização para aplicar imediatamente o tema da barra de Novidades.
+Multiplayer LAN · Encontre partidas na rede, conecte por convite ou IP e hospede sua sala na nova tela.

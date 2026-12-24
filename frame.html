@@ -34,16 +34,23 @@
   <section id="lan" class="page screen" aria-labelledby="lanTitle" hidden>
     <header class="screen-head"><div><button class="back quiet" id="lanBack">← Menu principal</button><h2 id="lanTitle">Multiplayer LAN</h2></div></header>
     <form id="lanEntry" class="lobby-panel lan-entry">
-      <div class="lobby-panel-head"><h3>Rede local</h3></div>
-      <p>Crie uma sala ou escolha uma partida disponível. Todos na rede local podem encontrar salas abertas.</p>
-      <label class="field">Seu nome<input id="lanName" maxlength="22" autocomplete="nickname" placeholder="Comandante"></label>
       <section id="lanDiscovery" hidden>
-        <strong>Partidas disponíveis</strong>
+        <header><h3>Partidas disponíveis</h3><button type="button" id="lanRefresh" aria-label="Atualizar lista de partidas">↻ Atualizar</button></header>
+        <div id="lanEmpty" aria-hidden="true"><div class="lan-radar"></div></div>
         <p id="lanSearch" role="status"></p>
         <div id="lanFound"></div>
       </section>
-      <label class="field">Código da sala<input id="lanCode" maxlength="8" autocomplete="off" spellcheck="false" placeholder="Ex. 2A8D1F54"></label>
-      <div class="lan-actions"><button type="button" id="lanResume" class="quiet" hidden>Retomar sala</button><button type="button" id="lanCreate" class="primary">Criar sala</button><button type="submit" class="secondary">Entrar na sala</button></div>
+      <div class="lan-side">
+        <section id="lanDirect">
+          <h3>Entrar por código</h3>
+          <label class="field">Seu nome<input id="lanName" maxlength="22" autocomplete="nickname" placeholder="Comandante"></label>
+          <label class="field">Código da sala<input id="lanCode" maxlength="8" autocomplete="off" spellcheck="false" placeholder="Ex. 2A8D1F54"></label>
+          <button type="submit" class="primary">Entrar na sala</button>
+          <button type="button" id="lanResume" class="quiet" hidden>Retomar sala</button>
+        </section>
+        <section><h3>Criar partida</h3><p>Abra uma sala para seus amigos na rede local.</p>
+          <button type="button" id="lanCreate" class="secondary">＋ Criar sala</button></section>
+      </div>
     </form>
     <div id="lanRoom" hidden>
       <div class="lobby-panel lan-invite">

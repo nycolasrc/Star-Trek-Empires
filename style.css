@@ -1900,3 +1900,32 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 }
 
 #mission #survivors{color:#87f1ce;font-variant-numeric:tabular-nums;line-height:1.55}
+
+/* LAN matchmaking */
+#lan:has(#lanEntry:not([hidden])){min-height:100dvh;max-width:1200px}
+#lan:has(#lanEntry:not([hidden]))::before{background:linear-gradient(120deg,#080e1ae6,#10112899)}
+#lan #lanEntry{max-width:none;padding:0;background:none;border:0;grid-template-columns:minmax(0,1.75fr) minmax(290px,1fr);gap:20px}
+#lanEntry section{background:linear-gradient(130deg,#13233aef,#0b1121f5);border:1px solid #35516a;border-radius:14px;padding:22px}
+#lanEntry h3{font:600 25px/1.1 var(--console-display);letter-spacing:.03em;text-transform:uppercase;color:#ecf6ff;margin:0}
+#lanEntry p{font-size:14px;line-height:1.55;color:#b4c8dc;margin:0}
+#lanEntry p:empty{display:none}
+.lan-side,.lan-side section{display:grid;gap:15px;min-width:0}
+#lanEntry .field{color:#9de4ff}
+#lanEntry input:not([type=checkbox]){background:#081323;border-color:#365774;width:100%}
+#lanEntry button{justify-content:center;text-align:center;border-radius:7px;padding:12px;font-size:15px}
+#lanDiscovery{display:flex;flex-direction:column;min-width:0;gap:14px}
+#lanDiscovery header{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #324961;padding-bottom:16px;flex-wrap:wrap}
+#lanDiscovery #lanRefresh{font-size:14px;padding:8px 12px;background:#152d44;color:#9ee7ff;border:1px solid #356380}
+#lanDiscovery #lanRefresh:hover{background:#234864}
+#lanEmpty{margin:auto auto 0;padding:15px 0}
+#lanEmpty:not([hidden]) + #lanSearch{text-align:center;max-width:360px;margin:0 auto auto}
+.lan-radar{width:136px;aspect-ratio:1;border-radius:50%;border:1px solid #498096;background:radial-gradient(circle,#96ffef 3px,transparent 4px),repeating-radial-gradient(circle,transparent 0 21px,#326075 22px 23px),linear-gradient(90deg,transparent 49.5%,#326075 50%,transparent 50.5%),linear-gradient(transparent 49.5%,#326075 50%,transparent 50.5%);box-shadow:0 0 42px #51cfff20}
+.lan-radar:after{content:"";display:block;height:100%;border-radius:50%;background:conic-gradient(transparent 275deg,#63efda55 358deg,#87fff2 359deg);animation:lanSweep 4s linear infinite}
+@keyframes lanSweep{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.lan-radar:after{animation:none}}
+#lanFound{max-height:46vh;scrollbar-color:#68bede #11253a;gap:10px}
+#lanFound button{justify-content:space-between;text-align:left;background:#152c45;border:1px solid #365c79}
+#lanFound button:hover{border-color:#82eee3;background:#1a3853}
+#lanFound small{display:block;color:#afc6de;margin-top:4px;font-weight:400}
+#lanFound strong{background:#8deee7;color:#092332;border-radius:6px;padding:9px 14px;white-space:nowrap}
+@media(max-width:780px){#lan #lanEntry{grid-template-columns:1fr}#lanEntry section{padding:16px}.lan-radar{width:94px}}
