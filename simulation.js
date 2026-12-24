@@ -103,7 +103,7 @@ function generateGalaxy(config, slots) {
   const starts=playerStarts(slots,size,config,mode,random);
   const planets=[];
   const placement=new Sectors(430);
-  const count=Math.round((low+(high-low)*random())*config.density*(mode==='void'?.70:mode==='rich'?RICH_MAP_DENSITY:1));
+  let count=Math.round((low+(high-low)*random())*config.density*(mode==='void'?.70:mode==='rich'?RICH_MAP_DENSITY:1));
   const clusters=[[.21,.21],[.50,.17],[.79,.23],[.27,.51],[.73,.51],[.22,.79],[.51,.83],[.79,.78]]
     .map(([x,y])=>[x+(random()-.5)*.09,y+(random()-.5)*.09]);
   const orientation=random()<.5;
@@ -114,8 +114,9 @@ function generateGalaxy(config, slots) {
     const def=PLANETS[type];
     const radius=giant?Math.round(175+(MAX_PLANET_RADIUS-175)*random()):Math.round((44+33*random())*def.radius*(small?.6:1));
     const point={x,y};
-    if (x<radius+28||y<radius+28||x>size-radius-28||y>size-radius-28) return false;
-    const spacing=owner===null?146:112;
+    const margin=config.victory==='growth'&&owner===null?Math.max(radius,170):radius;
+    if (x<margin+28||y<margin+28||x>size-margin-28||y>size-margin-28) return false;
+    const spacing=owner===null?(config.victory==='growth'?240:146):112;
     if (placement.near(point,MAX_PLANET_RADIUS+radius+spacing).some(p=>dist(p,point)<p.r+radius+spacing)) return false;
     if (starts.some(start=>dist(start,point)<radius+(owner===null?425:138))) return false;
     const home=owner!==null&&guaranteed.includes(0);
@@ -156,6 +157,7 @@ function generateGalaxy(config, slots) {
       }
     }
   }
+  if(config.victory==="growth") count=Math.max(count,planets.length+GROWTH_WORLDS.length);
   const giantRandom=seeded(hash(config.seed+':giantes'));
   const minimumGiants=config.size===0?1:2;
   let giantCount=0;

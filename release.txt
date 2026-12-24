@@ -1,1 +1,1 @@
-No Crescimento, abater uma nave inimiga rende XP ao jogador. A recompensa dobra a cada classe superior.
+O modo Crescimento ganhou cinco planetas de nível 11 a 15, com mais resistência e XP.

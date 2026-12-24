@@ -13,7 +13,12 @@ function check(){
   const s=game.units[0],w=home();
   assert.equal(game.buildings.length,0);
   assert.deepEqual(game.units.map(u=>u.kind),['frigate','frigate']);
-  assert.equal(new Set(game.planets.map(w=>w.grade)).size,10);
+  assert.equal(new Set(game.planets.map(w=>w.grade)).size,15);
+  for(const world of game.planets) {
+    assert.equal(world.integrity,GROWTH_WORLDS[world.grade][1]);
+    assert.ok(world.r<=MAX_PLANET_RADIUS);
+    if(world.startFor!=null) assert.ok(world.grade<3);
+  }
   attack(s,w);
   run(35);
   assert.equal(w.integrity,0);
@@ -181,6 +186,18 @@ function check(){
   game.config.growthLimit=6;
   hit(growthShip(1,0,0));
   assert.equal(killer.attributePoints,5);
+  for(let grade=10;grade<15;grade++) {
+    start(1);
+    const target=game.planets.find(w=>w.grade===grade),ship=game.units[0];
+    ship.x=target.x+target.r+20;ship.y=target.y;
+    target.integrity=1;
+    bombard(ship,{planet:target.id,cycle:0},.05);
+    assert.equal(target.integrity,0);
+    assert.ok(game.logs.at(-1).message.includes('+'+GROWTH_WORLDS[grade][2]+' XP'));
+    target.respawn=0;
+    tick(.05);
+    assert.equal(target.integrity,GROWTH_WORLDS[grade][1]);
+  }
   start(1);
   const a=game.units[0],b=growthShip(0,a.x+10,a.y);
   attack(a,home());attack(b,home());

@@ -551,7 +551,7 @@ function drawWorld() {
     if(level&&planet.integrity&&!thin&&view.zoom>=.35) {
       const w=planet,[,max,xp]=GROWTH_WORLDS[w.grade];
       ctx.save();ctx.translate(w.x,w.y-w.r-15/view.zoom);ctx.scale(1/view.zoom,1/view.zoom);
-      ctx.fillStyle='#0a1021ee';ctx.fillRect(-42,-15,84,21);
+      ctx.fillStyle='#0a1021ee';ctx.fillRect(-54,-15,108,21);
       ctx.font='bold 12px monospace';ctx.textAlign='center';ctx.fillStyle='#ffe0a4';
       ctx.fillText((w.grade+1)+' · '+xp*game.config.growthRate+' XP',0,-2);
       ctx.fillStyle='#40364a';ctx.fillRect(-38,1,76,3);

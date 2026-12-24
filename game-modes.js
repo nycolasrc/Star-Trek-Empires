@@ -458,7 +458,9 @@ function checkPaintNavigation(unit) {
 const GROWTH_WORLDS=[
   ['Microplaneta',100,10],['Planeta anão',200,20],['Rochoso',350,35],
   ['Árido',550,55],['Oceânico',850,90],['Terrestre',1300,145],
-  ['Superterra',2000,240],['Gigante de gelo',3200,400],['Gigante gasoso',5000,650],['Colosso',8000,1100]
+  ['Superterra',2000,240],['Gigante de gelo',3200,400],['Gigante gasoso',5000,650],['Colosso',8000,1100],
+  ['Supercolosso',12000,1700],['Titã de gelo',18000,2600],['Titã de magma',27000,4000],
+  ['Gigante primordial',40000,6100],['Leviatã',60000,9400]
 ];
 const GROWTH_CLASSES=['frigate','tactical','cruiser','heavy','flagship'];
 const GROWTH_BOOSTS={hull:'Casco +25%',regen:'Regen. HP +0,2%/s',shield:'Escudo +25%',power:'Dano +20%',drive:'Impulso +15%',range:'Alcance +10%',rate:'Cadência +10%',sight:'Visão +10%'};
@@ -466,7 +468,13 @@ const GROWTH_RANKS=10;
 function growthWorlds(planets) {
   const homes=new Map();
   const free=planets.filter(w=>w.startFor==null).sort((a,b)=>a.r-b.r);
-  for(const [i,w] of free.entries()) w.grade=Math.round(i*9/Math.max(1,free.length-1));
+  // Keep the largest worlds rare and preserve the opening around each spawn.
+  const high=Math.min(free.length,Math.max(GROWTH_WORLDS.length-10,Math.round(free.length*.12)));
+  const common=free.length-high;
+  for(const [i,w] of free.entries()) {
+    w.grade=i<common?Math.round(i*9/Math.max(1,common-1)):
+      10+Math.floor((i-common)*(GROWTH_WORLDS.length-10)/high);
+  }
   for(const w of planets) {
     if(w.startFor!=null) {
       w.grade=(homes.get(w.startFor)||0)%3;
