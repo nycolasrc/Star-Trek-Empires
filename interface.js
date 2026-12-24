@@ -1300,7 +1300,7 @@ function refreshHud(force=false) {
     return;
   }
   if(goal==='paint') {
-    const cells=paintGridSize(game.size)**2;
+    const cells=paintAvailable();
     const percent=score=>(Math.floor(score*10000/cells)/100).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
     updateMarkup($('mission'),'<div class="domination-heading"><b>Pintura</b><span>Meta <b>'+
       modeSetting('paintGoal',game.config.paintGoal)+'%</b></span></div>'+

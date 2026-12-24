@@ -90,7 +90,7 @@ function zoneTerrain(planets,stars) {
   for(const body of [...planets,...stars]) terrain.add(body);
   return terrain;
 }
-function generateCaptureZones(config,{size,seed,starts,planets,stars}) {
+function generateCaptureZones(config,{size,seed,starts,planets,stars,arena}) {
   const count=modeSetting('zoneCount',config.zoneCount),r=clamp(size*.035,145,290);
   const random=seeded(hash(seed+':zonas'));
   const terrain=zoneTerrain(planets,stars);
@@ -99,7 +99,7 @@ function generateCaptureZones(config,{size,seed,starts,planets,stars}) {
   const add=(id,point)=>zones.push({id,...point,r,owner:null,claimant:null,progress:0,contested:false});
   if(config.zoneLayout==='custom') for(let id=0;id<count;id++) {
     const point=previewPoint(config.customZones?.[id],size);
-    if(!validZonePosition(point,size,r,starts,zones,terrain,id)) continue;
+    if(!arenaContains(arena,point,r)||!validZonePosition(point,size,r,starts,zones,terrain,id)) continue;
     add(id,point);
     custom.add(id);
   }
@@ -111,7 +111,7 @@ function generateCaptureZones(config,{size,seed,starts,planets,stars}) {
       const offset=attempt===0?0:Math.min(size*.65,(attempt/90)*size*.17)*Math.sqrt(random());
       const direction=random()*TAU;
       const point={x:aim.x+Math.cos(direction)*offset,y:aim.y+Math.sin(direction)*offset};
-      if(offset>=bestDistance||!validZonePosition(point,size,r,starts,zones,terrain,id)) continue;
+      if(offset>=bestDistance||!arenaContains(arena,point,r)||!validZonePosition(point,size,r,starts,zones,terrain,id)) continue;
       best=point;bestDistance=offset;
       if(offset===0) break;
     }
@@ -119,7 +119,7 @@ function generateCaptureZones(config,{size,seed,starts,planets,stars}) {
       // At minimum leave the capture ring accessible even if its edge overlaps terrain.
       for(let row=1;!best&&row<20;row++) for(let column=1;!best&&column<20;column++) {
         const point={x:column*size/20,y:row*size/20};
-        if(point.x>=r&&point.y>=r&&point.x<=size-r&&point.y<=size-r&&
+        if(arenaContains(arena,point,24)&&point.x>=r&&point.y>=r&&point.x<=size-r&&point.y<=size-r&&
           zones.every(zone=>dist(zone,point)>=r*2)&&starts.every(start=>dist(start,point)>r)) best=point;
       }
     }
@@ -129,8 +129,8 @@ function generateCaptureZones(config,{size,seed,starts,planets,stars}) {
 }
 function moveMapPreviewPoint(config,sample,target,id,position) {
   const point=previewPoint(position,sample.size);
-  if(!point||!Number.isInteger(id)) return null;
-  if(target==='base'&&initialPlacement(config)==='custom') {
+  if(!point||!Number.isInteger(id)||!arenaContains(sample.arena,point,150)) return null;
+  if(target==='base'&&initialPlacement(config)==='custom'&&!['maze','realms'].includes(config.shape)) {
     if(!sample.starts.some(start=>start.slot.id===id)||!validCustomStart(point,sample.size,sample.starts,id)) return null;
     return {...config,customStarts:{...config.customStarts,[id]:position}};
   }
@@ -340,8 +340,17 @@ function scheduleHorde() {
   }
 }
 
+function paintAvailable() {
+  const n=paintGridSize(game.size);
+  if(game.arena&&runtime.paintAvailable==null) {
+    let count=0;
+    for(let y=0;y<n;y++) for(let x=0;x<n;x++) if(arenaContains(game.arena,{x:(x+.5)*game.size/n,y:(y+.5)*game.size/n})) count++;
+    runtime.paintAvailable=count;
+  }
+  return runtime.paintAvailable??n*n;
+}
 function paintRequired() {
-  return Math.ceil(paintGridSize(game.size)**2*modeSetting('paintGoal',game.config.paintGoal)/100);
+  return Math.ceil(paintAvailable()*modeSetting('paintGoal',game.config.paintGoal)/100);
 }
 
 function paintCellId(point,n,step) {
@@ -365,7 +374,7 @@ function paintShipTrails() {
     let last=previous;
     while(true) {
       const id=x+y*n;
-      if(id!==last) {
+      if(id!==last&&(!game.arena||arenaContains(game.arena,{x:(x+.5)*step,y:(y+.5)*step}))) {
         last=id;
         const cell=paintCells.get(id);
         if(cell?.owner!==owner) {
@@ -404,6 +413,7 @@ function seekPaintSector(unit) {
       const stride=Math.abs(row-y)===radius?1:2*radius;
       for(let column=x-radius;column<=x+radius;column+=stride) {
         if(column<0||column>=n) continue;
+        if(game.arena&&!arenaContains(game.arena,{x:(column+.5)*step,y:(row+.5)*step})) continue;
         const sector=column+row*n;
         if(paintCells.get(sector)?.owner===owner||failed?.get(sector)>game.time) continue;
         const reserved=at(paintTargets.get(offset+sector));
@@ -664,7 +674,7 @@ function growthAI(p) {
   for(const ship of unitsOf(p.id)) {
     if(!alive(ship)) continue;
     if(gas&&edgeDistance(ship)<gas+game.size*.015) {
-      if(!ship.current?.escapeGas) command(ship,{type:'move',x:game.size/2,y:game.size/2,escapeGas:true});
+      if(!ship.current?.escapeGas) command(ship,{type:'move',x:game.size/2,y:game.size*(.5-.45*gasOffset()),escapeGas:true});
       continue;
     }
     if(ship.current?.type==='attack'&&alive(at(ship.current.target))) continue;
@@ -709,7 +719,11 @@ function gasInset() {
   if(game.config.victory!=='growth'||!game.config.growthGas) return 0;
   return game.size*.45*growthFront(growthGasStart()).progress;
 }
-const edgeDistance=point=>Math.min(point.x,point.y,game.size-point.x,game.size-point.y);
+const gasOffset=()=>game.arena?.shape==='hollow'?.86:0;
+function edgeDistance(point) {
+  const shift=gasOffset();
+  return Math.min(point.x,point.y/(1-shift),game.size-point.x,(game.size-point.y)/(1+shift));
+}
 function growthReveal() {
   const {growthEdges,growthSectors}=game.config;
   if(!growthEdges&&!growthSectors) return null;

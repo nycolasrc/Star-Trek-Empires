@@ -23,7 +23,7 @@ const REPLICA_HISTORY=240;
 const html=path.join(content,'meridiano-estelar.html');
 const core=new vm.Script(['data','simulation','stellar','meteors','walls','game-modes','ai','lan-actions']
   .map(name=>fs.readFileSync(path.join(content,name+'.js'),'utf8')).join('\n')+
-  '\nglobalThis.engine={restore:s=>{game=s;initRuntime();rebuildSectors();updateVision();updateLogistics();return game},flushWarpDiscovery,createGame,generateGalaxy,generateCaptureZones,moveMapPreviewPoint,startPlacements:START_PLACEMENTS,zoneLayouts:ZONE_LAYOUTS,tick,applyLanAction,ally,visibleEntity,fogAt,known,fogCellSize:FOG_SIZE,activeScanner,scanProgress,planetAt,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,unlimitedInitial:UNLIMITED_INITIAL,mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
+  '\nglobalThis.engine={restore:s=>{game=s;initRuntime();rebuildSectors();updateVision();updateLogistics();return game},flushWarpDiscovery,createGame,generateGalaxy,generateCaptureZones,moveMapPreviewPoint,startPlacements:START_PLACEMENTS,zoneLayouts:ZONE_LAYOUTS,tick,applyLanAction,ally,visibleEntity,fogAt,known,fogCellSize:FOG_SIZE,activeScanner,scanProgress,planetAt,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,unlimitedInitial:UNLIMITED_INITIAL,shapes:MAP_SHAPES.map(([id])=>id),mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
 const template=vm.createContext();
 core.runInContext(template);
 const {defaults,colors,civilizations,teams,mapSizes,modeSettings,extraModes,startPlacements,zoneLayouts}=template.engine;
@@ -34,6 +34,7 @@ const rooms=new Map();
 
 const settingOptions={
   reconnect:[2,5,10,'pause','ai'],
+  shape:template.engine.shapes,
   map:['frontier','core','islands','void','rich','hostile','quadrants','random'],
   startPlacement:startPlacements.map(([id])=>id),zoneLayout:zoneLayouts.map(([id])=>id),
   size:Array.from({length:mapSizes},(_,index)=>index),density:[.72,1,1.3],deposits:[.6,1,1.65],initial:[.55,1,2.35,template.engine.unlimitedInitial],
@@ -132,7 +133,7 @@ function roomPreview(room) {
   if(room.preview?.key===key) return room.preview;
   const {config,sample}=roomPreviewWorld(room,now);
   const geometry={
-    size:sample.size,planetCount:sample.planets.length,
+    arena:sample.arena,size:sample.size,planetCount:sample.planets.length,
     planets:sample.planets.map(({x,y,r,color,giant})=>({x,y,r,color,giant})),
     stars:sample.stars.map(({x,y,type})=>({x,y,type})),
     starts:sample.starts.map(({x,y,slot})=>({x,y,slot:{id:slot.id,colorId:slot.colorId}})),
@@ -202,7 +203,7 @@ function startRoom(room,saved) {
   const game=saved?engine.restore(saved):engine.createGame(config,roster);
   const {seed:requestedSeed,...publicConfig}=game.config;
   const frame={epoch:crypto.randomUUID(),engine,notices,version:0,elapsed:0,updated:performance.now(),published:0,records:{},fogKey:'',
-    meta:{version:game.version,config:publicConfig,seed:0,size:game.size,mode:game.mode,fogCells:game.fogCells,planetCount:game.planets.length,economicTarget:game.economicTarget}};
+    meta:{arena:game.arena,version:game.version,config:publicConfig,seed:0,size:game.size,mode:game.mode,fogCells:game.fogCells,planetCount:game.planets.length,economicTarget:game.economicTarget}};
   publish(frame);
   room.match=frame;
   room.hostId=Math.min(...[...members.values()].map(m=>m.id));

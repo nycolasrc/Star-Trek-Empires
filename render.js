@@ -287,7 +287,7 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
 const mapPreviews=new WeakMap();
 const mapPreviewProject=(width,height,x,y)=>[width*(.5+(x-y)*.46),height*(.5+(x+y-1)*.45)];
 function makePreviewEditor(config,move) {
-  const bases=initialPlacement(config)==='custom';
+  const bases=initialPlacement(config)==='custom'&&!['maze','realms'].includes(config.shape);
   const zones=config.victory==='zones'&&config.zoneLayout==='custom';
   return bases||zones?{bases,zones,move}:null;
 }
@@ -319,7 +319,8 @@ function renderMapPreview(figure,map,sample,editor=null) {
   const help=figure.querySelector('.map-edit-help');
   help.hidden=!editor;
   if(editor) help.textContent='Arraste '+(editor.bases&&editor.zones?'as bases e as zonas':editor.bases?'as bases':'as zonas')+' para escolher suas posições.';
-  figure.querySelector('figcaption strong').textContent=MAPS.find(item=>item[0]===map)[1];
+  const label=sample.arena?.shape==='realms'?sample.starts.length+' reinos':MAP_SHAPES.find(([id])=>id===sample.arena?.shape)?.[1];
+  figure.querySelector('figcaption strong').textContent=MAPS.find(item=>item[0]===map)[1]+(label?' · '+label:'');
   figure.querySelector('figcaption span').textContent=number(sample.size)+' × '+number(sample.size)+' · '+
     number(sample.planetCount??sample.planets.length)+' planetas · '+sample.stars.length+(sample.stars.length===1?' estrela':' estrelas')+
     (sample.zones?' · '+sample.zones.length+(sample.zones.length===1?' zona':' zonas'):'');
@@ -393,6 +394,29 @@ function animateMapPreview() {
   if(!state?.sample.zones?.length||!element.clientWidth||renderTime-state.paintedAt<1/16) return;
   paintMapPreview(element,state);
 }
+function drawArena(ctx,arena,project,width) {
+  if(!arena) return;
+  ctx.save();
+  const at=p=>project(p.x/arena.size,p.y/arena.size);
+  function ring(points) {
+    if(!points.length) return;
+    ctx.moveTo(...at(points[0]));
+    for(let i=1;i<points.length;i++) ctx.lineTo(...at(points[i]));
+    ctx.closePath();
+  }
+  ctx.beginPath();
+  const s=arena.size;
+  ring([{x:0,y:0},{x:s,y:0},{x:s,y:s},{x:0,y:s}]);
+  ring(arena.outer);ring(arena.hole);
+  ctx.fillStyle='#040710';ctx.fill('evenodd');
+  ctx.beginPath();ring(arena.outer);ring(arena.hole);
+  ctx.lineJoin='round';ctx.lineWidth=width;ctx.strokeStyle='#71cbe2';ctx.stroke();
+  ctx.beginPath();
+  for(const [a,b] of arena.walls) {ctx.moveTo(...at(a));ctx.lineTo(...at(b));}
+  ctx.lineCap='round';ctx.lineWidth=width*2.7;ctx.strokeStyle='#10172b';ctx.stroke();
+  ctx.lineWidth=width*1.35;ctx.strokeStyle='#ffc889';ctx.stroke();
+  ctx.restore();
+}
 function mapPreviewBackdrop(width,height,sample) {
   const backdrop=document.createElement('canvas');
   backdrop.width=width;backdrop.height=height;
@@ -451,6 +475,7 @@ function mapPreviewBackdrop(width,height,sample) {
     const [x,y]=project(star.x/sample.size,star.y/sample.size);
     drawStellarMarker(ctx,x,y,6,STELLAR_PROFILES[star.type].color);
   }
+  drawArena(ctx,sample.arena,project,Math.max(1,width/340));
   return backdrop;
 }
 function paintMapPreview(element,state) {
@@ -523,6 +548,7 @@ function drawWorld() {
   drawPaintedTerritory(ctx,0,0,game.size,.26,[left,top,right,bottom]);
   drawCoordinates(ctx,left,top,right,bottom);
   drawSectors(ctx,0,0,game.size);
+  drawArena(ctx,game.arena,(x,y)=>[x*game.size,y*game.size],2/view.zoom);
   if(ui.worldStars) drawStellarBodies(ctx,thin,[left,top,right,bottom]);
   const wholeMap=left<=0&&top<=0&&right>=game.size&&bottom>=game.size;
   // At strategic zoom reuse the minimap's discovery list, including allied
@@ -2074,6 +2100,7 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
   drawPaintedTerritory(ctx,m.x,m.y,m.d,.54);
   drawGas(ctx,m.x,m.y,m.d,1);
   if(ui.miniGrid) drawSectors(ctx,m.x,m.y,m.d,true);
+  drawArena(ctx,game.arena,(x,y)=>[m.x+x*m.d,m.y+y*m.d],1);
   drawCircuit(ctx,m.x,m.y,scale,1);
   const planetDots=new Set();
   if(ui.miniPlanets) for(const planet of miniWorlds(p)) {
@@ -2180,11 +2207,11 @@ function drawGas(ctx,x,y,size,line) {
   ctx.save();
   ctx.beginPath();
   ctx.rect(x,y,size,size);
-  ctx.rect(x+inset,y+inset,safe,safe);
+  ctx.rect(x+inset,y+inset*(1-gasOffset()),safe,safe);
   ctx.fillStyle='rgba(170,220,58,.22)';
   ctx.fill('evenodd');
   ctx.lineWidth=line;
   ctx.strokeStyle='#c6f864';
-  ctx.strokeRect(x+inset,y+inset,safe,safe);
+  ctx.strokeRect(x+inset,y+inset*(1-gasOffset()),safe,safe);
   ctx.restore();
 }

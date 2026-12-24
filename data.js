@@ -50,6 +50,8 @@ const PLANET_DENSITIES = [[.72,'Baixa'],[1,'Normal'],[1.3,'Alta']];
 const RICH_MAP_DENSITY = 1.28;
 const MAX_PLANETS = Math.round(WORLD.at(-1)[3]*PLANET_DENSITIES.at(-1)[0]*RICH_MAP_DENSITY);
 const MAX_PLANET_RADIUS = 240;
+const MAP_SHAPES=[['square','Quadrado'],['round','Redondo'],['triangle','Triangular'],['rectangle','Retangular'],
+  ['realms','Reinos por jogador'],['rooms','Quadrantes'],['hollow','Quadrado oco'],['star','Estrela'],['lake','Lago'],['maze','Labirinto']];
 const MAPS = [
   ['frontier','Fronteira Galáctica','Mapa padrão, com planetas distribuídos pelo mapa e espaço para expandir.'],
   ['core','Núcleo Galáctico','A maioria dos planetas se concentra no centro, onde também ficam as reservas mais ricas.'],
@@ -384,7 +386,7 @@ const COLORS = TEAMS.slice(1).map(team=>team.color);
 const START_PLACEMENTS = [['grouped','Agrupadas por equipe'],['random','Aleatórias'],['custom','Personalizável']];
 const ZONE_LAYOUTS = [['ring','Anel'],['line','Linha'],['cross','Cruz'],['grid','Grade'],['custom','Personalizável']];
 const initialPlacement=config=>config.startPlacement||(config.grouped?'grouped':'random');
-const DEFAULTS = {growthEdges:false,growthGas:false,growthSectors:false,growthRenew:0,growthDelay:3,growthLimit:30,growthFleet:25,growthRate:1,growthPeace:0,map:'frontier',size:1,density:1,deposits:1,initial:1,stage:1,maxStage:4,pop:150,speed:1,difficulty:1,victory:'conquest',domination:60,timeLimit:30,hordeInterval:2,hordeSeconds:0,hordeGoal:100,paintGoal:35,zoneCount:5,zoneSeconds:30,zoneLayout:'ring',centerStarts:false,visibility:'hidden',events:true,meteors:true,stars:true,peace:0,seed:'',locked:true,diplomacy:true,vision:true,sharedWin:true,commerce:true,grouped:true,cheats:false,maxResearch:false,noHangars:false,instantProduction:false};
+const DEFAULTS = {shape:'square',growthEdges:false,growthGas:false,growthSectors:false,growthRenew:0,growthDelay:3,growthLimit:30,growthFleet:25,growthRate:1,growthPeace:0,map:'frontier',size:1,density:1,deposits:1,initial:1,stage:1,maxStage:4,pop:150,speed:1,difficulty:1,victory:'conquest',domination:60,timeLimit:30,hordeInterval:2,hordeSeconds:0,hordeGoal:100,paintGoal:35,zoneCount:5,zoneSeconds:30,zoneLayout:'ring',centerStarts:false,visibility:'hidden',events:true,meteors:true,stars:true,peace:0,seed:'',locked:true,diplomacy:true,vision:true,sharedWin:true,commerce:true,grouped:true,cheats:false,maxResearch:false,noHangars:false,instantProduction:false};
 const dominationPercent=value=>Number.isFinite(value)?clamp(Math.round(value),1,100):DEFAULTS.domination;
 const CAMPAIGNS = [
   {name:'Primeiro sinal',desc:'Escaneie três planetas fora dos arquivos iniciais.',goal:'scan',size:0,map:'islands',seed:'Primeiro Sinal'},

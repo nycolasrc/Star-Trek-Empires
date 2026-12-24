@@ -67,6 +67,7 @@ function renderSlots() {
 function fields(settings=lobby,prefix='opt-') {
   const options=[
     ['map','Tipo de mapa',MAPS.map(([id,name])=>[id,name])],
+    ['shape','Formato do mapa',MAP_SHAPES],
     ['size','Tamanho',WORLD.map(([name,size],index)=>[index,name+' · '+number(size)])],
     ['density','Densidade planetária',PLANET_DENSITIES],
     ['deposits','Reservas planetárias',[[.60,'Escassas'],[1,'Padrão'],[1.65,'Abundantes']]],
@@ -102,6 +103,10 @@ function fields(settings=lobby,prefix='opt-') {
   const zoneLayoutField='<div class="field" data-victory-field="zones"'+(settings.victory==='zones'?'':' hidden')+
     '><label for="'+prefix+'zoneLayout">Disposição das zonas</label><select id="'+prefix+'zoneLayout" data-key="zoneLayout">'+
     selectOptions(ZONE_LAYOUTS,settings.zoneLayout)+'</select></div>';
+  if(['maze','realms'].includes(settings.shape)) {
+    const placement=options.find(([key])=>key==='startPlacement');
+    placement[2]=START_PLACEMENTS.filter(([key])=>key!=='custom');
+  }
   return options.map(([key,label,items])=>'<div class="field"><label for="'+prefix+key+'">'+label+'</label><select id="'+prefix+key+
     '" data-key="'+key+'">'+selectOptions(items,key==='startPlacement'?initialPlacement(settings):settings[key])+'</select></div>'+(key==='victory'?goalField+modeFields+zoneLayoutField:'')).join('')+
     '<div class="field"><label for="'+prefix+'seed">Semente procedural</label><input id="'+prefix+'seed" data-key="seed" maxlength="48" value="'+
@@ -131,7 +136,7 @@ function lobbyRules(settings,prefix='opt-') {
     ['growthEdges','Revelar pelas bordas','Após 1 min, a visão avança até o centro em 8 etapas de 60 s, com pausas de 60 s.'],
     ['growthGas','Gás tóxico','Após 3 min e encerrada a proteção, o gás avança 8 vezes por 60 s, com pausas de 60 s. Fora dela, perde-se 2% do casco máximo por segundo.'],
     ['growthSectors','Revelar setores aleatórios','A cada 30 s, um novo setor fica visível para todos, sem repetir.'],
-    ['maxResearch','Pesquisas no máximo','Todos começam no estágio máximo configurado, com as pesquisas disponíveis já concluídas. Com o mapa oculto, a Visão Galáctica ainda precisa ser pesquisada.']].filter(([key])=>settings.victory==='growth'?key==='vision'||key.startsWith('growth'):!key.startsWith('growth')).map(([key,label,description])=>
+    ['maxResearch','Pesquisas no máximo','Todos começam no estágio máximo configurado, com as pesquisas disponíveis já concluídas. Com o mapa oculto, a Visão Galáctica ainda precisa ser pesquisada.']].filter(([key])=>key!=='centerStarts'||!['hollow','maze','realms'].includes(settings.shape)).filter(([key])=>settings.victory==='growth'?key==='vision'||key.startsWith('growth'):!key.startsWith('growth')).map(([key,label,description])=>
     '<label'+(description?' title="'+safe(description)+'"':'')+'><input type="checkbox" id="'+prefix+key+'" data-key="'+key+'"'+
     (description?' aria-description="'+safe(description)+'"':'')+(settings[key]?' checked':'')+'><span>'+label+'</span></label>').join('')+'</div>'+
     '<p class="mode-help" aria-live="polite">'+VICTORY_HELP[settings.victory]+'</p>';
@@ -314,7 +319,7 @@ $('lobby').addEventListener('change',event=>{
   if(!el.dataset.key) return;
   const key=el.dataset.key;
   lobby[key]=el.type==='checkbox'?el.checked:typeof lobby[key]==='number'?Number(el.value):el.value;
-  if(key==='victory'||key==='growthRenew') {renderLobby();return;}
+  if(key==='victory'||key==='growthRenew'||key==='shape') {renderLobby();return;}
   if(Object.hasOwn(MODE_SETTINGS,key)) el.value=lobby[key]=modeSetting(key,el.valueAsNumber);
   if(key==='hordeInterval'||key==='hordeSeconds') {
     normalizeHordeInterval(lobby);
@@ -329,7 +334,7 @@ $('lobby').addEventListener('change',event=>{
   }
   if(key==='pop') $('popNote').hidden=lobby.pop<500;
   if(key==='difficulty') {for(const p of slots) if(p.id!==0) p.difficulty=lobby.difficulty;renderSlots();}
-  if(['map','size','density','seed','deposits','startPlacement','stars','centerStarts','victory','zoneCount','zoneLayout'].includes(key)) drawPreviewMap();
+  if(['map','shape','size','density','seed','deposits','startPlacement','stars','centerStarts','victory','zoneCount','zoneLayout'].includes(key)) drawPreviewMap();
 });
 library.addEventListener('change',event=>{
   const field=event.target.dataset.pref;

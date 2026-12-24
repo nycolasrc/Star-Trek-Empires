@@ -143,6 +143,10 @@ function movementWalls(ship,from) {
 }
 function keepShipOutsideWalls(ship,from) {
   if(from.x===ship.x&&from.y===ship.y) return;
+  if(game.arena&&!arenaClear(game.arena,from,ship)) {
+    ship.x=from.x;ship.y=from.y;ship.nav=null;ship.travelSpeed=0;
+    return;
+  }
   const segments=movementWalls(ship,from);
   const hit=firstWallHit(ship,from,ship,segments);
   if(hit<1) {

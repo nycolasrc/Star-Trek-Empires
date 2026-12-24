@@ -93,6 +93,154 @@ function galaxyPlanetSite(style,random,clusters,orientation) {
   return [u,v];
 }
 
+// Map coordinates remain in the square simulation space, including LAN and saves.
+function makeArena(shape,size,starts,config) {
+  if(!shape||shape==='square'||!MAP_SHAPES.some(([id])=>id===shape)) return null;
+  const point=(x,y)=>({x:x*size,y:y*size});
+  const radial=(a,r)=>point(.5+r*Math.cos(a),.5+r*Math.sin(a));
+  const box=(x,y)=>[point(x,y),point(1-x,y),point(1-x,1-y),point(x,1-y)];
+  const arena={shape,size,outer:box(0,0),hole:[],walls:[],nodes:[]};
+  const {nodes,walls}=arena;
+  const n=Math.max(2,starts.length),step=TAU/n;
+  const divided=shape==='realms'||shape==='maze';
+  const phase=n===4?Math.PI/4:-Math.PI/2;
+  if(shape==='rectangle') arena.outer=box(0,.19);
+  if(shape==='triangle') arena.outer=[point(.5,0),point(1,1),point(0,1)];
+  if(shape==='round'||shape==='star'||shape==='lake') {
+    const count=shape==='star'?10:64;
+    arena.outer=Array.from({length:count},(_,i)=>{
+      const a=i*TAU/count-Math.PI/2;
+      const r=shape==='round'?.5:shape==='star'?(i%2?.254:.5):
+        .382+.071*Math.sin(3*a)+.042*Math.cos(5*a)+.017*Math.sin(9*a);
+      if(shape==='lake'&&i%2===0||shape==='star'&&i%2) nodes.push(radial(a,r-.025));
+      return radial(a,r);
+    });
+    nodes.push(point(.5,.5));
+  }
+  if(shape==='hollow') {
+    arena.hole=box(.225,.225);
+    nodes.push(...box(.21,.21));
+  }
+  if(shape==='rooms') {
+    for(const axis of [false,true]) for(const k of [1,2]) for(let j=0;j<3;j++) {
+      const p=t=>axis?point(t,k/3):point(k/3,t);
+      const mid=(j+((k+j+Number(axis))%2?.4:.6))/3;
+      walls.push([p(j/3),p(mid-.038)],[p(mid+.038),p((j+1)/3)]);
+      nodes.push(p(mid));
+    }
+    for(let i=0;i<3;i++) for(let j=0;j<3;j++) nodes.push(point((i+.5)/3,(j+.5)/3));
+  }
+  if(divided) {
+    nodes.push(point(.5,.5));
+    for(let i=0;i<n;i++) {
+      const a=phase+i*step,b=a-step/2;
+      walls.push([radial(b,.115),radial(b,.5/Math.max(Math.abs(Math.cos(b)),Math.abs(Math.sin(b))))]);
+      nodes.push(radial(a,.088));
+      if(shape!=='maze') continue;
+      // Alternating gates inside each sector, with a clear central arena.
+      const layers=size<6000?2:size<12000?3:5;
+      for(let j=0;j<layers;j++) {
+        const r=.17+j*.16/(layers-1),side=j%2?1:-1;
+        const arc=t=>radial(a+side*step*t,r);
+        const pieces=Math.ceil(step/.38);
+        for(let k=0;k<pieces;k++) walls.push([arc(-.5+.68*k/pieces),arc(-.5+.68*(k+1)/pieces)]);
+        nodes.push(arc(.33));
+        for(const d of [-1,1]) for(let k=-Math.ceil(6/n);k<=Math.ceil(6/n);k++) nodes.push(radial(a+step*k*.33/Math.ceil(6/n),r+d*.023));
+      }
+    }
+  }
+  arena.edges=[...walls];
+  for(const ring of [arena.outer,arena.hole]) ring.forEach((p,i)=>arena.edges.push([p,ring[(i+1)%ring.length]]));
+  const placed=[];
+  for(const [i,start] of starts.entries()) {
+    const a=divided?phase+i*step:start.rotation;
+    let target=divided?radial(a,.416):start;
+    if(!divided&&(initialPlacement(config)==='custom'||config.centerStarts&&shape!=='hollow')) target=start;
+    else if(shape==='hollow') target=radial(a,.39/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a))));
+    else if(shape==='rectangle') target=point(.5+.405*Math.cos(a),.5+.222*Math.sin(a));
+    else if(shape==='triangle') target=point(.5+.32*Math.cos(a)*(.85+.45*Math.sin(a)),.63+.267*Math.sin(a));
+    let best=null,cost=Infinity;
+    function consider(p) {
+      const score=dist(p,target)+Math.max(0,size*.16-Math.min(Infinity,...placed.map(q=>dist(q,p))))*4;
+      if(score<cost&&arenaContains(arena,p,Math.min(205,size*.048))) {best=p;cost=score;}
+    }
+    consider(target);
+    if(cost!==0) for(let u=1;u<32;u++) for(let v=1;v<32;v++) consider(point(u/32,v/32));
+    Object.assign(start,best,{rotation:Math.atan2(best.y-size/2,best.x-size/2)});
+    placed.push(start);
+  }
+  return arena;
+}
+function arenaInside(ring,p) {
+  let inside=false;
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++) {
+    const a=ring[i],b=ring[j];
+    if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x) inside=!inside;
+  }
+  return inside;
+}
+function arenaContains(arena,p,pad=0) {
+  if(!arena) return true;
+  if(!arenaInside(arena.outer,p)||arenaInside(arena.hole,p)) return false;
+  return !pad||!arena.edges.some(([a,b])=>p.x>=Math.min(a.x,b.x)-pad&&p.x<=Math.max(a.x,b.x)+pad&&
+    p.y>=Math.min(a.y,b.y)-pad&&p.y<=Math.max(a.y,b.y)+pad&&distanceToWall(a,b,p)<pad);
+}
+function arenaClear(arena,p,q) {
+  if(!arena) return true;
+  const dx=q.x-p.x,dy=q.y-p.y;
+  for(const [a,b] of arena.edges) {
+    const x=b.x-a.x,y=b.y-a.y,det=dx*y-dy*x;
+    if(!det) continue;
+    const t=((a.x-p.x)*y-(a.y-p.y)*x)/det;
+    if(t<0||t>1) continue;
+    const u=((a.x-p.x)*dy-(a.y-p.y)*dx)/det;
+    if(u>=0&&u<=1) return false;
+  }
+  return true;
+}
+function arenaProject(arena,p,pad=16) {
+  if(arenaContains(arena,p,pad)) return p;
+  let best=null,cost=Infinity;
+  for(const [a,b] of arena.edges) {
+    const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+    const t=clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/(len*len),0,1);
+    for(const sign of [-1,1]) {
+      const q={x:a.x+t*dx-sign*dy*(pad+2)/len,y:a.y+t*dy+sign*dx*(pad+2)/len};
+      if(dist(q,p)<cost&&arenaContains(arena,q,pad)) {best=q;cost=dist(q,p);}
+    }
+  }
+  for(const q of arena.nodes) if(dist(q,p)<cost&&arenaContains(arena,q,pad)) {best=q;cost=dist(q,p);}
+  return best?{x:best.x,y:best.y}:p;
+}
+// Cache the visibility graph only in runtime. Saves contain the geometry alone.
+function arenaRoute(from,to) {
+  const a=game.arena;
+  if(arenaClear(a,from,to)) return [to];
+  const v=a.nodes;
+  if(!runtime.arenaGraph) {
+    const graph=v.map(()=>[]);
+    for(let i=0;i<v.length;i++) for(let j=0;j<i;j++) if(arenaClear(a,v[i],v[j])) {
+      const d=dist(v[i],v[j]);
+      graph[i].push([j,d]);graph[j].push([i,d]);
+    }
+    runtime.arenaGraph=graph;
+  }
+  const cost=v.map(p=>arenaClear(a,from,p)?dist(from,p):Infinity),prev=v.map(()=>-1),done=new Set();
+  let end=-1,total=Infinity;
+  for(;;) {
+    let i=-1,best=total;
+    for(let j=0;j<v.length;j++) if(!done.has(j)&&cost[j]<best) {best=cost[j];i=j;}
+    if(i<0) break;
+    done.add(i);
+    const last=best+dist(v[i],to);
+    if(last<total&&arenaClear(a,v[i],to)) {total=last;end=i;}
+    for(const [j,d] of runtime.arenaGraph[i]) if(best+d<cost[j]) {cost[j]=best+d;prev[j]=i;}
+  }
+  const path=[to];
+  for(let i=end;i>=0;i=prev[i]) path.unshift(v[i]);
+  return path;
+}
+
 function generateGalaxy(config, slots) {
   const seed=hash(config.seed) || 732;
   const random=seeded(seed);
@@ -101,6 +249,7 @@ function generateGalaxy(config, slots) {
   const mode=config.map==='random'?choose(random,modes):config.map;
   const alternate=config.map==='random'?choose(random,modes):mode;
   const starts=playerStarts(slots,size,config,mode,random);
+  const arena=makeArena(config.shape,size,starts,config);
   const planets=[];
   const placement=new Sectors(430);
   let count=Math.round((low+(high-low)*random())*config.density*(mode==='void'?.70:mode==='rich'?RICH_MAP_DENSITY:1));
@@ -115,6 +264,10 @@ function generateGalaxy(config, slots) {
     const radius=giant?Math.round(175+(MAX_PLANET_RADIUS-175)*random()):Math.round((44+33*random())*def.radius*(small?.6:1));
     const point={x,y};
     const margin=config.victory==='growth'&&owner===null?Math.max(radius,170):radius;
+    if(arena) {
+      if(!arenaContains(arena,point,margin+35)) return false;
+      if((arena.shape==='realms'||arena.shape==='maze')&&Math.hypot(x-size/2,y-size/2)<size*.09+margin) return false;
+    }
     if (x<margin+28||y<margin+28||x>size-margin-28||y>size-margin-28) return false;
     const spacing=owner===null?(config.victory==='growth'?240:146):112;
     if (placement.near(point,MAX_PLANET_RADIUS+radius+spacing).some(p=>dist(p,point)<p.r+radius+spacing)) return false;
@@ -150,9 +303,10 @@ function generateGalaxy(config, slots) {
     const inward=start.rotation+Math.PI;
     const nearby=[[0,325,-.55,[0,1]],[3,530,.53,[2]],[2,735,-1.07,[3]]];
     for (const [type,radius,offset,resources] of nearby) {
-      for(let attempt=0;attempt<16;attempt++) {
+      for(let attempt=0;attempt<(arena?64:16);attempt++) {
         const angle=inward+offset+(attempt===0?0:(attempt%2?1:-1)*Math.ceil(attempt/2)*.32);
-        const d=radius+Math.floor(attempt/6)*90;
+        const d=attempt<16?radius+Math.floor(attempt/6)*90:300+(attempt%8)*130;
+        if(arena&&attempt<12&&!arenaClear(arena,start,{x:start.x+Math.cos(angle)*d,y:start.y+Math.sin(angle)*d})) continue;
         if(add(start.x+Math.cos(angle)*d,start.y+Math.sin(angle)*d,type,1,start.slot.id,resources)) break;
       }
     }
@@ -191,7 +345,8 @@ function generateGalaxy(config, slots) {
     if(add(x,y,type,rich*(small?.45:1),null,[],false,small)&&small) smallCount++;
   }
   if(config.victory==='growth') growthWorlds(planets);
-  return {size,seed,mode,starts,planets,stars:config.stars===false?[]:generateStars(size,seed,starts,planets)};
+  const stars=config.stars===false?[]:generateStars(size,seed,starts,planets);
+  return {size,seed,mode,starts,planets,arena,stars:arena?stars.filter(s=>arenaContains(arena,s,(s.r||80)+35)):stars};
 }
 
 function researchCatalog(civ,stage) {
@@ -249,7 +404,7 @@ function createGame(config, slots, mission=null) {
       discovered:0, discoveries:[], contacts:[], reports:[], deliveries:[], totalDelivered:0, standingOrders:null, intel:{},
       combatSignal:null, aiNext:2+slot.id*.38, aiGoals:{}, scanCount:0, lastTrade:0, combatScore:0};
   });
-  game={version:SAVE_VERSION,config,seed:generated.seed,rng:generated.seed,size:generated.size,mode:generated.mode,
+  game={arena:generated.arena,version:SAVE_VERSION,config,seed:generated.seed,rng:generated.seed,size:generated.size,mode:generated.mode,
     time:0,nextId:1,planets:generated.planets,stars:generated.stars,units:[],buildings:[],meteors:[],meteorCount:0,nextMeteor:34+(generated.seed%17),players,fogCells,
     relations:{},markers:[],planetSignals:[],logs:[],mission,result:null,nextEvent:46+(generated.seed%31),
     hazard:'',hazardUntil:0,cam:null,groups:{}};
@@ -497,6 +652,7 @@ function unitState(owner,kind,x,y,id) {
   return unit;
 }
 function addUnit(owner,kind,x,y) {
+  if(game.arena) ({x,y}=arenaProject(game.arena,{x,y}));
   const unit=unitState(owner,kind,x,y,game.nextId++);
   game.units.push(unit);
   runtime.entities.set(unit.id,unit);
@@ -898,7 +1054,7 @@ function navigablePoint(x,y) {
     point.x=clamp(p.x+Math.cos(angle)*(p.r+35),12,game.size-12);
     point.y=clamp(p.y+Math.sin(angle)*(p.r+35),12,game.size-12);
   }
-  return point;
+  return game.arena?arenaProject(game.arena,point):point;
 }
 function routePath(from,to,clearance=18,structures=[]) {
   const path=[];
@@ -988,7 +1144,18 @@ function navigate(unit,goal,dt,stop=6,formation=null) {
       cached.to.x===destination.x&&cached.to.y===destination.y;
     if(cached) runtime.preparedRoutes.delete(unit);
     // Wall access is dynamic and always evaluated on the simulation thread.
-    const path=(valid?cached.path:routePath(unit,destination)).flatMap(point=>{
+    let legs;
+    if(game.arena) {
+      let p=unit;
+      legs=arenaRoute(unit,destination).flatMap(q=>{
+        const detour=routePath(p,q);
+        let cursor=p;
+        const clear=detour.every(t=>{const ok=arenaClear(game.arena,cursor,t);cursor=t;return ok;});
+        p=q;
+        return clear?detour:[q];
+      });
+    } else legs=valid?cached.path:routePath(unit,destination);
+    const path=legs.flatMap(point=>{
       const leg=routeAroundWalls(unit,from,point);
       from=point;
       return leg;
@@ -998,7 +1165,7 @@ function navigate(unit,goal,dt,stop=6,formation=null) {
   const nav=unit.nav;
   let target=nav.path[nav.index]||destination;
   let distance=dist(unit,target);
-  while(nav.index<nav.path.length-1&&distance<=13&&firstWallHit(unit,unit,nav.path[nav.index+1])===1) {
+  while(nav.index<nav.path.length-1&&distance<=13&&arenaClear(game.arena,unit,nav.path[nav.index+1])&&firstWallHit(unit,unit,nav.path[nav.index+1])===1) {
     target=nav.path[++nav.index];
     distance=dist(unit,target);
   }
@@ -1082,6 +1249,7 @@ function updateWarp(unit,dt) {
 }
 
 function formationPathClear(ship,to,walls) {
+  if(!arenaClear(game.arena,ship,to)) return false;
   if(to.x<11.99||to.x>game.size-11.99||to.y<11.99||to.y>game.size-11.99||firstWallHit(ship,ship,to,walls)<1) return false;
   const clearance=18;
   return !nearNavigationBodies(ship,dist(ship,to)+278+clearance).some(body=>{
@@ -1102,7 +1270,7 @@ function planCombatFormation(ships,dt) {
     if(ship.warp!=='idle') ship.travelSpeed=Math.min(impulse,ship.travelSpeed||0);
     cancelWarp(ship);
   };
-  if(engaged) {
+  if(engaged||game.arena&&ships.some(ship=>!arenaClear(game.arena,ship,ship.current))) {
     for(const ship of ships) leaveWarp(ship);
     return solo;
   }
@@ -1399,6 +1567,7 @@ function isHordeStationRestricted(kind) {
   return kind==='base'&&game.config.victory==='horde';
 }
 function placementAllowed(owner,kind,position) {
+  if(game.arena&&!arenaContains(game.arena,position,BUILD[kind].r+12)) return false;
   if(isHordeStationRestricted(kind)) return false;
   const r=BUILD[kind].r;
   if(position.x<r+12||position.y<r+12||position.x>game.size-r-12||position.y>game.size-r-12) return false;
@@ -1579,6 +1748,7 @@ function towCourse(unit,target,loaded) {
   const walls=wallSegments().filter(s=>!wallPassable(s,unit)&&s.link.node!==target&&s.link.other!==target&&s.gate!==target);
   const edge=loaded?radius:12;
   function clear(a,b) {
+    if(game.arena&&(!arenaContains(game.arena,b,edge)||!arenaClear(game.arena,a,b))) return false;
     if(b.x<edge||b.y<edge||b.x>game.size-edge||b.y>game.size-edge) return false;
     const dx=b.x-a.x,dy=b.y-a.y,length=dx*dx+dy*dy||1;
     for(const c of circles) {
