@@ -10,11 +10,14 @@ function drawMeteorPing(ctx,x,y,step,meteor) {
   ctx.beginPath();ctx.moveTo(x,y-mark);ctx.lineTo(x+mark,y);ctx.lineTo(x,y+mark);ctx.lineTo(x-mark,y);ctx.closePath();ctx.fill();
 }
 
+// Visual size and world picking are independent of combat reach.
+const bossDisplayRadius=meteor=>Math.max(meteor.r*2.4,10/view.zoom);
+
 function drawMeteors(ctx,thin,[left,top,right,bottom]) {
   for(const meteor of game.meteors) {
     if(!alive(meteor)||meteor.x<left-285||meteor.y<top-285||meteor.x>right+285||meteor.y>bottom+285) continue;
     if(meteor.boss) {
-      const k=1/view.zoom,r=Math.max(meteor.r,10*k);
+      const k=1/view.zoom,r=bossDisplayRadius(meteor),bar=clamp(r*1.2,106*k,240*k);
       ctx.save();ctx.translate(meteor.x,meteor.y);
       const profile=bossProfile(meteor),age=game.time-meteor.pulseAt;
       if(age>=0&&age<.7){
@@ -28,8 +31,8 @@ function drawMeteors(ctx,thin,[left,top,right,bottom]) {
       ctx.fillStyle=profile.color;
       ctx.font='bold '+13*k+'px sans-serif';ctx.textAlign='center';
       ctx.fillText(profile.name,0,-r-12*k);
-      ctx.fillStyle='#4a2c43';ctx.fillRect(-53*k,-r-8*k,106*k,4*k);
-      ctx.fillStyle='#ff7464';ctx.fillRect(-53*k,-r-8*k,106*k*meteor.hp/meteor.maxHp,4*k);
+      ctx.fillStyle='#4a2c43';ctx.fillRect(-bar/2,-r-8*k,bar,4*k);
+      ctx.fillStyle='#ff7464';ctx.fillRect(-bar/2,-r-8*k,bar*meteor.hp/meteor.maxHp,4*k);
       ctx.restore();continue;
     }
     if(thin) drawMeteorPing(ctx,meteor.x,meteor.y,1/view.zoom,meteor);

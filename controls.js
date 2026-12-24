@@ -28,8 +28,8 @@ function clickedPlanet(point,planetsVisible=ui.worldPlanets,hitPixels=9) {
   return runtime.staticGrid.near(point,radius).filter(planet=>known(human().id,planet)>0&&dist(planet,point)<=Math.max(planet.r+12,hitPixels/view.zoom))
     .sort((a,b)=>dist(a,point)-dist(b,point))[0];
 }
-function clickedMeteor(point,radius=11/view.zoom) {
-  return game.meteors.filter(meteor=>alive(meteor)&&dist(meteor,point)<=Math.max(meteor.r+6,radius))
+function clickedMeteor(point,radius=11/view.zoom,mini=false) {
+  return game.meteors.filter(meteor=>alive(meteor)&&dist(meteor,point)<=Math.max((meteor.boss&&!mini?bossDisplayRadius(meteor):meteor.r)+6,radius))
     .sort((a,b)=>dist(a,point)-dist(b,point))[0];
 }
 function clickedStar(point,radius=8/view.zoom,visible=ui.worldStars) {
@@ -544,7 +544,7 @@ function miniPoint(event) {
 $('mini').addEventListener('pointerdown',event=>{
   if(!game||event.button>2) return;
   const point=miniPoint(event);
-  const meteor=clickedMeteor(point,6*game.size/miniLayout().d);
+  const meteor=clickedMeteor(point,6*game.size/miniLayout().d,true);
   if(meteor&&!ui.mode) {
     if(event.button===2) interceptMeteor(selectedShips(),meteor,queueHeld(event));
     else {focusPoint(meteor);inspectMeteor(meteor);}
