@@ -1,1 +1,1 @@
-Portais · Os dois buracos de minhoca vagam pelo mapa em trajetórias independentes.
+Crescimento · O mapa e o minimapa mostram apenas o limite atual da zona segura.

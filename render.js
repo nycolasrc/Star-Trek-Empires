@@ -2367,26 +2367,17 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
 }
 function drawGas(ctx,x,y,size,line) {
   const zone=gasZone();
-  if(!zone||zone.side===game.size&&!zone.next) return;
+  if(!zone||zone.side>=game.size) return;
   const scale=size/game.size,left=zone.x*scale,top=zone.y*scale,safe=zone.side*scale;
   ctx.save();
-  if(zone.side<game.size) {
-    ctx.beginPath();
-    ctx.rect(x,y,size,size);
-    ctx.rect(x+left,y+top,safe,safe);
-    ctx.fillStyle='rgba(170,220,58,.22)';
-    ctx.fill('evenodd');
-    if(size===game.size) cosmicSmoke(ctx,left,top,safe);
-    ctx.lineWidth=line;
-    ctx.strokeStyle='#c6f864';
-    ctx.strokeRect(x+left,y+top,safe,safe);
-  }
-  if(zone.next) {
-    const q=zone.next;
-    ctx.setLineDash([5*line,3*line]);
-    ctx.lineWidth=line;
-    ctx.strokeStyle='#85edff';
-    ctx.strokeRect(x+q.x*scale,y+q.y*scale,q.side*scale,q.side*scale);
-  }
+  ctx.beginPath();
+  ctx.rect(x,y,size,size);
+  ctx.rect(x+left,y+top,safe,safe);
+  ctx.fillStyle='rgba(170,220,58,.22)';
+  ctx.fill('evenodd');
+  if(size===game.size) cosmicSmoke(ctx,left,top,safe);
+  ctx.lineWidth=line;
+  ctx.strokeStyle='#c6f864';
+  ctx.strokeRect(x+left,y+top,safe,safe);
   ctx.restore();
 }
