@@ -543,7 +543,7 @@ function drawWorld() {
   ctx.save();
   ctx.translate(worldWidth/2-view.x*view.zoom,worldHeight/2-view.y*view.zoom);
   ctx.scale(view.zoom,view.zoom);
-  drawFog(ctx,p.id,left,top,right,bottom);
+  drawSectorSweep(ctx,0,0,1,false,()=>drawFog(ctx,p.id,left,top,right,bottom));
   drawGas(ctx,0,0,game.size,2/view.zoom);
   drawPaintedTerritory(ctx,0,0,game.size,.26,[left,top,right,bottom]);
   drawCoordinates(ctx,left,top,right,bottom);
@@ -897,6 +897,37 @@ function fogRaster(owner,mini=false) {
   dirty.clear();
   cache[slot]={key,canvas,image,identity,sources:new Set(team),dirty};
   return canvas;
+}
+// Trace the intersection of the expanding disk and its square, even after the sides are reached.
+function drawSectorSweep(ctx,x,y,scale,mini,paint) {
+  const w=game.config.growthSectors&&game.config.victory==='growth'&&sectorSweep();
+  if(!w||!w.radius) return paint();
+  const cx=x+w.x*scale,cy=y+w.y*scale,r=w.radius*scale,h=w.half*scale;
+  const cut=Math.acos(Math.min(1,h/r));
+  const path=new Path2D();
+  for(let i=0;i<4;i++) path.arc(cx,cy,r,i*Math.PI/2+cut,(i+1)*Math.PI/2-cut);
+  path.closePath();
+  const outside=new Path2D();
+  outside.rect(x,y,game.size*scale,game.size*scale);
+  outside.addPath(path);
+  ctx.save();
+  ctx.clip(outside,'evenodd');
+  paint();
+  ctx.restore();
+  ctx.save();
+  ctx.fillStyle=mini?'#1c3545':'#273f4315';
+  ctx.fill(path);
+  ctx.globalAlpha=Math.min(1,(1-w.progress)*6);
+  ctx.beginPath();
+  ctx.rect(cx-h,cy-h,2*h,2*h);
+  ctx.clip();
+  const glow=ctx.createRadialGradient(cx,cy,r*.76,cx,cy,r);
+  glow.addColorStop(0,'#56dfff00');glow.addColorStop(1,'#56dfff48');
+  ctx.fillStyle=glow;
+  circle(ctx,cx,cy,r);ctx.fill();
+  ctx.lineWidth=mini?1.4:2/view.zoom;
+  ctx.strokeStyle='#8be6ff';ctx.stroke();
+  ctx.restore();
 }
 function drawFog(ctx,owner,left,top,right,bottom) {
   if(game.config.visibility==='full'||hasGalacticVision(owner)) return;
@@ -2079,6 +2110,7 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
   ctx.fillStyle='#0d1929';ctx.fillRect(m.x,m.y,m.d,m.d);
   const n=game.fogCells;
   const step=m.d/n;
+  drawSectorSweep(ctx,m.x,m.y,scale,true,()=>{
   if(game.config.visibility!=='full'&&!hasGalacticVision(p.id)&&n>=192) {
     ctx.save();
     ctx.imageSmoothingEnabled=false;
@@ -2097,6 +2129,7 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
       i=end;
     }
   }
+  });
   drawPaintedTerritory(ctx,m.x,m.y,m.d,.54);
   drawGas(ctx,m.x,m.y,m.d,1);
   if(ui.miniGrid) drawSectors(ctx,m.x,m.y,m.d,true);

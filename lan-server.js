@@ -242,7 +242,7 @@ function publish(frame) {
     publishRecords(frame,'territory',game.territory);
     frame.paintVersion=game.paintVersion;
   }
-  frame.summary={time:game.time,relations:{...game.relations},marketPrices:[...game.marketPrices],hazard:game.hazard,
+  frame.summary={time:game.time,sectorWave:engine.runtime().growthReveal?.wave??null,relations:{...game.relations},marketPrices:[...game.marketPrices],hazard:game.hazard,
     hazardUntil:game.hazardUntil,hordeWave:game.hordeWave,hordeWaveSize:game.hordeWaveSize,nextHorde:game.nextHorde,lanWinners:game.lanWinners||null,dominationWinner:game.dominationWinner??null,layout:runtime.layoutVersion,
     zones:game.zones,
     effects:runtime.effects.slice(),

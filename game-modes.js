@@ -724,14 +724,26 @@ function edgeDistance(point) {
   const shift=gasOffset();
   return Math.min(point.x,point.y/(1-shift),game.size-point.x,(game.size-point.y)/(1+shift));
 }
+const SECTOR_INTERVAL=60, SECTOR_SWEEP=10;
+function sectorSweep() {
+  const wave=game.networkViewer!=null?game.sectorWave:runtime.growthReveal?.wave;
+  if(!wave) return null;
+  const progress=clamp((game.time-wave.start)/SECTOR_SWEEP,0,1);
+  return {...wave,progress,radius:wave.half*Math.SQRT2*progress};
+}
+function sweptPoint(wave,x,y) {
+  const dx=x-wave.x,dy=y-wave.y;
+  return Math.abs(dx)<=wave.half&&Math.abs(dy)<=wave.half&&dx*dx+dy*dy<=wave.radius*wave.radius;
+}
 function growthReveal() {
   const {growthEdges,growthSectors}=game.config;
   if(!growthEdges&&!growthSectors) return null;
   const n=sectorCount(),cells=game.fogCells;
   const depth=growthEdges?Math.ceil(cells*.5*growthFront(60).progress):0;
-  const count=growthSectors?Math.min(n*n,Math.floor(game.time/30)):0;
+  const started=growthSectors?Math.min(n*n,Math.floor(game.time/SECTOR_INTERVAL)):0;
+  const count=started&&game.time<started*SECTOR_INTERVAL+SECTOR_SWEEP?started-1:started;
   const old=runtime.growthReveal;
-  if(old&&old.depth===depth&&old.count===count) {
+  if(old&&old.depth===depth&&old.count===count&&old.started===started) {
     old.changed=false;
     return old;
   }
@@ -744,6 +756,17 @@ function growthReveal() {
       [order[i],order[j]]=[order[j],order[i]];
     }
   }
+  // During the sweep use exact coordinates. Only rasterize the sector once it is complete.
+  let wave=null;
+  if(started>count) {
+    const id=order[count],side=game.size/n;
+    wave={x:(id%n+.5)*side,y:(Math.floor(id/n)+.5)*side,half:side/2,start:started*SECTOR_INTERVAL,
+      code:SECTOR_NAMES[id%n][0]+(1+Math.floor(id/n))};
+    if(old&&started>old.started) for(const p of game.players) if(!p.defeated)
+      notifyPlayer(p.id,'Revelando setor '+wave.code+'.','info',null);
+    if(old&&old.depth===depth&&old.count===count)
+      return Object.assign(old,{wave,started,changed:false});
+  }
   const sectors=new Set(order.slice(0,count));
   const includes=(x,y)=>Math.min(x,y,game.size-x,game.size-y)<depth*FOG_SIZE||
     sectors.has(Math.floor(x*n/game.size)+n*Math.floor(y*n/game.size));
@@ -753,9 +776,5 @@ function growthReveal() {
     const y=Math.min(game.size-.01,(Math.floor(i/cells)+.5)*FOG_SIZE);
     mask[i]=includes(x,y);
   }
-  if(count>(old?.count||0)&&old) {
-    const id=order[count-1],code=SECTOR_NAMES[id%n][0]+(1+Math.floor(id/n));
-    for(const p of game.players) if(!p.defeated) notifyPlayer(p.id,'Setor '+code+' revelado.','info',null);
-  }
-  return runtime.growthReveal={order,depth,count,mask,includes,changed:true};
+  return runtime.growthReveal={order,depth,count,started,wave,mask,includes,changed:true};
 }

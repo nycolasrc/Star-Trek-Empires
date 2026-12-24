@@ -1,1 +1,1 @@
-Escolha entre dez formatos de mapa. Em Reinos e Labirinto, cada jogador começa em seu próprio setor e pode avançar até o centro.
+No Crescimento, um setor aleatório se revela a cada minuto. Uma onda circular leva 10 segundos para alcançar os cantos.

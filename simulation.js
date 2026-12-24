@@ -822,6 +822,18 @@ function detectsCloak(owner,target) {
 function updateVision() {
   runtime.visionVersion++;
   const reveal=game.config.victory==='growth'?growthReveal():null;
+  const wave=reveal?.wave?sectorSweep():null;
+  if(wave) {
+    if(runtime.sweepStart!==wave.start) {
+      runtime.sweepStart=wave.start;
+      runtime.sweepWorlds=game.planets.filter(w=>Math.abs(w.x-wave.x)<=wave.half&&Math.abs(w.y-wave.y)<=wave.half);
+    }
+    runtime.sweepWorlds=runtime.sweepWorlds.filter(w=>{
+      if(!sweptPoint(wave,w.x,w.y)) return true;
+      for(const p of game.players) if(p.knowledge[w.id]<2) {p.knowledge[w.id]=2;runtime.knowledgeVersion++;}
+      return false;
+    });
+  }
   const cells=game.fogCells;
   for(const p of game.players) {
     const visible=runtime.fog.get(p.id);
@@ -919,6 +931,10 @@ function updateRememberedBuildings() {
   }
 }
 function fogAt(owner,x,y) {
+  if(game.config.growthSectors) {
+    const wave=sectorSweep();
+    if(wave&&sweptPoint(wave,x,y)) return 2;
+  }
   if(game.config.visibility==='full'||faction(owner)?.tech.galactic_vision) return 2;
   const i=clamp(Math.floor(y/FOG_SIZE),0,game.fogCells-1)*game.fogCells+clamp(Math.floor(x/FOG_SIZE),0,game.fogCells-1);
   return fogCell(owner,i);

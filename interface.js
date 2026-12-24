@@ -1709,6 +1709,10 @@ function growthRuleStatus() {
     else if(inset) lines.push('Zona segura · '+Math.round(100-200*inset/game.size)+'% da largura');
   }
   if(growthEdges&&growthFront(60).progress<1) lines.push(phase('Bordas',60));
-  if(growthSectors&&game.time<30*sectorCount()**2) lines.push('Próximo setor em '+clockLabel(30-game.time%30));
+  if(growthSectors) {
+    const wave=sectorSweep();
+    if(wave) lines.push('Setor '+wave.code+' · revelando '+clockLabel(Math.ceil((1-wave.progress)*SECTOR_SWEEP)));
+    else if(game.time<SECTOR_INTERVAL*sectorCount()**2) lines.push('Próximo setor em '+clockLabel(Math.ceil(SECTOR_INTERVAL-game.time%SECTOR_INTERVAL)));
+  }
   return lines.length?'<br>'+lines.join('<br>'):'';
 }
