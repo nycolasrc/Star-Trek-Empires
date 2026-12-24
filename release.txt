@@ -1,1 +1,1 @@
-Na configuração da partida, Condição de vitória agora aparece ao lado de Tamanho, antes de Densidade planetária.
+As regras da partida agora separam opções gerais, hacks e fenômenos espaciais.

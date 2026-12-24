@@ -1826,3 +1826,24 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 .restart-civ{display:grid;gap:6px;color:var(--console-gold)}
 .restart-civ select{width:100%;padding:8px;background:#201e33;color:#fff;border:1px solid #71668c;border-radius:5px}
 .match-menu [data-cmd="dialog:confirmRestart"]{color:var(--console-peach)}
+
+.lobby-rules{container-type:inline-size}
+.rule-groups{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.rule-groups>div,.rule-set{min-width:0}
+.rule-set{margin:0;padding:0;border:0;--rule-color:var(--console-blue)}
+.rule-set.phenomena{--rule-color:var(--console-lilac)}
+.rule-set.hacks{--rule-color:var(--console-gold);margin-top:9px}
+.rule-set legend{display:flex;align-items:center;gap:8px;width:100%;padding:0;margin-bottom:5px;color:var(--rule-color);font:600 16px/1.05 var(--console-display);letter-spacing:.055em;text-transform:uppercase}
+.rule-set legend::after{content:"";flex:1;height:1px;background:currentColor;opacity:.32}
+.lobby-rules .rule-set .toggles{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.rule-set label{min-height:29px}
+@container (max-width:690px){
+  .rule-groups{grid-template-columns:1fr;gap:10px}
+}
+@container (max-width:355px){
+  .lobby-rules .rule-set .toggles{grid-template-columns:1fr}
+}
+@container (min-width:780px){
+  .rule-groups:not(:has(.hacks)){grid-template-columns:1fr;gap:10px}
+  .lobby-rules .rule-groups:not(:has(.hacks)) .rule-set .toggles{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
