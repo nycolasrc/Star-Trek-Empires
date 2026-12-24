@@ -167,9 +167,8 @@ function check(){
     const target=home();
     const fleet=Array.from({length:count},()=>growthShip(0,target.x+80,target.y));
     target.grade=9;
-    target.integrity=1;
-    target.hitBy=Object.fromEntries(fleet.map(u=>[u.id,true]));
-    bombard(fleet[0],{planet:target.id,cycle:0},.05);
+    target.integrity=count*18;
+    for(const u of fleet) bombard(u,{planet:target.id,cycle:0},.05);
     const p=faction(0);
     assert.deepEqual([p.growthLevel,p.growthXP,p.attributePoints],[11,10,10]);
     assert.equal(fleet[0].maxHp,game.units[0].maxHp);
@@ -180,11 +179,36 @@ function check(){
     assert.equal(p.attributePoints,game.config.growthLimit-1);
     assert.equal(p.growthXP,0);
   }
+  const shoot=ship=>bombard(ship,{planet:home().id,cycle:0},.05);
+  const attacker=id=>growthShip(id,home().x+80,home().y);
+  for(const allied of [false,true]) {
+    start();
+    if(allied) faction(1).team=faction(0).team;
+    home().integrity=40;
+    const first=attacker(0);
+    shoot(first);
+    first.hp=0;
+    game.time=29;
+    shoot(attacker(0));
+    shoot(attacker(1)); // Only 4 damage remains.
+    assert.deepEqual(game.players.map(p=>p.growthXP),[9,1]);
+    assert.equal(home().growthDamageByOwner,undefined);
+  }
   start();
-  const extra=growthShip(0,home().x+80,home().y);
-  home().hitBy=Object.fromEntries(game.units.map(u=>[u.id,true]));
-  home().integrity=1;
-  bombard(extra,{planet:home().id,cycle:0},.05);
+  home().integrity=20;
+  shoot(attacker(0));
+  game.time=30;
+  shoot(attacker(1));
+  assert.deepEqual(game.players.map(p=>p.growthXP),[0,10]);
+  start();
+  faction(1).civ=3;
+  home().integrity=54;
+  const extra=attacker(0);
+  shoot(extra);
+  game.time=20;
+  shoot(attacker(1));
+  game.time=31;
+  shoot(extra);
   assert.deepEqual(game.players.map(p=>p.growthXP),[5,5]);
   delete faction(0).growthLevel;
   delete faction(0).growthXP;

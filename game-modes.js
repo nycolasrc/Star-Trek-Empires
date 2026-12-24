@@ -856,18 +856,28 @@ function bombard(ship,order,dt) {
   const def=UNIT[ship.kind],p=faction(ship.owner);
   ship.attackAt=game.time+def.fire/growthFireRate(ship);
   ship.lastFire=game.time;
-  (w.hitBy??={})[ship.id]=true;
-  w.integrity=Math.max(0,w.integrity-growthStrike(ship,def.attack*growthDamage(ship)*(p.civ===1?1.1:1)));
+  const damage=Math.min(w.integrity,growthStrike(ship,def.attack*growthDamage(ship)*(p.civ===1?1.1:1)));
+  // Prune before crediting the shot so returning players cannot revive expired damage.
+  const contributions=w.growthDamageByOwner??={};
+  for(const id in contributions) {
+    if(game.time-contributions[id].lastHit>=30) delete contributions[id];
+  }
+  const entry=contributions[ship.owner]??={damage:0};
+  entry.damage+=damage;
+  entry.lastHit=game.time;
+  w.integrity-=damage;
   runtime.effects.push({type:'shot',x:ship.x,y:ship.y,toX:w.x,toY:w.y,time:game.time,style:CIVS[p.civ].weapon,kind:def.damage});
   if(w.integrity) return;
-  const participants=Object.keys(w.hitBy).map(id=>at(Number(id))).filter(alive);
-  delete w.hitBy;
+  delete w.growthDamageByOwner;
+  delete w.hitBy; // Legacy saves tracked ship IDs without damage or timestamps.
   w.cycle=(w.cycle||0)+1;
   runtime.knowledgeVersion++;
-  const owners=new Set(participants.map(u=>u.owner));
-  const share=GROWTH_WORLDS[w.grade][2]*game.config.growthRate/owners.size;
+  const owners=Object.keys(contributions).map(Number);
+  const total=owners.reduce((sum,id)=>sum+contributions[id].damage,0);
+  const reward=GROWTH_WORLDS[w.grade][2]*game.config.growthRate;
   for(const owner of owners) {
     const player=faction(owner);
+    const share=reward*(contributions[owner].damage/total);
     const earned=share*(growthTrait(player,4)?1.15:1);
     const points=awardGrowth(player,earned);
     player.worldKills=(player.worldKills||0)+1;
@@ -879,7 +889,7 @@ function bombard(ship,order,dt) {
   else if(!--game.worldsLeft) {
     for(const player of game.players) {
       player.tech.galactic_vision=true;
-      notifyPlayer(player.id,'Último planeta destruído · Todas as frotas estão visíveis.','warn',owners.has(player.id)?null:'warn');
+      notifyPlayer(player.id,'Último planeta destruído · Todas as frotas estão visíveis.','warn',owners.includes(player.id)?null:'warn');
     }
     updateVision();
   }
