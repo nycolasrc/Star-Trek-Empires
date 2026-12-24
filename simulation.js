@@ -2795,6 +2795,7 @@ function emergencyProtocol(base) {
   }
 }
 function applyDamage(attacker,target,damage,kind) {
+  if(!alive(target)) return;
   if(target.meteor) {hitMeteor(attacker,target,damage);return;}
   const p=faction(target.owner);
   if(target.kind==='base') {
@@ -2839,6 +2840,8 @@ function applyDamage(attacker,target,damage,kind) {
   if(target.kind==="base") emergencyProtocol(target);
   target.lastHit=game.time;
   if(target.hp<=0) {
+    if(game.config.victory==='growth'&&attacker&&!target.structure&&hostile(attacker.owner,target.owner))
+      rewardGrowthKill(faction(attacker.owner),target);
     if(attacker) faction(attacker.owner).battle[target.structure?'structuresDestroyed':'shipsDestroyed']++;
     destroy(target);
   }

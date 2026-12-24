@@ -1,1 +1,1 @@
-No Crescimento, Visão agora aumenta o raio de detecção em 10% por ponto e dobra o raio no nível 10.
+No Crescimento, abater uma nave inimiga rende XP ao jogador. A recompensa dobra a cada classe superior.

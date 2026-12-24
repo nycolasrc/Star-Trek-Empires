@@ -158,6 +158,29 @@ function check(){
   assert.equal(combatRange(scout),reach);
   assert.ok(batch('clone',[scout.id]));
   assert.ok(Math.abs(visionRadius(game.units.at(-1))-radius*2)<1e-8);
+  start();
+  const shooter=game.units[0],killer=faction(0);
+  const hit=target=>applyDamage(shooter,target,1e6,'laser');
+  for(const [tier,kind] of GROWTH_CLASSES.entries()) {
+    const enemy=growthShip(1,0,0);
+    enemy.kind=kind;
+    hit(enemy);
+    const log=game.logs.at(-1);
+    assert.ok(log.message.includes('+'+(10*2**tier)+' XP'));
+    hit(enemy);
+    assert.equal(game.logs.at(-1),log);
+    assert.equal(killer.battle.shipsDestroyed,tier+1);
+  }
+  assert.deepEqual([killer.growthLevel,killer.growthXP,killer.attributePoints],[6,60,5]);
+  hit(growthShip(0,0,0));
+  destroy(growthShip(1,0,0),{scuttled:true});
+  assert.equal(killer.growthXP,60);
+  game.config.growthRate=.5;
+  hit(growthShip(1,0,0));
+  assert.equal(killer.growthXP,65);
+  game.config.growthLimit=6;
+  hit(growthShip(1,0,0));
+  assert.equal(killer.attributePoints,5);
   start(1);
   const a=game.units[0],b=growthShip(0,a.x+10,a.y);
   attack(a,home());attack(b,home());

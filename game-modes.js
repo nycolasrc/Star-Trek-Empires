@@ -598,6 +598,16 @@ function awardGrowth(player,xp) {
   }
   return gained;
 }
+function rewardGrowthKill(player,target) {
+  const tier=GROWTH_CLASSES.indexOf(target.kind);
+  if(tier<0||player.growthLevel===game.config.growthLimit) return;
+  // Each fusion represents two hulls of the previous tier.
+  const xp=10*2**tier*game.config.growthRate;
+  const levels=awardGrowth(player,xp);
+  const bonus=levels?' · +'+levels+(levels===1?' ponto':' pontos'):'';
+  const name=unitName(faction(target.owner).civ,target.kind);
+  notifyPlayer(player.id,'Abate · '+name+' · +'+xp+' XP'+bonus,'survey',null,'Militar');
+}
 function bombard(ship,order,dt) {
   const w=planetAt(order.planet);
   if(!w?.integrity||order.cycle!==(w.cycle||0)) {finish(ship);return;}
