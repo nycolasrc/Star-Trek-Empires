@@ -27,8 +27,16 @@ function check(){
   const shield=game.units[0].maxShield,sight=visionRadius(game.units[0]);
   createGame({...options,growthTraits:true},slots);
   const s=game.space,[a,b,c,d,e]=game.units;
-  assert.equal(a.maxShield,Math.round(shield*1.15));
-  assert.ok(visionRadius(a)>sight);
+  const starts=[{shield:1,sight:1},{power:1,rate:1},{regen:2},{drive:1,critical:1},{drive:1,sight:1}];
+  for(const ship of game.units){
+    assert.deepEqual(ship.boosts,starts[ship.owner]);
+    assert.deepEqual(faction(ship.owner).attributes,ship.boosts);
+    assert.equal(faction(ship.owner).attributePoints,0);
+  }
+  assert.equal(a.maxShield,Math.round(shield*1.25));
+  assert.equal(growthDamage(b),1.2);
+  assert.equal(growthFireRate(b),1.1);
+  assert.ok(Math.abs(visionRadius(a)-sight*1.1)<.001);
   const move=(u,q)=>{u.x=q.x;u.y=q.y;};
   move(a,s.fields[0]);advanceSpace(.05);assert.equal(dist(a,s.fields[1]),0);
   advanceSpace(.05);assert.equal(dist(a,s.fields[1]),0);

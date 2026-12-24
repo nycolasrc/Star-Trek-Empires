@@ -140,7 +140,7 @@ function lobbyRules(settings,prefix='opt-') {
     ['supernova','Supernova','Evacue o setor marcado em 25 s para evitar dano de 65% do casco máximo.'],
     ['growthBoss','Chefes espaciais','Três chefes móveis se alternam. Ganhe de 1.200 a 2.000 XP na taxa normal.'],
     ['growthCrates','Caixas de suprimentos','Aproxime-se para obter XP, reparos ou um ponto de atributo.'],
-    ['growthTraits','Bônus por civilização','Federação · escudos e visão. Klingons · dano. Borg · regeneração. Romulanos · evasão e camuflagem. Ferengi · XP planetário.'],
+    ['growthTraits','Bônus por civilização','2 pontos iniciais por frota. Federação · escudo e visão. Klingons · dano e cadência. Borg · regeneração dupla. Romulanos · impulso e crítico. Ferengi · impulso e visão.'],
     ['growthMeteors','Meteoros','Meteoros passam perto das frotas e podem ser interceptados por naves armadas.'],
     ['growthEdges','Revelar pelas bordas','Após 1 min, a visão avança até o centro em 8 etapas de 60 s, com pausas de 60 s.'],
     ['growthGas','Gás tóxico','Após 3 min e encerrada a proteção, o gás avança 8 vezes por 60 s, com pausas de 60 s. Fora dela, perde-se 2% do casco máximo por segundo.'],

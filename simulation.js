@@ -422,6 +422,10 @@ function createGame(config, slots, mission=null) {
   for (const p of players) {
     if(growth) {
       game.worldsLeft=game.planets.length;
+      if(config.growthTraits){
+        p.traitPoints=true;
+        p.attributes={...GROWTH_STARTS[p.civ]};
+      }
       growthShip(p.id,p.x,p.y);
       continue;
     }
@@ -687,7 +691,7 @@ function canMinePlanet(owner,planet) {
 function visionRadius(entity) {
   const p=faction(entity.owner);
   if(entity.kind==='watch') return WATCH_VISION_UPGRADES.findLast(([key])=>p.tech[key])?.[1]??BUILD.watch.vision;
-  return defFor(entity).vision*(growthTrait(p,0)?1.1:1)*(1+.10*(entity.boosts?.sight||0))*(p.civ===0?1.15:1)*(p.tech.sensor?1.25:1)
+  return defFor(entity).vision*(legacyGrowthTrait(p,0)?1.1:1)*(1+.10*(entity.boosts?.sight||0))*(p.civ===0?1.15:1)*(p.tech.sensor?1.25:1)
     *(p.civ===3&&UNIT[entity.kind]?.scan?1.12:1)*(entity.warp==='cruise'?.55:1);
 }
 function hasGalacticVision(owner) {
@@ -2994,7 +2998,7 @@ function applyDamage(attacker,target,damage,kind) {
   if(!alive(target)) return;
   if(attacker?.boosts) {
     if(!target.meteor&&growthTrait(faction(target.owner),3)&&randomState(game)<.1) return;
-    if(!target.meteor&&growthTrait(faction(attacker.owner),1)) damage*=1.15;
+    if(!target.meteor&&legacyGrowthTrait(faction(attacker.owner),1)) damage*=1.15;
     damage=growthStrike(attacker,damage);
   }
   if(target.meteor) {hitMeteor(attacker,target,damage);return;}
@@ -3447,7 +3451,12 @@ function updateBuilding(building,dt) {
 function recover(entity,dt) {
   if(entity.boosts) {
     const idle=outOfCombat(entity);
-    if(growthTrait(faction(entity.owner),2)) entity.hp=Math.min(entity.maxHp,entity.hp+dt*.005*entity.maxHp);
+    const owner=faction(entity.owner);
+    if(growthTrait(owner,2)){
+      // Starting Borg ranks also repair in combat. Idle regen already counts both.
+      const repair=owner.traitPoints?(idle<15?.002*GROWTH_STARTS[2].regen:0):.005;
+      entity.hp=Math.min(entity.maxHp,entity.hp+dt*repair*entity.maxHp);
+    }
     if(idle>=5) entity.shield=Math.min(entity.maxShield,entity.shield+dt*5*(1+.02*(faction(entity.owner).growthLevel-1)));
     if(idle>=15) entity.hp=Math.min(entity.maxHp,entity.hp+dt*(.01+.002*(entity.boosts?.regen||0))*entity.maxHp);
     return;

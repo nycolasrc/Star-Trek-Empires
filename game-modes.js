@@ -671,6 +671,13 @@ const GROWTH_WORLDS=[
 const GROWTH_CLASSES=['frigate','tactical','cruiser','heavy','flagship'];
 const GROWTH_BOOSTS={critical:'Crítico +2%',hull:'Casco +25%',regen:'Regen. HP +0,2%/s',shield:'Escudo +25%',power:'Dano +20%',drive:'Impulso +15%',range:'Alcance +10%',rate:'Cadência +10%',sight:'Visão +10%'};
 const GROWTH_RANKS=10;
+const GROWTH_STARTS=[
+  {shield:1,sight:1}, {power:1,rate:1}, {regen:2}, {drive:1,critical:1}, {drive:1,sight:1}
+];
+const growthStartLabel=civ=>Object.entries(GROWTH_STARTS[civ]).map(([key,n])=>
+  GROWTH_BOOSTS[key].split(' +')[0]+' +'+n).join(' · ');
+// Saves created before starting ranks still use the original passive modifiers.
+const legacyGrowthTrait=(p,id)=>growthTrait(p,id)&&!p.traitPoints;
 function growthWorlds(planets) {
   const homes=new Map();
   const free=planets.filter(w=>w.startFor==null).sort((a,b)=>a.r-b.r);
@@ -708,7 +715,7 @@ function growthShip(owner,x,y) {
 function growthStats(ship) {
   const base=unitState(ship.owner,ship.kind,ship.x,ship.y,ship.id),n=faction(ship.owner).growthLevel-1,b=ship.boosts;
   const hp=Math.round(base.maxHp*(1+.05*n+.25*(b.hull||0)));
-  const shield=Math.round(base.maxShield*(growthTrait(faction(ship.owner),0)?1.15:1)*(1+.04*n+.25*(b.shield||0)));
+  const shield=Math.round(base.maxShield*(legacyGrowthTrait(faction(ship.owner),0)?1.15:1)*(1+.04*n+.25*(b.shield||0)));
   ship.hp=ship.hp/ship.maxHp*hp;
   ship.shield=ship.shield/ship.maxShield*shield;
   Object.assign(ship,{maxHp:hp,maxShield:shield,r:base.r});

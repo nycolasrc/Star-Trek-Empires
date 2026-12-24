@@ -860,7 +860,7 @@ function compareGrowth(owner,viewer) {
   const power=id=>game.units.reduce((sum,u)=>{
     if(u.owner!==id||!alive(u)||!u.boosts||!visibleEntity(viewer,u)) return sum;
     const d=UNIT[u.kind];
-    return sum+Math.sqrt((u.hp+u.shield)*d.attack*growthDamage(u)*growthFireRate(u)*(faction(id).civ===1?1.1:1)*(growthTrait(faction(id),1)?1.15:1)*(1+.02*(u.boosts.critical||0))/d.fire);
+    return sum+Math.sqrt((u.hp+u.shield)*d.attack*growthDamage(u)*growthFireRate(u)*(faction(id).civ===1?1.1:1)*(legacyGrowthTrait(faction(id),1)?1.15:1)*(1+.02*(u.boosts.critical||0))/d.fire);
   },0);
   const a=Math.round(power(viewer)),b=Math.round(power(owner));
   return '<p title="Estimativa por resistência atual e dano por segundo das naves detectadas" style="color:'+(a>=b?'#79e4bd':'#ff9984')+'">Força · Você '+a+' × '+b+' rival visível</p>';
@@ -1710,7 +1710,12 @@ $('growthPanel').addEventListener('click',event=>{
 function growthRuleStatus() {
   const {growthGas,growthEdges,growthSectors}=game.config;
   const lines=[];
-  if(game.config.growthTraits) lines.push(['Escudo +15% · Visão +10%','Dano naval +15%','Reparo +0,5%/s · Abate +5%','Evasão 10% · Camuflagem','XP planetário +15%'][human().civ]);
+  if(human().traitPoints){
+    const civ=human().civ;
+    lines.push('Início · '+growthStartLabel(civ));
+    const passive=['','','Reparo em combate · Abate +5%','Evasão 10% · Camuflagem','XP planetário +15%'][civ];
+    if(passive) lines.push(passive);
+  }else if(game.config.growthTraits) lines.push(['Escudo +15% · Visão +10%','Dano naval +15%','Reparo +0,5%/s · Abate +5%','Evasão 10% · Camuflagem','XP planetário +15%'][human().civ]);
   function phase(label,start) {
     const f=growthFront(start);
     if(!f.wave) return label+' em '+clockLabel(Math.ceil(f.left));
