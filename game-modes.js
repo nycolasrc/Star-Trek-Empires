@@ -481,6 +481,8 @@ function spaceSite(radius,avoid=[],middle=false) {
 function spaceNotice(message) {
   for(const p of game.players) if(p.human) notifyPlayer(p.id,message,'info',null);
 }
+// Simulated seconds keep saves, LAN and the map overlay in sync.
+const holeRadius=seconds=>310*(1+.5*Math.min(1,seconds/300));
 function initSpace() {
   const c=game.config,g=c.victory==='growth';
   if(!(c.nebulae||c.blackHoles||c.wormholes||c.solarStorms||c.meteorRain||c.supernova||
@@ -488,7 +490,7 @@ function initSpace() {
   const s=game.space={fields:[],nextStorm:150,nextRain:120,nextNova:240,nextBoss:300,nextCrate:75};
   const add=(kind,r)=>s.fields.push({...spaceSite(r,s.fields),kind,r});
   if(c.wormholes) {add('portal',85);add('portal',85);}
-  if(c.blackHoles) for(let i=0;i<Math.min(4,1+c.size);i++) add('hole',310);
+  if(c.blackHoles) for(let i=0;i<Math.min(4,1+c.size);i++) add('hole',holeRadius(0));
   if(c.nebulae) for(let i=0;i<Math.min(10,3+c.size);i++) add('cloud',390);
 }
 function spaceHit(u,amount) {
@@ -500,6 +502,10 @@ function advanceSpace(dt) {
   const s=game.space,c=game.config,t=game.time;
   if(!s) return;
   const growth=c.victory==='growth';
+  if(c.blackHoles) {
+    const radius=holeRadius(t);
+    for(const field of s.fields) if(field.kind==='hole') field.r=radius;
+  }
   if(c.meteorRain&&t>=s.nextRain) {
     s.nextRain=t+210;
     const ships=game.units.filter(alive);
@@ -568,7 +574,7 @@ function advanceSpace(dt) {
         const pull=Math.min(1,dt*(32+90*(1-d/f.r))/Math.max(d,1));
         const q={x:u.x+(f.x-u.x)*pull,y:u.y+(f.y-u.y)*pull};
         if(arenaClear(game.arena,u,q)) {u.x=q.x;u.y=q.y;}
-        spaceHit(u,dt*u.maxHp*(d<100?.10:.02));
+        spaceHit(u,dt*u.maxHp*(d<f.r*(100/310)?.10:.02));
         if(!alive(u)) break;
       }
     }

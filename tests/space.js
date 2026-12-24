@@ -8,6 +8,22 @@ function check(){
   const options={...DEFAULTS,size:1,seed:'Orion',visibility:'full',victory:'growth',growthCrates:true,growthBoss:true,
     blackHoles:true,nebulae:true,wormholes:true,solarStorms:true,supernova:true,meteorRain:true};
   createGame(options,slots);
+  const hole=game.space.fields.find(f=>f.kind==='hole');
+  const probe=game.units[0];
+  Object.assign(probe,{x:hole.x+360,y:hole.y});
+  const initial=probe.shield;
+  advanceSpace(.05);
+  assert.equal(hole.r,310);
+  assert.equal(probe.shield,initial);
+  game.time=150;advanceSpace(.05);
+  assert.equal(hole.r,387.5);
+  assert.ok(probe.shield<initial&&probe.x<hole.x+360);
+  for(const time of [300,900]){
+    game.time=time;advanceSpace(.05);
+    assert.equal(hole.r,465);
+    assert.equal(game.space.fields[0].r,85);
+  }
+  createGame(options,slots);
   const shield=game.units[0].maxShield,sight=visionRadius(game.units[0]);
   createGame({...options,growthTraits:true},slots);
   const s=game.space,[a,b,c,d,e]=game.units;
