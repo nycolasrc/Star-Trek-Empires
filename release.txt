@@ -1,1 +1,1 @@
-Crescimento agora permite nível máximo 100 e três regras opcionais combináveis. Revele o mapa pelas bordas, ative gás tóxico ou revele setores aleatórios.
+No Crescimento, Visão agora aumenta o raio de detecção em 10% por ponto e dobra o raio no nível 10.

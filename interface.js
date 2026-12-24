@@ -1666,7 +1666,7 @@ function growthPanel(p,fleet) {
   const rows=Object.entries(GROWTH_BOOSTS).map(([key,label])=>{
     const rank=p.attributes?.[key]||0;
     const [name,bonus]=label.split(' +');
-    const hint=key==='sight'?'Campo de visão +5% por nível · Revela uma área maior sem alterar o alcance das armas':key==='regen'?'Regeneração de HP após 15 s sem disparar nem receber dano · '+((5+rank)/5).toLocaleString('pt-BR')+'% do casco máximo por segundo':
+    const hint=key==='sight'?'Campo de visão +10% por nível · Revela uma área maior sem alterar o alcance das armas':key==='regen'?'Regeneração de HP após 15 s sem disparar nem receber dano · '+((5+rank)/5).toLocaleString('pt-BR')+'% do casco máximo por segundo':
       key==='rate'?'Velocidade de ataque +10%':label;
     return action(key,'<span>'+name+'</span><b>'+rank+'/'+GROWTH_RANKS+'</b><small>+'+bonus+'</small>',points&&rank<GROWTH_RANKS,[],hint+' · 1 ponto para toda a frota');
   }).join('');

@@ -521,7 +521,7 @@ function canMinePlanet(owner,planet) {
 function visionRadius(entity) {
   const p=faction(entity.owner);
   if(entity.kind==='watch') return WATCH_VISION_UPGRADES.findLast(([key])=>p.tech[key])?.[1]??BUILD.watch.vision;
-  return defFor(entity).vision*(1+.05*(entity.boosts?.sight||0))*(p.civ===0?1.15:1)*(p.tech.sensor?1.25:1)
+  return defFor(entity).vision*(1+.10*(entity.boosts?.sight||0))*(p.civ===0?1.15:1)*(p.tech.sensor?1.25:1)
     *(p.civ===3&&UNIT[entity.kind]?.scan?1.12:1)*(entity.warp==='cruise'?.55:1);
 }
 function hasGalacticVision(owner) {
