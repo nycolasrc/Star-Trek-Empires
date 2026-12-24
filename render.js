@@ -679,6 +679,7 @@ function drawWorld() {
     drawGuidedMissiles(ctx,p.id,[left,top,right,bottom]);
     drawBattle(ctx);
   }
+  if(game.config.victory==='growth') drawHitNumbers(ctx,left,top,right,bottom);
   drawMarkers(ctx,thin);
   drawCaptureZones(ctx,[left,top,right,bottom],renderTime);
   drawPlanetSignals(ctx,[left,top,right,bottom]);
@@ -1737,8 +1738,27 @@ function drawGuidedMissiles(ctx,viewer,[left,top,right,bottom]) {
     ctx.restore();
   }
 }
+function drawHitNumbers(ctx,left,top,right,bottom) {
+  const k=1/view.zoom,margin=90*k,viewer=human().id;
+  ctx.save();
+  ctx.textAlign='center';ctx.lineJoin='round';ctx.strokeStyle='#080c1c';ctx.lineWidth=3*k;
+  for(const fx of runtime.effects) {
+    if(fx.type!=='damage'||(fx.viewers!=null&&!(fx.viewers&(1<<viewer)))) continue;
+    const age=game.time-fx.time;
+    if(age<0||age>=.78||fx.x<left-margin||fx.x>right+margin||fx.y<top-margin||fx.y>bottom+margin) continue;
+    const y=fx.y-(fx.boss?bossDisplayRadius(fx):fx.r)-(fx.critical?51:33)*k-(prefs.motion?age*37*k:0);
+    const value=fx.amount<1?'<1':number(Math.round(fx.amount));
+    const label=fx.critical?value+'!':value;
+    ctx.globalAlpha=clamp((.78-age)/.28,0,1);
+    ctx.font='bold '+(fx.critical?17:14)*k+'px sans-serif';
+    ctx.fillStyle=fx.critical?'#ffca42':'#ffffff';
+    ctx.strokeText(label,fx.x,y);ctx.fillText(label,fx.x,y);
+  }
+  ctx.restore();
+}
 function drawBattle(ctx) {
   for(const fx of runtime.effects) {
+    if(fx.type==='damage') continue;
     if(!fx.meteor&&fogAt(human().id,fx.x,fx.y)<2) continue;
     const age=game.time-fx.time;
     const alpha=Math.round(255*clamp(1-age/(fx.type==='shot'?.28:.78),0,1)).toString(16).padStart(2,'0');

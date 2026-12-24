@@ -1328,7 +1328,9 @@ function refreshHud(force=false) {
   const title=game.mission?.name||{conquest:'Conquista',domination:'Dominação por planetas',economy:'Supremacia econômica',science:'Supremacia científica',sandbox:'Partida livre'}[game.config.victory]||EXTRA_MODES.find(([id])=>id===game.config.victory)?.[1];
   const goal=game.mission?.goal||game.config.victory;
   if(goal==='growth') {
-    updateMarkup($('mission'),(p.defeated?'<b>Espectador</b> · ':'<b>Crescimento</b> · ')+count+' rivais<br>'+(treatyStatus||(p.tech.galactic_vision?'Frotas reveladas':game.config.growthRenew?'Planetas renováveis':'Planetas finitos'))+growthRuleStatus());
+    const survivors=game.players.filter(player=>!player.defeated).length;
+    const status='<br><strong id="survivors">Sobreviventes '+survivors+'/'+game.players.length+'</strong><br>';
+    updateMarkup($('mission'),(p.defeated?'<b>Espectador</b> · ':'<b>Crescimento</b> · ')+count+(count===1?' rival':' rivais')+status+(treatyStatus||(p.tech.galactic_vision?'Frotas reveladas':game.config.growthRenew?'Planetas renováveis':'Planetas finitos'))+growthRuleStatus());
     return;
   }
   if(goal==='domination') {

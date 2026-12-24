@@ -3000,6 +3000,7 @@ function emergencyProtocol(base) {
   }
 }
 function applyDamage(attacker,target,damage,kind) {
+  let critical=false;
   if(!alive(target)) return;
   if(attacker?.boosts) {
     if(target.boosts&&attacker.owner!==target.owner) {
@@ -3007,9 +3008,14 @@ function applyDamage(attacker,target,damage,kind) {
     }
     if(!target.meteor&&growthTrait(faction(target.owner),3)&&randomState(game)<.1) return;
     if(!target.meteor&&legacyGrowthTrait(faction(attacker.owner),1)) damage*=1.15;
-    damage=growthStrike(attacker,damage);
+    const strike=growthStrike(attacker,damage);
+    critical=strike>damage;
+    damage=strike;
   }
-  if(target.meteor) {hitMeteor(attacker,target,damage);return;}
+  if(target.meteor) {
+    if(attacker?.boosts) growthHitNumber(target,Math.min(target.hp,damage),critical);
+    hitMeteor(attacker,target,damage);return;
+  }
   const p=faction(target.owner);
   if(target.kind==='base') {
     emergencyProtocol(target);
@@ -3027,6 +3033,7 @@ function applyDamage(attacker,target,damage,kind) {
   }
   const absorbed=Math.min(target.shield,damage);
   const damageToHull=(damage-absorbed)*(p.tech.armor?.82:1);
+  if(target.boosts) growthHitNumber(target,absorbed+Math.min(target.hp,damageToHull),critical);
   target.shield-=absorbed;
   if(attacker) {
     const attackerFaction=faction(attacker.owner);

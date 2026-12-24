@@ -424,8 +424,10 @@ function matchState(room,member,input) {
   const planetSignals=game.planetSignals.filter(signal=>signal.expires>game.time&&signal.audience.includes(member.id)&&
     frame.engine.ally(signal.owner,member.id)).map(({audience,...signal})=>signal);
   const {engine}=frame;
-  const summary={...frame.summary,effects:frame.summary.effects.filter(effect=>engine.visibleEntity(member.id,effect)&&
-    (effect.toX===undefined||engine.visibleEntity(member.id,{x:effect.toX,y:effect.toY}))),
+  const summary={...frame.summary,effects:frame.summary.effects.filter(effect=>
+    effect.type==='damage'?Boolean(effect.viewers&(1<<member.id)):engine.visibleEntity(member.id,effect)&&
+    (effect.toX===undefined||engine.visibleEntity(member.id,{x:effect.toX,y:effect.toY})))
+    .map(effect=>effect.type==='damage'?{...effect,viewers:undefined}:effect),
     scanFlashes:[...frame.engine.runtime().scanFlashes].filter(([id])=>replica.records.planets.get(id)?.value&&
       engine.visibleEntity(member.id,game.planets[id]))};
   return {hostId:room.hostId,epoch:frame.epoch,paused:room.paused||'',version:frame.version,meta:since?null:frame.meta,summary,records,planetSignals,

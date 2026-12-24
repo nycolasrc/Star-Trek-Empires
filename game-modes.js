@@ -672,6 +672,7 @@ function bossContact(m,u) {
 }
 function bossHitShip(m,u,damage) {
   bossContact(m,u);
+  growthHitNumber(u,Math.min(damage,u.hp+u.shield));
   spaceHit(u,damage);
 }
 function guardianSite(m) {
@@ -852,6 +853,26 @@ function bossAttack(m,dt) {
 }
 function growthTrait(p,id) {
   return game.config.victory==='growth'&&game.config.growthTraits&&p?.civ===id;
+}
+// Keep normal and critical hits separate, coalescing rapid hits on the same target.
+function growthHitNumber(target,amount,critical=false) {
+  if(game.config.victory!=='growth'||!(amount>0)) return;
+  let viewers=0;
+  for(const p of game.players) {
+    if(p.human&&visibleEntity(p.id,target)) viewers|=1<<p.id;
+  }
+  if(!viewers) return;
+  const groups=runtime.hitNumbers??=new WeakMap();
+  if(!groups.has(target)) groups.set(target,[]);
+  const pair=groups.get(target),key=critical?1:0,last=pair[key];
+  if(last&&game.time-last.time<.18&&last.viewers===viewers) {
+    last.amount+=amount;
+    return;
+  }
+  const fx={type:'damage',x:target.x,y:target.y,r:target.r,boss:!!target.boss,
+    time:game.time,amount,critical,viewers};
+  pair[key]=fx;
+  runtime.effects.push(fx);
 }
 function growthStrike(u,damage) {
   if(u?.boosts?.critical&&randomState(game)<.02*u.boosts.critical) {
@@ -1122,7 +1143,10 @@ function bombard(ship,order,dt) {
   const def=UNIT[ship.kind],p=faction(ship.owner);
   ship.attackAt=game.time+def.fire/growthFireRate(ship);
   ship.lastFire=game.time;
-  const damage=Math.min(w.integrity+(w.barrier||0),growthStrike(ship,def.attack*growthDamage(ship)*(p.civ===1?1.1:1)));
+  const baseDamage=def.attack*growthDamage(ship)*(p.civ===1?1.1:1);
+  const strike=growthStrike(ship,baseDamage);
+  const damage=Math.min(w.integrity+(w.barrier||0),strike);
+  growthHitNumber(w,damage,strike>baseDamage);
   // Prune before crediting the shot so returning players cannot revive expired damage.
   const contributions=w.growthDamageByOwner??={};
   for(const id in contributions) {

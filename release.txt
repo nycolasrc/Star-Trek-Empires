@@ -1,1 +1,1 @@
-Crescimento · O gás tóxico fecha em oito zonas seguras aleatórias. O tracejado azul no mapa e no minimapa indica o próximo limite.
+Crescimento · Dano normal em branco e críticos em dourado com exclamação. O painel mostra quantos jogadores continuam vivos.

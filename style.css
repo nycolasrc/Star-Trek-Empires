@@ -1891,3 +1891,5 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
   #viewport:has(#bossHud:not([hidden])) .battle-status{top:67px}
   #viewport:has(#bossHud:not([hidden])) #notices{max-width:51%;top:67px}
 }
+
+#mission #survivors{color:#87f1ce;font-variant-numeric:tabular-nums;line-height:1.55}
