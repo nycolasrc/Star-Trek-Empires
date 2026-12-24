@@ -576,6 +576,34 @@ $('miniTeams').addEventListener('click',()=>{
   document.querySelector('.mini-key-own').textContent=ui.miniTeams?'Sua frota':'Cores das frotas';
   for(const el of document.querySelectorAll('.mini-key-ally,.mini-key-enemy')) el.hidden=!ui.miniTeams;
 });
+const miniKinds=[
+  ['cloud','Nebulosas'],['hole','Buracos negros'],['portal','Buracos de minhoca'],
+  ['storm','Tempestades solares'],['nova','Supernovas'],['meteor','Meteoros e chuvas'],
+  ['boss','Chefes espaciais'],['crate','Suprimentos'],['gas','Gás tóxico']
+];
+function miniVisible(kind){return prefs.miniLayers?.[kind]!==false;}
+function updateMiniFilters(){
+  $('miniFilters').classList.toggle('filtered',miniKinds.some(([kind])=>!miniVisible(kind)));
+  document.querySelector('.radar-key').hidden=!miniVisible('meteor');
+}
+$('miniChoices').innerHTML=miniKinds.map(([kind,name])=>
+  '<label><input type="checkbox" value="'+kind+'" '+(miniVisible(kind)?'checked':'')+'>'+name+'</label>').join('');
+$('miniChoices').addEventListener('change',({target})=>{
+  prefs.miniLayers={...prefs.miniLayers,[target.value]:target.checked};
+  savePrefs();
+  updateMiniFilters();
+  ui.miniDirty=true;
+});
+function placeMiniFilters(){
+  const panel=$('miniLayers');
+  if(!panel.matches(':popover-open')) return;
+  const anchor=document.querySelector('.minimap-panel').getBoundingClientRect();
+  panel.style.right=Math.max(6,Math.min(innerWidth-panel.offsetWidth-6,innerWidth-anchor.right))+'px';
+  panel.style.bottom=Math.max(6,Math.min(innerHeight-panel.offsetHeight-6,innerHeight-anchor.top+6))+'px';
+}
+$('miniLayers').addEventListener('toggle',placeMiniFilters);
+window.addEventListener('resize',placeMiniFilters);
+updateMiniFilters();
 const mapLayers=[
   ['miniGrid','miniGrid','grade de setores','minimapa'],
   ['mapPlanets','worldPlanets','planetas','mapa'],['miniPlanets','miniPlanets','planetas','minimapa'],

@@ -401,7 +401,7 @@ function drawSpace(ctx,x,y,scale,mini=false) {
   ctx.save();
   ctx.translate(x,y);
   for(const f of [...s.fields,s.crate&&{...s.crate,kind:'crate'},s.storm&&{...s.storm,kind:'storm'},s.nova&&{...s.nova,kind:'nova'}]) {
-    if(!f) continue;
+    if(!f||(mini&&!miniVisible(f.kind))) continue;
     const [color,label]={
       cloud:['#ad92ff','Nebulosa'],hole:['#ff9e67','Buraco negro'],portal:['#66eaff','Portal'],
       crate:['#6bf7ad','Suprimentos'],storm:['#ffd676','Tempestade solar'],nova:['#ff626e','Supernova']
@@ -2177,7 +2177,7 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
   }
   });
   drawPaintedTerritory(ctx,m.x,m.y,m.d,.54);
-  drawGas(ctx,m.x,m.y,m.d,1);
+  if(miniVisible('gas')) drawGas(ctx,m.x,m.y,m.d,1);
   if(ui.miniGrid) drawSectors(ctx,m.x,m.y,m.d,true);
   drawSpace(ctx,m.x,m.y,scale,true);
   drawArena(ctx,game.arena,(x,y)=>[m.x+x*m.d,m.y+y*m.d],1);
@@ -2249,7 +2249,7 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
     drawStellarMarker(ctx,x,y,3.9,STELLAR_PROFILES[star.type].color);
   }
   for(const meteor of game.meteors) {
-    if(alive(meteor)) drawMeteorPing(ctx,m.x+clamp(meteor.x,0,game.size)*scale,m.y+clamp(meteor.y,0,game.size)*scale,.76,meteor);
+    if(alive(meteor)&&miniVisible(meteor.boss?"boss":"meteor")) drawMeteorPing(ctx,m.x+clamp(meteor.x,0,game.size)*scale,m.y+clamp(meteor.y,0,game.size)*scale,.76,meteor);
   }
   if(ui.miniPlanets&&game.config.victory==='domination') {
     const territories=new Map();

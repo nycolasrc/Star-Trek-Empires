@@ -132,6 +132,7 @@ function renderShortcuts() {
 }
 
 function runShortcut(event) {
+  if($('miniLayers').matches(':popover-open')) return;
   const mouse=event.type==='mousedown';
   if(mouse&&![3,4].includes(event.button)) return;
   const map=overviewDialog.open;

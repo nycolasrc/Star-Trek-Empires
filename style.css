@@ -1847,3 +1847,13 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
   .rule-groups:not(:has(.hacks)){grid-template-columns:1fr;gap:10px}
   .lobby-rules .rule-groups:not(:has(.hacks)) .rule-set .toggles{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+
+#miniLayers{position:fixed;inset:auto 8px 8px auto;margin:0;width:min(206px,95vw);max-height:94vh;overflow:auto;padding:6px;background:#161429;color:#efeafa;border:1px solid #79608c;border-radius:6px;box-shadow:0 6px 22px #02020dcc}
+#miniLayers header{display:flex;align-items:center;justify-content:space-between;padding-left:5px;color:var(--console-peach);font:600 16px var(--console-display);text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid #524169}
+#miniLayers header button{padding:3px 7px;font-size:17px}
+#miniChoices label{display:flex;gap:8px;align-items:center;padding:5px;cursor:pointer;font:13px var(--sans);color:#e8e5fc}
+#miniChoices label:hover{background:#302942}
+#miniChoices input{appearance:auto;position:static;opacity:1;width:14px;height:14px;margin:0;accent-color:var(--console-blue)}
+#bottomHud #miniFilters.filtered{color:var(--console-peach)}
+@container (max-width:260px){#homeCam span{display:none}}
+@container (max-width:210px){#bottomHud .minimap-panel .hud-title>span:first-child{display:none}}
