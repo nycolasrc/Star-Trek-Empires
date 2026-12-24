@@ -6,6 +6,8 @@ async function run() {
   const shell=hash(JSON.stringify([pkg.dependencies,pkg.devDependencies.electron,pkg.build,
     ...paths.map(p=>hash(fs.readFileSync(p)))]));
   const {manifest,archive}=pack('.',pkg.version,shell,fs.readFileSync('release.txt','utf8').trim());
+  const history=fs.readFileSync('desktop/launcher.html','utf8');
+  manifest.versions=Array.from(history.matchAll(/<li>(\d+\.\d+\.\d+) · /g),match=>match[1]);
   if(!process.argv.includes('--sign')) {
     fs.writeFileSync('desktop/base.json',JSON.stringify(manifest));
     return;

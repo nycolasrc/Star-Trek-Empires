@@ -10,6 +10,10 @@ function newer(a,b) {
   const x=a.split('.').map(Number),y=b.split('.').map(Number);
   return (x[0]-y[0]||x[1]-y[1]||x[2]-y[2])>0;
 }
+function updateCount(installed,latest) {
+  const versions=new Set([latest.version,...(latest.versions||[])]);
+  return [...versions].filter(v=>versionOK(v)&&newer(v,installed)&&!newer(v,latest.version)).length;
+}
 function verify(envelope) {
   const {Verifier,toSignedEntity,toTrustMaterial}=require('@sigstore/verify');
   const {bundleFromJSON}=require('@sigstore/bundle');
@@ -162,4 +166,4 @@ function store(root,builtin,base,authenticate=verify) {
   }
   return {resolve,activate,maintain};
 }
-module.exports={pack,hash,verify,store,validate,plan,download,origin,newer};
+module.exports={pack,hash,verify,store,validate,plan,download,origin,newer,updateCount};

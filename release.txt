@@ -1,1 +1,1 @@
-Regras da partida · Ative todas as regras visíveis ou restaure os padrões com um clique, em partidas locais e LAN.
+Cliente Windows · Um contador vermelho ao lado de Verificar atualizações mostra quantas versões estão pendentes.

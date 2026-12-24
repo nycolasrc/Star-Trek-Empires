@@ -63,7 +63,29 @@ let library,current,base,checking=false,pending,controller,installing=false;
 function send(data) {
   if(!playing&&win&&!win.isDestroyed()) win.webContents.send('update',data);
 }
+let latest;
+function showCount() {
+  if(latest) send({state:'badge',count:content.updateCount(current.m.version,latest)});
+}
+async function readRelease(signal) {
+  const response=await fetch(content.origin+'latest/download/game.json',{signal});
+  if(!response.ok) throw Error('Sem conexão');
+  const envelope=await response.json();
+  return {envelope,m:content.verify(envelope)};
+}
+// A background refresh must never replace an update already offered in the dialog.
+async function refreshCount() {
+  if(!library||playing||checking||updating) return;
+  const epoch=checkEpoch;
+  try {
+    const {m}=await readRelease(AbortSignal.timeout(15000));
+    if(epoch!==checkEpoch||playing||updating) return;
+    latest=m;
+    showCount();
+  } catch {} // Keep the last verified count while offline.
+}
 function version() {
+  showCount();
   send({state:'version',client:app.getVersion(),version:current.m.version,notes:current.m.notes});
 }
 async function checkUpdates() {
@@ -74,10 +96,10 @@ async function checkUpdates() {
   checking=true;pending=null;
   status('Consultando atualizações…');
   try {
-    const response=await fetch(content.origin+'latest/download/game.json',{signal:AbortSignal.any([checkRequest.signal,AbortSignal.timeout(15000)])});
-    if(!response.ok) throw Error('Sem conexão');
-    const envelope=await response.json(),m=content.verify(envelope);
+    const {envelope,m}=await readRelease(AbortSignal.any([checkRequest.signal,AbortSignal.timeout(15000)]));
     if(epoch!==checkEpoch) return;
+    latest=m;
+    showCount();
     if(!content.newer(m.version,current.m.version)) return status('Jogo atualizado');
     const restart=m.shell!==base.shell;
     const job=restart?null:content.plan(current.dir,m);
@@ -352,9 +374,11 @@ else {
           try {current=library.resolve(current.id);message='Conteúdo restaurado para v'+current.m.version+'. Tente jogar novamente.';} catch {}
         }
         await launchMenu(message);
+        refreshCount();
       }
     });
     updates();
+    setInterval(refreshCount,10*60*1000).unref();
     await launchMenu();
     diagnostic('ready '+current.m.version);
     try {fs.rmSync(userFile('restart.pending'),{force:true});} catch {}

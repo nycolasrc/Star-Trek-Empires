@@ -22,6 +22,14 @@ function sound() {
   } catch {}
 }
 function update(data) {
+  if(data.state==='badge') {
+    const badge=el('updateCount');
+    badge.hidden=!data.count;
+    badge.textContent=data.count?String(data.count):'';
+    badge.title=data.count===1?'1 atualização disponível':data.count+' atualizações disponíveis';
+    badge.setAttribute('aria-label',badge.title);
+    return;
+  }
   if(data.state==='resume') {el('resume').hidden=!data.available;return;}
   if(data.state==='version') {
     revision=data.version;
@@ -65,7 +73,7 @@ function update(data) {
   }
 }
 function preview() {
-  update({state:'available',version:'1.5.48',notes:'Demonstração interativa do atualizador. O progresso é simulado e nenhum arquivo será alterado.',total:4810000});
+  update({state:'available',version:'1.5.49',notes:'Demonstração interativa do atualizador. O progresso é simulado e nenhum arquivo será alterado.',total:4810000});
 }
 el('accept').onclick=()=>{
   if(state==='done') return panel.close();
