@@ -1,1 +1,1 @@
-Crescimento · Um alerta anuncia cada chefe 15 segundos antes da chegada e marca a região no minimapa.
+Crescimento · Cada civilização evolui de forma própria. A IA divide a frota, estima XP por segundo, compara forças, recua para reparar e reage aos fenômenos espaciais.

@@ -3655,8 +3655,12 @@ function updateUnit(unit,dt,formation=null) {
     }
     case 'trade': tradeTrip(unit,order,dt);break;
   }
+
   if(def.attack&&unit.posture!=='passive'&&unit.attackAt<=game.time&&unit.warp==='idle'&&weaponsReady(unit)&&order?.type!=='bombard'&&order?.type!=='assimilate'&&order?.type!=='attack') {
-    const target=acquire(unit,combatRange(unit));
+    // Growth AI chooses ships and bosses explicitly. Keep meteor defense while traveling.
+    const target=unit.boosts&&!p.human
+      ?(!unit.recovering&&game.meteors.find(m=>!m.boss&&alive(m)&&dist(unit,m)<=combatRange(unit)+m.r))
+      :acquire(unit,combatRange(unit));
     if(target) fireAt(unit,target);
   }
 }

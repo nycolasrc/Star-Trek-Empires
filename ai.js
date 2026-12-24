@@ -965,3 +965,292 @@ function settleTerms(p,action) {
   } else remember(ai,p.id,'refused',-2);
   return true;
 }
+
+// Growth AI. Rank preferences are weighted so secondary upgrades remain competitive.
+const GROWTH_PLANS=[
+  {weights:{shield:3,range:2.6,hull:1.6,rate:1.5},keep:6,clone:3},
+  {weights:{power:3,critical:2.6,rate:2,drive:1.5},keep:5,clone:3},
+  {weights:{hull:3,regen:2.8,shield:1.5},keep:3,clone:2},
+  {weights:{drive:3,range:2.7,sight:2,critical:1.6},keep:5,clone:3},
+  {weights:{sight:3,drive:2.5,power:2,rate:1.5},keep:9,clone:2}
+];
+function growComputerFleet(p) {
+  const fleet=growthFleet(p.id),plan=GROWTH_PLANS[p.civ];
+  if(!fleet.length) return;
+  const ranks=p.attributes;
+  if(p.attributePoints>0) {
+    const spent=sum(Object.values(ranks))+(p.battle.shipsBuilt||0);
+    const clone=growthCanClone(p.id)&&(fleet.length===1&&p.growthLevel>=3||
+      spent%plan.clone===plan.clone-1||p.civ===4&&fleet.length<3);
+    const warp=(ranks.warp||0)<Math.min(5,Math.floor(p.growthLevel/4));
+    const priority=k=>(plan.weights[k]||1)/(1+(ranks[k]||0));
+    const key=Object.keys(GROWTH_BOOSTS).filter(k=>(ranks[k]||0)<GROWTH_RANKS)
+      .sort((a,b)=>priority(b)-priority(a))[0];
+    const choice=warp?'warp':(clone||!key?'clone':key);
+    growthAction(p.id,{choice,ships:[fleet[0].id]});
+  }
+  if(fleet.length<=Math.min(plan.keep,(game.config.growthFleet||Infinity)-1)) return;
+  for(const kind of GROWTH_CLASSES.slice(0,-1)) {
+    const pair=fleet.filter(u=>u.kind===kind&&u.hp>=u.maxHp*.25).sort((a,b)=>b.hp-a.hp);
+    if(pair.length>=2) {
+      growthAction(p.id,{choice:'merge',ships:[pair[0].id,pair[1].id]});
+      break;
+    }
+  }
+}
+function growthThreats() {
+  const s=game.space||{},fields=s.fields||[];
+  const boss=game.meteors.find(m=>m.boss&&alive(m));
+  const gas=game.config.growthGas?game.size*.45*growthFront(growthGasStart(),game.time+12).progress:0;
+  const danger=fields.filter(f=>f.kind==='hole').map(f=>({...f,r:f.r+90}));
+  if(s.nova) danger.push({...s.nova,r:s.nova.r+70,square:true});
+  if(s.helioNova) danger.push({...s.helioNova,r:s.helioNova.r+70});
+  if(boss?.volley) for(const point of boss.volley.points) danger.push({...point,r:point.r+35});
+  return {danger,gas,boss,crate:s.crate,clouds:fields.filter(f=>f.kind==='cloud'),
+    portals:fields.filter(f=>f.kind==='portal')};
+}
+function growthHazard(q,env) {
+  return env.danger.find(f=>(f.square?Math.max(Math.abs(q.x-f.x),Math.abs(q.y-f.y)):dist(q,f))<f.r);
+}
+function growthSafe(q,env) {
+  return edgeDistance(q)>=env.gas&&!growthHazard(q,env)&&arenaContains(game.arena,q);
+}
+function growthPortal(u,goal,env) {
+  if(env.portals.length!==2||u.portalUntil>game.time||dist(u,goal)<900) return null;
+  let best=null,cost=dist(u,goal)*.78;
+  for(let i=0;i<2;i++) {
+    const entry=env.portals[i],exit=env.portals[1-i];
+    const d=dist(u,entry)+dist(exit,goal)+160;
+    if(d<cost&&growthSafe(entry,env)&&growthSafe(exit,env)&&
+      arenaClear(game.arena,u,entry)&&arenaClear(game.arena,exit,goal)) {best=entry;cost=d;}
+  }
+  return best;
+}
+function growthMove(u,q,reason) {
+  if(u.current?.type==='move'&&u.current.intent===reason&&dist(u.current,q)<40) return;
+  command(u,{type:'move',x:q.x,y:q.y,intent:reason});
+}
+function growthRoute(u,goal,env,reason,order=null) {
+  const gate=growthPortal(u,goal,env),end=gate||goal;
+  let detour=null,nearest=Infinity;
+  for(const f of env.danger) {
+    const radius=f.square?f.r*Math.SQRT2:f.r;
+    if(dist(u,f)>=nearest||distanceToWall(u,end,f)>=radius||dist(u,f)<radius) continue;
+    const angle=Math.atan2(u.y-f.y,u.x-f.x);
+    const turn=Math.acos(radius/dist(u,f))+.38;
+    let best=Infinity;
+    for(const sign of [-1,1]) {
+      const a=angle+turn*sign;
+      const q={x:f.x+Math.cos(a)*(radius+170),y:f.y+Math.sin(a)*(radius+170)};
+      if(!growthSafe(q,env)||distanceToWall(u,q,f)<radius-5) continue;
+      if(dist(q,end)<best) {best=dist(q,end);detour=q;nearest=dist(u,f);}
+    }
+  }
+  if(detour) return growthMove(u,detour,'detour');
+  if(gate) return growthMove(u,gate,'portal');
+  if(!order) return growthMove(u,end,reason);
+  if(order.type===u.current?.type&&order.target===u.current.target&&order.planet===u.current.planet&&order.cycle===u.current.cycle) return;
+  command(u,order);
+}
+function growthEscape(u,from,env,reason,length) {
+  const away=Math.atan2(u.y-from.y,u.x-from.x);
+  let best=null,value=-Infinity;
+  for(let i=0;i<16;i++) {
+    const a=away+i*TAU/16;
+    const q=navigablePoint(u.x+length*Math.cos(a),u.y+length*Math.sin(a));
+    const crosses=env.danger.some(f=>dist(u,f)>f.r&&distanceToWall(u,q,f)<f.r);
+    const score=dist(q,from)+.2*dist(u,q)-(crosses?2*length:0)-(growthSafe(q,env)?0:game.size*3)-
+      (arenaClear(game.arena,u,q)?0:length);
+    if(score>value) {best=q;value=score;}
+  }
+  growthMove(u,best,reason);
+}
+function growthDps(u) {
+  const d=UNIT[u.kind];
+  return d.attack*growthDamage(u)*growthFireRate(u)*(faction(u.owner).civ===1?1.1:1)*
+    (1+.02*(u.boosts.critical||0))/d.fire;
+}
+function growthTravel(u,distance) {
+  const normal=unitSpeed(u);
+  if(distance<=920||!autoWarpReady(u)||game.time<u.warpReady) return distance/normal;
+  return warpPreparation(faction(u.owner).tech)+(distance-330)/warpSpeed(u)+330/normal;
+}
+function growthYield(u,w,ctx) {
+  const {env,reserved,enemies}=ctx;
+  if(!growthSafe(w,env)) return 0;
+  const hp=w.integrity+(w.barrier||0),dps=ctx.dps.get(u);
+  const assigned=reserved.get(w.id)||0;
+  if(assigned&&hp<=assigned*9) return 0;
+  const gate=growthPortal(u,w,env);
+  const distance=gate?dist(u,gate)+dist(env.portals.find(f=>f!==gate),w):dist(u,w);
+  const travel=growthTravel(u,Math.max(0,distance-w.r-combatRange(u)));
+  if(assigned&&hp<=assigned*travel) return 0;
+  const duration=hp/(assigned+dps);
+  let risk=1;
+  if(w.special==='radioactive'&&duration*u.maxHp*.02>u.shield+u.hp*.55) return 0;
+  if(w.special==='volcanic'&&combatRange(u)<=300) risk*=.65;
+  if(w.special==='frozen') risk*=.75;
+  if(env.boss&&dist(w,env.boss)<950) risk*=.1;
+  if(env.danger.some(f=>distanceToWall(u,w,f)<f.r)) risk*=.5;
+  if(ctx.enemyGrid.candidates(w,800).some(e=>dist(e,w)<800)) risk*=.35;
+  if(w.special==='golden') risk*=1.5;
+  const xp=growthWorldXP(w)*dps/(assigned+dps);
+  // XP arrives only on destruction. Discount long commitments, especially at low levels.
+  const seconds=travel+duration;
+  const horizon=(ctx.p.civ===4?18:30)+Math.min(90,ctx.p.growthLevel*2);
+  return risk*xp/((seconds+.25)*Math.sqrt(1+seconds/horizon));
+}
+function growthDecision(ratio) {
+  return ratio>=1.65?'pursue':ratio>=1.15?'attack':ratio>=.85?'regroup':ratio>=.55?'avoid':'flee';
+}
+function growthCanFightBoss(m,group,dps) {
+  if(!group.length) return false;
+  const damage=group.reduce((n,u)=>n+dps.get(u),0);
+  const health=group.reduce((n,u)=>n+u.hp+u.shield,0);
+  const targets=m.form===1?1:Math.min(4,group.length);
+  const incoming=m.damage*targets*(bossPhase(m)===3?2:1.45);
+  return health/incoming>m.hp/Math.max(1,damage-(m.form===1?m.damage*.65:0))*1.2;
+}
+function growthNearest(u,list) {
+  let best=null,d=Infinity;
+  for(const q of list) {
+    const distance=dist(q,u);
+    if(distance<d) {best=q;d=distance;}
+  }
+  return best;
+}
+function growthRest(u,enemy,env) {
+  const cloud=growthNearest(u,env.clouds.filter(f=>growthSafe(f,env)&&dist(u,f)<2100&&(!enemy||dist(enemy,f)>550)));
+  if(cloud) {
+    if(dist(u,cloud)>cloud.r*.55) return growthRoute(u,cloud,env,'hide');
+    return command(u,{type:'hold'});
+  }
+  if(enemy&&dist(u,enemy)<1100) return growthEscape(u,enemy,env,'recover',1500);
+  if(u.current?.intent!=='recover') command(u,{type:'hold'});
+}
+function growthScout(u,ctx) {
+  const {env}=ctx;
+  if(u.current?.intent==='explore'&&growthSafe(u.current,env)) return;
+  let goal=null,score=-Infinity;
+  for(let i=0;i<16;i++) {
+    const angle=TAU*(i/16+u.id*.618);
+    const d=Math.min(game.size*.35,Math.max(1200,warpSpeed(u)*4));
+    const q=navigablePoint(u.x+Math.cos(angle)*d,u.y+Math.sin(angle)*d);
+    if(!growthSafe(q,env)) continue;
+    const value=(fogAt(u.owner,q.x,q.y)===0?3:0)+dist(u,q)/d+randomState(game)*.25;
+    if(value>score) {goal=q;score=value;}
+  }
+  if(goal) growthRoute(u,goal,env,'explore');
+  else growthMove(u,ctx.center,'safe');
+}
+function growthFarm(u,ctx) {
+  let best=null,score=0;
+  // Limit expensive route and threat checks to nearby known worlds on giant maps.
+  const local=ctx.worlds.length>80?ctx.grid.candidates(u,3500):ctx.worlds;
+  let candidates=local;
+  if(!local.length&&ctx.worlds.length) {
+    // Sample a stable spread rather than evaluating every remote world per ship.
+    const step=ctx.worlds.length/64;
+    candidates=Array.from({length:64},(_,i)=>ctx.worlds[Math.floor(i*step)]);
+  }
+  for(const w of candidates) {
+    let value=growthYield(u,w,ctx);
+    if(u.current?.planet===w.id) value*=1.25;
+    if(value>score) {score=value;best=w;}
+  }
+  if(!best) return growthScout(u,ctx);
+  ctx.reserved.set(best.id,(ctx.reserved.get(best.id)||0)+ctx.dps.get(u));
+  growthRoute(u,best,ctx.env,'farm',{type:'bombard',planet:best.id,cycle:best.cycle||0});
+}
+function growthEngage(u,foe,ctx) {
+  const {env,ready,enemies,power,p,leader}=ctx;
+  const allies=ready.filter(q=>dist(u,q)<850);
+  const threats=enemies.filter(q=>dist(foe,q)<800);
+  const strength=list=>list.reduce((n,q)=>n+power.get(q),0);
+  const ratio=strength(allies)/Math.max(1,strength(threats));
+  const decision=growthDecision(ratio*(p.civ===1?1.12:1));
+  if(decision==='flee'||decision==='avoid') {
+    delete u.rallySince;
+    return growthEscape(u,foe,env,decision,decision==='flee'?1750:780);
+  }
+  if(decision==='regroup') {
+    u.rallySince??=game.time;
+    const cloud=p.civ===3&&growthNearest(u,env.clouds.filter(f=>growthSafe(f,env)&&dist(f,foe)<1100));
+    if(cloud&&game.time-u.rallySince<6&&dist(u,foe)>combatRange(u)) {
+      if(dist(u,cloud)<cloud.r*.65) return command(u,{type:'hold'});
+      return growthRoute(u,cloud,env,'ambush');
+    }
+    if(leader!==u&&dist(leader,u)>220) return growthRoute(u,leader,env,'regroup');
+    if(game.time-u.rallySince<4&&dist(u,foe)>combatRange(u)) return command(u,{type:'hold'});
+  } else delete u.rallySince;
+  if(!growthSafe(foe,env)&&dist(u,foe)>combatRange(u)+foe.r) return growthMove(u,ctx.center,'safe');
+  growthRoute(u,foe,env,decision,{type:'attack',target:foe.id,intent:decision});
+}
+function growthAI(p) {
+  p.aiNext=game.time+1.1+p.id*.05;
+  growComputerFleet(p);
+  const fleet=growthFleet(p.id);
+  if(!fleet.length) return;
+  const env=growthThreats(),{boss,crate}=env;
+  const enemies=game.units.filter(u=>alive(u)&&hostile(p.id,u.owner)&&visibleEntity(p.id,u));
+  const power=new Map([...fleet,...enemies].map(u=>[u,growthShipPower(u)]));
+  const dps=new Map(fleet.map(u=>[u,growthDps(u)]));
+  const center=arenaProject(game.arena,{x:game.size/2,y:game.size*(.5-.45*gasOffset())});
+  const ready=[];
+  for(const u of fleet) {
+    u.recovering=u.hp<u.maxHp*(u.recovering ? .65 : .25);
+    const hazard=growthHazard(u,env);
+    if(hazard) {
+      const radius=hazard.r*(hazard.square?Math.SQRT2:1);
+      growthEscape(u,hazard,env,'evacuate',Math.max(1100,radius+250-dist(u,hazard)));
+    } else if(edgeDistance(u)<env.gas) growthRoute(u,center,env,'escapeGas');
+    else if(u.recovering) growthRest(u,growthNearest(u,enemies),env);
+    else ready.push(u);
+  }
+  ready.sort((a,b)=>power.get(b)-power.get(a));
+  const leader=ready[0];
+  if(!leader) return;
+  const capped=game.config.growthLimit&&p.growthLevel>=game.config.growthLimit;
+  const worlds=capped?[]:game.planets.filter(w=>w.integrity&&known(p.id,w)&&edgeDistance(w)>=env.gas);
+  const grid=new Sectors(1750);
+  if(worlds.length>80) for(const w of worlds) grid.add(w);
+  const enemyGrid=new Sectors(800);
+  for(const enemy of enemies) enemyGrid.add(enemy);
+  const ctx={p,env,enemies,power,dps,ready,leader,worlds,grid,enemyGrid,center,reserved:new Map()};
+  const collector=crate&&growthSafe(crate,env)&&growthNearest(crate,ready.filter(u=>dist(u,crate)<1800));
+  const squad=ready.filter(u=>u!==collector);
+  const scout=squad.length>=(p.civ===4?2:4)&&game.config.visibility==='hidden'&&!p.tech.galactic_vision?squad.at(-1):null;
+  const hunters=squad.length>=3?squad.slice(1,1+Math.floor(squad.length/3)):[];
+  const bossGroup=boss?squad.filter(u=>dist(u,boss)<1250&&!enemies.some(e=>dist(u,e)<Math.max(760,visionRadius(u)))):[];
+  const challenge=boss&&growthSafe(boss,env)&&growthCanFightBoss(boss,bossGroup,dps);
+  for(const u of ready) {
+    const foe=growthNearest(u,enemies);
+    const distance=foe?dist(u,foe):Infinity;
+    const hunt=hunters.includes(u)||capped||!worlds.length||p.civ===1;
+    if(boss&&dist(u,boss)<900&&!challenge) {
+      growthEscape(u,boss,env,'avoidBoss',1300);continue;
+    }
+    if(distance<Math.max(760,visionRadius(u))) {
+      growthEngage(u,foe,ctx);continue;
+    }
+    if(!foe) delete u.rallySince;
+    if(u===collector) {growthRoute(u,crate,env,'collect');continue;}
+    if(challenge&&bossGroup.includes(u)) {
+      growthRoute(u,boss,env,'boss',{type:'attack',target:boss.id,intent:'boss'});continue;
+    }
+    if(u===scout) {growthScout(u,ctx);continue;}
+    if(foe&&hunt&&(capped||!worlds.length||distance<(p.civ===1?2600:1800))) {
+      const ratio=power.get(u)/Math.max(1,power.get(foe));
+      if(ratio>=1.65) {growthEngage(u,foe,ctx);continue;}
+      if(capped||!worlds.length) {
+        // Close as a group, then reassess before committing at contact range.
+        const rally=u!==leader&&dist(u,leader)>600;
+        growthRoute(u,rally?leader:foe,env,rally?'regroup':'hunt');continue;
+      }
+    }
+    if(u!==leader&&dist(u,leader)>1300&&!hunters.includes(u)&&!capped&&worlds.length) {
+      growthRoute(u,leader,env,'regroup');continue;
+    }
+    growthFarm(u,ctx);
+  }
+}

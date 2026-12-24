@@ -1072,25 +1072,6 @@ function growthAction(owner,{choice,ships=[],bulk=false}) {
   p.attributePoints-=spend;
   return true;
 }
-function growComputerFleet(p) {
-  const fleet=growthFleet(p.id);
-  if(!fleet.length) return;
-  const first=fleet[0];
-  const key=(p.attributes.warp||0)<Math.min(4,Math.floor(p.growthLevel/3))?'warp':
-    ['power','hull','rate','critical','shield','regen','sight','drive','range','warp'].find(k=>(p.attributes[k]||0)<GROWTH_RANKS);
-  if(p.attributePoints) {
-    const boost=key&&(!growthCanClone(p.id)||fleet.length>=3&&((p.battle.shipsBuilt||0)+sum(Object.values(p.attributes)))%3===0);
-    growthAction(p.id,{choice:boost?key:'clone',ships:[first.id]});
-  }
-  if(fleet.length<4) return;
-  for(const kind of GROWTH_CLASSES.slice(0,-1)) {
-    const pair=fleet.filter(u=>u.kind===kind);
-    if(pair.length>=2) {
-      growthAction(p.id,{choice:'merge',ships:[pair[0].id,pair[1].id]});
-      break;
-    }
-  }
-}
 function awardGrowth(player,xp) {
   const limit=game.config.growthLimit,prior=player.growthLevel;
   player.totalXP=(player.totalXP||0)+xp;
@@ -1193,56 +1174,12 @@ function bombard(ship,order,dt) {
   }
   finish(ship);
 }
-function growthAI(p) {
-  growComputerFleet(p);
-  const gas=gasInset();
-  p.aiNext=game.time+1.4+p.id*.07;
-  const enemies=game.units.filter(u=>alive(u)&&hostile(p.id,u.owner));
-  const boss=game.meteors.find(m=>m.boss&&alive(m));
-  for(const ship of unitsOf(p.id)) {
-    if(!alive(ship)) continue;
-    if(gas&&edgeDistance(ship)<gas+game.size*.015) {
-      if(!ship.current?.escapeGas) command(ship,{type:'move',x:game.size/2,y:game.size*(.5-.45*gasOffset()),escapeGas:true});
-      continue;
-    }
-    const crate=game.space?.crate;
-    if(crate&&dist(ship,crate)<1250&&edgeDistance(crate)>gas) {
-      if(!ship.current?.collecting) command(ship,{type:'move',x:crate.x,y:crate.y,collecting:true});
-      continue;
-    }
-    if(ship.current?.type==='attack'&&alive(at(ship.current.target))) continue;
-    if(boss&&dist(ship,boss)<1200&&p.growthLevel>=10) {
-      command(ship,{type:'attack',target:boss.id});continue;
-    }
-    const target=enemies.find(u=>dist(u,ship)<visionRadius(ship)&&visibleEntity(p.id,u));
-    if(target) {command(ship,{type:'attack',target:target.id});continue;}
-    if(ship.current?.type==='bombard'&&planetAt(ship.current.planet)?.integrity) continue;
-    let best=null,cost=Infinity;
-    if(!game.config.growthLimit||p.growthLevel<game.config.growthLimit) {
-      for(const w of game.planets) {
-        if(!w.integrity||gas&&edgeDistance(w)<gas) continue;
-        const score=dist(ship,w)+w.integrity*12/(UNIT[ship.kind].attack*growthDamage(ship));
-        if(score<cost) {best=w;cost=score;}
-      }
-    }
-    if(best) command(ship,{type:'bombard',planet:best.id,cycle:best.cycle||0});
-    else if(enemies.length) {
-      const foe=enemies.find(u=>visibleEntity(p.id,u));
-      if(foe) command(ship,{type:'attack',target:foe.id});
-      else if(!ship.current&&game.planets.length) {
-        const scout=game.planets[(ship.id+Math.floor(game.time/2))%game.planets.length];
-        command(ship,{type:'attackMove',x:scout.x,y:scout.y});
-      }
-    }
-  }
-}
-
 // Match time drives both the authoritative simulation and the client overlay.
 const growthGasStart=()=>Math.max(180,60*game.config.growthPeace);
 const GROWTH_WAVES=8, GROWTH_STEP=60;
 // Even steps advance, odd steps hold. Derive both from simulation time for LAN and saves.
-function growthFront(start) {
-  const elapsed=game.time-start;
+function growthFront(start,time=game.time) {
+  const elapsed=time-start;
   const step=Math.floor(elapsed/GROWTH_STEP);
   if(elapsed<0) return {progress:0,left:-elapsed};
   if(step>=2*GROWTH_WAVES-1) return {progress:1,left:0};
