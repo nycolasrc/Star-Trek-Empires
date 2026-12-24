@@ -1,1 +1,1 @@
-Cliente Windows · Um contador vermelho ao lado de Verificar atualizações mostra quantas versões estão pendentes.
+Cliente Windows · A barra de rolagem de Novidades agora acompanha as cores do cliente.
