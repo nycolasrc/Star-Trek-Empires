@@ -33,7 +33,6 @@ function showPage(page) {
   $('home').hidden=page!=='home';$('lan').hidden=page!=='lan';$('lobby').hidden=page!=='lobby';$('library').hidden=!['shortcuts','guide','civs','tech','settings','campaign','load','exit'].includes(page);
   $('continueGame').disabled=!savedGameAvailable()&&!game;
   if(page==='lobby') {
-    lobby.centerStarts=DEFAULTS.centerStarts;
     renderLobby();
   }
   if(!$('library').hidden) showLibrary(page);
@@ -284,6 +283,7 @@ function launchGame(missionIndex=null) {
   const host=active.find(row=>row.control==='human');
   if(options.victory==='conquest'&&active.every(row=>row===host||host.team>0&&row.team===host.team)) options.victory='sandbox';
   createGame(options,roster,mission);
+  if(!mission) game.setup={options:{...lobby,seed:options.seed},slots:slots.map(row=>({...row}))};
   openOperation(false);
 }
 function downloadBlob(content,mime,name) {

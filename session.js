@@ -73,12 +73,38 @@ async function restartMatch(button) {
   const previous=game,oldRuntime=runtime;
   try {
     createGame({...previous.config},restartRoster(previous,me.id,civ),previous.mission);
+    if(previous.setup){
+      game.setup=previous.setup;
+      if(civ!==me.civ) game.setup.slots[me.id].civ=civ;
+    }
     accumulator=0;
     openOperation(false);
   } catch(error) {
     game=previous;runtime=oldRuntime;
     showNoticeDialog('Não foi possível reiniciar',error.message);
   }
+}
+function returnToSetup(){
+  if(isLanGame()||game.mission) return;
+  game.cam={...view};game.savedRoutes=ui.routes;
+  const setup=game.setup;
+  lobby={...DEFAULTS,...(setup?.options||game.config),seed:game.config.seed};
+  slots=defaultSlots();
+  if(Array.isArray(setup?.slots)&&setup.slots.length===slots.length){
+    slots=slots.map((slot,id)=>({...slot,...setup.slots[id],id}));
+  }else{
+    // Older saves only contain the players that took part.
+    for(const slot of slots) slot.control='closed';
+    for(const p of game.players){
+      const slot=slots[p.id];
+      if(!slot) continue;
+      const color=slots.find(row=>row.colorId===COLORS.indexOf(p.color)+1);
+      if(color) [slot.colorId,color.colorId]=[color.colorId,slot.colorId];
+      Object.assign(slot,{name:p.name,civ:p.civ,team:p.team,difficulty:p.difficulty,control:p.human?'human':'ai'});
+    }
+  }
+  $('modal').close();
+  showPage('lobby');
 }
 function gameMenu() {
   closeOrbitSettings();closeQuick();hideDrawer();
@@ -88,11 +114,13 @@ function gameMenu() {
     cmd('dialog:restart','Reiniciar')+cmd('dialog:restartCiv','Reiniciar com outra civilização')+'</div>';
   const saves=networked?'':'<div class="match-menu-files cmd-grid">'+cmd('dialog:save','Salvar neste navegador')+
     cmd('dialog:export','Exportar salvamento','Arquivo JSON')+cmd('dialog:import','Importar salvamento','Arquivo JSON')+'</div>';
+  const setup=networked||game.mission?'':'<div class="cmd-grid" style="grid-template-columns:1fr">'+
+    cmd('dialog:setup','Voltar às configurações da partida')+'</div>';
   const navigation=networked?cmd('dialog:leaveLan','Sair da partida'):cmd('dialog:menu','Menu principal');
   dialog('<section class="match-menu"><header class="match-menu-heading"><h2 id="matchMenuHeading">'+
     (networked?'Partida LAN':'Menu da partida')+'</h2><p><span>'+identity+'</span><time datetime="PT'+Math.floor(game.time)+'S" title="Tempo de partida">'+
     clockLabel(game.time)+'</time></p></header><div class="match-menu-actions">'+
-    '<div class="match-menu-resume cmd-grid">'+cmd('dialog:close',networked?'Voltar à partida':'Retomar partida')+'</div>'+restarts+saves+
+    '<div class="match-menu-resume cmd-grid">'+cmd('dialog:close',networked?'Voltar à partida':'Retomar partida')+'</div>'+restarts+setup+saves+
     '<div class="match-menu-navigation cmd-grid">'+navigation+cmd('dialog:guide','Controles')+'</div></div></section>');
   $('modal').setAttribute('aria-labelledby','matchMenuHeading');
 }
@@ -530,6 +558,7 @@ $('modal').addEventListener('click',async event=>{
     case 'export':downloadBlob(await backgroundSnapshot(),'application/json','star-trek-empires-'+game.config.seed.replace(/[^a-zA-Z0-9_-]/g,'-')+'.json');break;
     case 'import':$('importSave').click();break;
     case 'leaveLan':leaveLan();break;
+    case 'setup':returnToSetup();break;
     case 'menu':
       game.cam={...view};game.savedRoutes=ui.routes;
       $('modal').close();showPage('home');break;
