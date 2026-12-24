@@ -8,6 +8,13 @@ async function launch(mode) {
     page.setDefaultTimeout(15000);
     await page.waitForSelector('#solo');
     page.on("pageerror",e=>console.error(e.message));
+    if(mode==='solo') {
+      await page.click('[data-panel=news]');
+      const history=page.locator('#history');
+      assert.equal(await history.evaluate(el=>getComputedStyle(el,'::-webkit-scrollbar-track').backgroundColor),'rgb(16, 39, 60)');
+      assert(await history.evaluate(el=>{el.scrollTop=100;return el.scrollTop>0;}));
+      await page.click('#news [data-close]');
+    }
     await page.click('[data-panel=tools]');
     await page.click('#verify');
     await page.locator('#status').filter({hasText:'Integridade verificada'}).waitFor({timeout:22000});

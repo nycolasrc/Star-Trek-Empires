@@ -143,8 +143,8 @@ async function install() {
     send({state:'validating',message:'Verificando e aplicando os arquivos…'});
     current=library.activate(envelope,job,current);
     pending=null;
-    version();
-    send({state:'done',message:'Jogo atualizado para v'+m.version+'. Tudo pronto para jogar.'});
+    // Reload the activated launcher so its styles and scripts match the displayed version.
+    await launchMenu('Jogo atualizado para v'+m.version+'. Tudo pronto para jogar.');
   } catch(error) {
     diagnostic('install',error);
     try {fs.rmSync(userFile('restart.pending'),{force:true});} catch {}

@@ -1,1 +1,1 @@
-Cliente Windows · A barra de rolagem de Novidades agora acompanha as cores do cliente.
+Cliente Windows · O menu recarrega após a atualização para aplicar imediatamente o tema da barra de Novidades.
