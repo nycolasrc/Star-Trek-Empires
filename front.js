@@ -138,7 +138,7 @@ function lobbyRules(settings,prefix='opt-') {
     ['solarStorms','Tempestades solares','Desativam os escudos de naves na área por 18 s.'],
     ['meteorRain','Chuva de meteoros','Cinco meteoros por chuva, independente da regra de meteoros isolados.'],
     ['supernova','Supernova','Evacue o setor marcado em 25 s para evitar dano de 65% do casco máximo.'],
-    ['growthBoss','Chefes espaciais','Três chefes móveis se alternam. Ganhe de 1.200 a 2.000 XP na taxa normal.'],
+    ['growthBoss','Chefes espaciais','Três chefes adaptativos se alternam. Mudam de fase com 70% e 30% de vida. Ganhe de 1.200 a 2.000 XP na taxa normal.'],
     ['growthCrates','Caixas de suprimentos','Aproxime-se para obter XP, reparos ou um ponto de atributo.'],
     ['growthLegendary','Planetas lendários','Níveis 16 a 20. Cerca de um a cada 200 planetas, com pelo menos um por mapa. Não recebem propriedades especiais.'],
     ['growthSpecial','Planetas especiais','Cerca de 15% dos planetas recebem uma de nove propriedades. Os planetas iniciais ficam protegidos. Colapsados podem gerar buracos negros temporários.'],

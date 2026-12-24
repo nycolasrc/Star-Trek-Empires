@@ -533,6 +533,12 @@ function advanceSpace(dt) {
     s.nova={x:(Math.floor(p.x/side)+.5)*side,y:(Math.floor(p.y/side)+.5)*side,r:side/2,end:t+25};
     spaceNotice('Supernova em '+sectorName(s.nova)+' · Evacue o setor em 25 s');
   }
+  const flare=s.helioNova;
+  if(flare&&t>=flare.end) {
+    for(const u of game.units) if(alive(u)&&dist(u,flare)<=flare.r) spaceHit(u,u.maxHp*.65);
+    runtime.effects.push({type:'impact',x:flare.x,y:flare.y,time:t,size:flare.r,style:'#ff9865'});
+    delete s.helioNova;
+  }
   const nova=s.nova;
   if(nova&&t>=nova.end) {
     for(const u of game.units) if(alive(u)&&Math.max(Math.abs(u.x-nova.x),Math.abs(u.y-nova.y))<=nova.r)
@@ -550,9 +556,9 @@ function advanceSpace(dt) {
     s.nextBoss=t+360;
     const form=s.nextForm||0, profile=BOSS_FORMS[form];
     s.nextForm=(form+1)%BOSS_FORMS.length;
-    const pos=spaceSite(125,s.fields,true),hp=profile.hp+Math.floor(t/300)*2200;
+    const pos=spaceSite(125,s.fields,true),{hp,damage}=bossStats(profile);
     Object.assign(addMeteor(2,pos,0,game.size),{boss:true,form,r:105,hp,maxHp:hp,speed:profile.speed,
-      damage:profile.damage,attackAt:t+3,specialAt:t+6});
+      damage,phase:1,attackAt:t+3,specialAt:t+6});
     spaceNotice(profile.name+' · '+profile.skill+' · '+sectorName(pos));
   }
   if(!s.fields.length&&!s.crate&&!c.solarStorms) return;
@@ -618,28 +624,130 @@ function driftSpace(m,dt,speed) {
   }
   m.x=q.x;m.y=q.y;
 }
+const BOSS_SKILLS=[
+  ['Disparos múltiplos','Drones auxiliares','Rajada de mísseis'],
+  ['Roubo de vida','Investida','Tentáculos imobilizantes'],
+  ['Pulso solar','Raios solares rotativos','Supernova ao morrer']
+];
+const bossPhase=m=>Math.max(m.phase||1,m.hp<=m.maxHp*.30?3:m.hp<=m.maxHp*.70?2:1);
+const bossSkill=m=>BOSS_SKILLS[m.form||0][bossPhase(m)-1];
+function growthShipPower(u) {
+  const d=UNIT[u.kind],p=faction(u.owner);
+  const dps=d.attack*growthDamage(u)*growthFireRate(u)*(p.civ===1?1.1:1)*
+    (legacyGrowthTrait(p,1)?1.15:1)*(1+.02*(u.boosts.critical||0))/d.fire;
+  return Math.sqrt((u.hp+u.shield)*dps);
+}
+function bossStats(profile) {
+  const fleets=new Map(game.players.filter(p=>!p.defeated).map(p=>[p.id,0]));
+  for(const u of game.units) if(u.boosts&&alive(u)&&fleets.has(u.owner))
+    fleets.set(u.owner,fleets.get(u.owner)+growthShipPower(u));
+  let count=0,level=0,power=0;
+  for(const [id,value] of fleets) if(value>0) {
+    count++;level+=faction(id).growthLevel;power+=value;
+  }
+  const n=Math.max(1,count);
+  // One basic escort is about 62 power. Logarithmic scaling limits extreme fleets.
+  const strength=Math.log2(1+power/n/250);
+  const progression=Math.log2(1+level/n/15);
+  const scale=1+.32*strength+.25*progression+.075*(n-1)+.12*(game.config.growthRate-1);
+  const base=profile.hp+Math.floor(game.time/300)*2200;
+  return {hp:Math.round(base*scale),damage:Math.round(profile.damage*Math.sqrt(scale))};
+}
+function bossShot(m,u,amount,origin=m,kind='laser') {
+  const dealt=Math.min(u.hp+u.shield,amount);
+  spaceHit(u,amount);
+  runtime.effects.push({type:'shot',x:origin.x,y:origin.y,toX:u.x,toY:u.y,time:game.time,style:bossProfile(m).color,kind});
+  return dealt;
+}
+function dronePosition(m,i) {
+  const a=game.time*1.5+i*TAU/3;
+  return {x:m.x+Math.cos(a)*285,y:m.y+Math.sin(a)*285};
+}
+const solarAngle=m=>(game.time-m.rayStart)*1.3;
+function advanceBossSkills(m,dt) {
+  const t=game.time;
+  if(m.volley&&t>=m.volley.end) {
+    for(const point of m.volley.points) {
+      for(const u of game.units) if(alive(u)&&dist(point,u)<=point.r&&arenaClear(game.arena,point,u))
+        spaceHit(u,m.damage*.85);
+      runtime.effects.push({type:'impact',x:point.x,y:point.y,size:point.r,time:t,style:'#ff8860'});
+    }
+    delete m.volley;
+  }
+  if(m.rayStart+4>t) {
+    const a=solarAngle(m),c=Math.cos(a),s=Math.sin(a);
+    for(const u of game.units) {
+      if(!alive(u)||dist(m,u)>740) continue;
+      const x=u.x-m.x,y=u.y-m.y;
+      if(Math.min(Math.abs(x*c+y*s),Math.abs(y*c-x*s))<=18+u.r&&arenaClear(game.arena,m,u))
+        spaceHit(u,m.damage*dt*2);
+    }
+  }
+  const rush=m.rush;
+  if(!rush) return false;
+  if(t<rush.start) return true;
+  const d=dist(m,rush),fraction=Math.min(1,dt*850/Math.max(d,.01));
+  const next={x:m.x+(rush.x-m.x)*fraction,y:m.y+(rush.y-m.y)*fraction};
+  if(!arenaClear(game.arena,m,next)) {delete m.rush;return false;}
+  Object.assign(m,next);
+  for(const u of game.units) if(alive(u)&&dist(m,u)<=m.r+u.r&&!rush.hit.includes(u.id)&&arenaClear(game.arena,m,u)) {
+    rush.hit.push(u.id);
+    spaceHit(u,m.damage*1.6);
+  }
+  if(fraction===1||d<1) delete m.rush;
+  return true;
+}
 function bossAttack(m,dt) {
-  const profile=bossProfile(m),t=game.time;
-  driftSpace(m,dt,profile.speed);
+  const profile=bossProfile(m),t=game.time,phase=bossPhase(m);
+  if(phase>(m.phase||1)) {
+    if(phase===3) delete m.rush;
+    m.specialAt=t;
+    m.attackAt=Math.min(t,m.attackAt);
+    spaceNotice(profile.name+' · Fase '+phase+(phase===3?' · Enfurecido':'')+' · '+bossSkill(m));
+  }
+  m.phase=phase;
+  if(!advanceBossSkills(m,dt)) driftSpace(m,dt,profile.speed);
   if(m.attackAt>t) return;
-  m.attackAt=t+1.2;
+  m.attackAt=t+(phase===3?.8:1.2);
   const targets=game.units.filter(u=>alive(u)&&dist(m,u)<=740&&arenaClear(game.arena,m,u))
     .sort((a,b)=>dist(m,a)-dist(m,b));
   if(!targets.length) return;
-  const fire=(u,dmg)=>{
-    const before=u.hp+u.shield;
-    spaceHit(u,dmg);
-    runtime.effects.push({type:'shot',x:m.x,y:m.y,toX:u.x,toY:u.y,time:t,style:profile.color,kind:'laser'});
-    return Math.min(before,dmg);
-  };
-  const dealt=fire(targets[0],m.damage);
+  const dealt=bossShot(m,targets[0],m.damage);
   if(m.form===1) m.hp=Math.min(m.maxHp,m.hp+Math.round(dealt*.65));
-  else if(!(m.specialAt>t)){
-    if(m.form===2){
+  const fleet=targets.filter(alive);
+  if(!fleet.length) return;
+  if(m.form===0||m.form==null) {
+    for(const u of targets.slice(1,4)) bossShot(m,u,m.damage);
+    if(phase>=2&&!(m.dronesUntil>t)) m.dronesUntil=t+12;
+    const survivors=fleet.filter(alive);
+    if(survivors.length&&m.dronesUntil>t) for(let i=0;i<3;i++) {
+      const u=survivors[i%survivors.length];
+      if(u&&alive(u)) bossShot(m,u,m.damage*.22,dronePosition(m,i));
+    }
+    if(phase===3&&!(m.specialAt>t)) {
+      const points=fleet.filter(alive).slice(0,3).map(u=>({x:u.x,y:u.y,r:165}));
+      if(points.length) {
+        while(points.length<3) points.push({...points[0],x:points[0].x+(points.length===1?210:-210)});
+        m.volley={points,end:t+2.5};
+      }
+      m.specialAt=t+7;
+    }
+  } else if(m.form===1&&phase>=2&&!(m.specialAt>t)) {
+    if(phase===2) {
+      const {x,y}=fleet.at(-1);
+      m.rush={x,y,start:t+1.2,hit:[]};
+    } else {
+      for(const u of fleet.slice(0,3)) {
+        cancelWarp(u);u.snaredUntil=t+2.5;u.snaredBy=m.id;
+      }
+    }
+    m.specialAt=t+7;
+  } else if(m.form===2&&!(m.specialAt>t)) {
+    if(phase===1) {
       m.pulseAt=t;
-      for(const u of targets) if(alive(u)&&dist(m,u)<=480) fire(u,85);
-    }else for(const u of targets.slice(1,4)) fire(u,m.damage);
-    m.specialAt=t+(m.form===2?8:4);
+      for(const u of fleet) if(dist(m,u)<=480) bossShot(m,u,m.damage*1.18);
+    } else m.rayStart=t;
+    m.specialAt=t+(phase===3?5:8);
   }
 }
 function growthTrait(p,id) {

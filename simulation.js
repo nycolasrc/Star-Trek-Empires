@@ -1369,7 +1369,7 @@ function updateFlightFormations(dt) {
   const groups=new Map();
   for(const unit of game.units) {
     const id=unit.current?.formation;
-    if(id===undefined||!alive(unit)||!shipOperational(unit)) continue;
+    if(id===undefined||unit.snaredUntil>game.time||!alive(unit)||!shipOperational(unit)) continue;
     if(!groups.has(id)) groups.set(id,[]);
     groups.get(id).push(unit);
   }
@@ -3554,6 +3554,13 @@ function updateUnit(unit,dt,formation=null) {
   }
   const p=faction(unit.owner);
   const def=UNIT[unit.kind];
+  if(unit.snaredUntil>game.time) {
+    cancelWarp(unit);unit.travelSpeed=0;
+    recover(unit,dt);
+    const target=at(unit.snaredBy);
+    if(alive(target)) fireAt(unit,target,dt);
+    return;
+  }
   if(!formation?.translation) updateWarp(unit,dt);
   recover(unit,dt);
   if(unit.cloak) {

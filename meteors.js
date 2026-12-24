@@ -54,6 +54,10 @@ function scheduleMeteor() {
 function destroyMeteor(meteor,attacker=null) {
   if(meteor.rewarded) return;
   meteor.rewarded=true;
+  if(meteor.boss&&meteor.form===2) {
+    game.space.helioNova={x:meteor.x,y:meteor.y,r:850,end:game.time+10};
+    spaceNotice('Hélio · Supernova em '+sectorName(meteor)+' · Evacue em 10 s!');
+  }
   if(attacker&&game.config.victory==='growth') {
     const p=faction(attacker.owner);
     const xp=meteorXP(meteor);

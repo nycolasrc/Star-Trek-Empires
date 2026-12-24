@@ -435,7 +435,7 @@ function validSnapshot(candidate) {
       !['portal','cloud','hole'].includes(f.kind))||
       s.fields.filter(f=>f.kind==='portal').length!==(candidate.config.wormholes?2:0)||
       s.fields.some((f,i)=>(f.kind==='portal')!==(Boolean(candidate.config.wormholes)&&i<2))||
-      s.crate&&!validField(s.crate)||[s.nova,s.storm].some(f=>f&&(!validField(f)||!Number.isFinite(f.end)))) return false;
+      s.crate&&!validField(s.crate)||[s.nova,s.helioNova,s.storm].some(f=>f&&(!validField(f)||!Number.isFinite(f.end)))) return false;
   }
   const meteorLimit=(candidate.config.victory==='horde'?HORDE_METEOR_LIMIT:3)+
     (candidate.config.meteorRain?5:0)+(candidate.config.growthBoss?1:0);

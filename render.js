@@ -400,7 +400,7 @@ function drawSpace(ctx,x,y,scale,mini=false) {
   const k=mini?1:1/view.zoom;
   ctx.save();
   ctx.translate(x,y);
-  for(const f of [...s.fields,s.crate&&{...s.crate,kind:'crate'},s.storm&&{...s.storm,kind:'storm'},s.nova&&{...s.nova,kind:'nova'}]) {
+  for(const f of [...s.fields,s.crate&&{...s.crate,kind:'crate'},s.storm&&{...s.storm,kind:'storm'},s.nova&&{...s.nova,kind:'nova'},s.helioNova&&{...s.helioNova,kind:'nova',helio:true}]) {
     if(!f||(mini&&!miniVisible(f.kind))) continue;
     const [color,label]={
       cloud:['#ad92ff','Nebulosa'],hole:['#ff9e67','Buraco negro'],portal:['#66eaff','Portal'],
@@ -409,7 +409,10 @@ function drawSpace(ctx,x,y,scale,mini=false) {
     const r=Math.max(f.r*scale,(mini?3:7)*k);
     ctx.save();ctx.translate(f.x*scale,f.y*scale);
     ctx.strokeStyle=color;ctx.lineWidth=1.5*k;
-    if(!mini&&cosmicField(ctx,f.kind,r,k)) { /* sprite */ }
+    if(f.helio) {
+      ctx.fillStyle='#ff471e30';circle(ctx,0,0,r);ctx.fill();ctx.stroke();
+      circle(ctx,0,0,r*clamp((f.end-game.time)/10,0,1));ctx.stroke();
+    } else if(!mini&&cosmicField(ctx,f.kind,r,k)) { /* sprite */ }
     else if(f.kind==='nova') {
       ctx.fillStyle=color+'30';ctx.fillRect(-r,-r,2*r,2*r);ctx.strokeRect(-r,-r,2*r,2*r);
     } else if(f.kind==='crate') {

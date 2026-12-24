@@ -846,7 +846,7 @@ function starPanel(star) {
     '<span>Por satélite a cada pulso</span>'+stellarResourceList(satellitePulseYield(profile,human()))+'</div></div></div>';
 }
 function meteorPanel(meteor) {
-  if(meteor.boss) return '<h3>'+bossProfile(meteor).name+'</h3><p>Chefe espacial · '+number(meteor.hp)+' / '+meteor.maxHp+' HP</p><p>'+bossProfile(meteor).skill+' · Alcance 740 · '+meteor.damage+' de dano · '+meteorXP(meteor)+' XP</p>';
+  if(meteor.boss) return '<h3>'+bossProfile(meteor).name+'</h3><p>Chefe espacial · '+number(meteor.hp)+' / '+meteor.maxHp+' HP</p><p>'+'Fase '+bossPhase(meteor)+' · '+bossSkill(meteor)+' · Alcance 740 · '+meteor.damage+' de dano · '+meteorXP(meteor)+' XP</p>';
   const profile=METEORS[meteor.type];
   return '<div class="planet-info"><canvas id="meteorPortrait" width="64" height="64" aria-hidden="true"></canvas><div><h3>'+
     profile.name+'</h3><p>Risco de colisão</p><div class="facts"><span>Velocidade '+number(meteor.speed)+' u/s</span><span>Dano no impacto '+number(meteor.damage)+'</span>'+
@@ -862,8 +862,7 @@ function meteorCommands(entities) {
 function compareGrowth(owner,viewer) {
   const power=id=>game.units.reduce((sum,u)=>{
     if(u.owner!==id||!alive(u)||!u.boosts||!visibleEntity(viewer,u)) return sum;
-    const d=UNIT[u.kind];
-    return sum+Math.sqrt((u.hp+u.shield)*d.attack*growthDamage(u)*growthFireRate(u)*(faction(id).civ===1?1.1:1)*(legacyGrowthTrait(faction(id),1)?1.15:1)*(1+.02*(u.boosts.critical||0))/d.fire);
+    return sum+growthShipPower(u);
   },0);
   const a=Math.round(power(viewer)),b=Math.round(power(owner));
   return '<p title="Estimativa por resistência atual e dano por segundo das naves detectadas" style="color:'+(a>=b?'#79e4bd':'#ff9984')+'">Força · Você '+a+' × '+b+' rival visível</p>';
@@ -1714,6 +1713,7 @@ $('growthPanel').addEventListener('click',event=>{
 function growthRuleStatus() {
   const {growthGas,growthEdges,growthSectors}=game.config;
   const lines=[];
+  if(game.space?.helioNova) lines.push('<b style="color:#ff967f">Supernova de Hélio · Evacue em '+Math.max(0,Math.ceil(game.space.helioNova.end-game.time))+' s</b>');
   if(human().exoticUntil>game.time) lines.push('Exótico · Dano +25% · '+Math.ceil(human().exoticUntil-game.time)+' s');
   if(human().fleetCombatUntil>game.time) lines.push('Em combate · Reparo por nível 5% (máx. 15%)');
   if(human().traitPoints){

@@ -92,8 +92,8 @@ function check(){
     game.time+=7;
     bossAttack(enemy,.05);
     assert.ok(dist(origin,enemy)>0);
-    assert.equal(pilot.hp,1000-enemy.damage-(form===2?85:0));
-    assert.equal(wing.hp,1000-[52,0,85][form]);
+    assert.equal(pilot.hp,1000-enemy.damage-(form===2?enemy.damage*1.18:0));
+    assert.equal(wing.hp,1000-[enemy.damage,0,enemy.damage*1.18][form]);
     assert.equal(enemy.hp>enemy.maxHp-100,form===1);
     hitMeteor(pilot,enemy,1e6);
     total+=[1200,1600,2000][form];

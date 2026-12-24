@@ -13,12 +13,54 @@ function drawMeteorPing(ctx,x,y,step,meteor) {
 // Visual size and world picking are independent of combat reach.
 const bossDisplayRadius=meteor=>Math.max(meteor.r*2.4,10/view.zoom);
 
+function drawBossSkills(ctx,m,k) {
+  ctx.save();
+  const t=game.time;
+  if(m.dronesUntil>t) for(let i=0;i<3;i++) {
+    const d=dronePosition(m,i);
+    ctx.save();ctx.translate(d.x-m.x,d.y-m.y);ctx.rotate(t*1.5+i*TAU/3);
+    const r=Math.max(22,6*k);
+    ctx.fillStyle='#bd6cff';ctx.strokeStyle='#ffe5ff';ctx.lineWidth=k;
+    ctx.beginPath();ctx.moveTo(r,0);ctx.lineTo(-r,r*.8);ctx.lineTo(-r*.45,0);ctx.lineTo(-r,-r*.8);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.restore();
+  }
+  if(m.volley) for(const p of m.volley.points) {
+    const x=p.x-m.x,y=p.y-m.y,f=clamp(1-(m.volley.end-t)/2.5,0,1);
+    ctx.strokeStyle='#ff634a';ctx.lineWidth=2*k;ctx.fillStyle='#f8554335';
+    circle(ctx,x,y,p.r);ctx.fill();ctx.stroke();
+    circle(ctx,x,y,p.r*(1-f));ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x*f,y*f);ctx.lineTo(x*f*.82,y*f*.82);ctx.stroke();
+    ctx.fillStyle='#fff7c0';circle(ctx,x*f,y*f,4*k);ctx.fill();
+  }
+  if(m.rush) {
+    ctx.strokeStyle='#7cfff951';ctx.lineWidth=m.r*2;
+    ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(m.rush.x-m.x,m.rush.y-m.y);ctx.stroke();
+    ctx.strokeStyle='#83fff6';ctx.lineWidth=2*k;ctx.stroke();
+  }
+  if(m.form===1&&m.phase===3) for(const u of game.units) {
+    if(u.snaredBy!==m.id||!(u.snaredUntil>t)||!alive(u)||!visibleEntity(human().id,u)) continue;
+    const x=u.x-m.x,y=u.y-m.y,bend=65*Math.sin(t*6+u.id);
+    ctx.strokeStyle='#64efe4';ctx.lineWidth=3*k;ctx.beginPath();ctx.moveTo(0,0);
+    ctx.bezierCurveTo(x*.3+bend,y*.3-bend,x*.7-bend,y*.7+bend,x,y);ctx.stroke();
+    circle(ctx,x,y,u.r+6*k);ctx.stroke();
+  }
+  if(m.rayStart+4>t) {
+    ctx.rotate(solarAngle(m));
+    ctx.beginPath();ctx.moveTo(-740,0);ctx.lineTo(740,0);ctx.moveTo(0,-740);ctx.lineTo(0,740);
+    ctx.lineWidth=36;ctx.strokeStyle='#ff8f388a';ctx.stroke();
+    ctx.lineWidth=Math.max(6,2*k);ctx.strokeStyle='#fff6a3';ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawMeteors(ctx,thin,[left,top,right,bottom]) {
   for(const meteor of game.meteors) {
-    if(!alive(meteor)||meteor.x<left-285||meteor.y<top-285||meteor.x>right+285||meteor.y>bottom+285) continue;
+    const pad=meteor.boss?1200:285;
+    if(!alive(meteor)||meteor.x<left-pad||meteor.y<top-pad||meteor.x>right+pad||meteor.y>bottom+pad) continue;
     if(meteor.boss) {
       const k=1/view.zoom,r=bossDisplayRadius(meteor),bar=clamp(r*1.2,106*k,240*k);
       ctx.save();ctx.translate(meteor.x,meteor.y);
+      drawBossSkills(ctx,meteor,k);
       const profile=bossProfile(meteor),age=game.time-meteor.pulseAt;
       if(age>=0&&age<.7){
         ctx.save();ctx.globalAlpha=1-age/.7;
@@ -30,7 +72,9 @@ function drawMeteors(ctx,thin,[left,top,right,bottom]) {
       }
       ctx.fillStyle=profile.color;
       ctx.font='bold '+13*k+'px sans-serif';ctx.textAlign='center';
-      ctx.fillText(profile.name,0,-r-12*k);
+      const phase=bossPhase(meteor);
+      if(phase===3) ctx.fillStyle='#ff856e';
+      ctx.fillText(profile.name+' · '+(phase===3?'III · Enfurecido':phase===2?'II':'I'),0,-r-12*k);
       ctx.fillStyle='#4a2c43';ctx.fillRect(-bar/2,-r-8*k,bar,4*k);
       ctx.fillStyle='#ff7464';ctx.fillRect(-bar/2,-r-8*k,bar*meteor.hp/meteor.maxHp,4*k);
       ctx.restore();continue;
