@@ -27,9 +27,14 @@ function scheduleMeteor() {
   const first=game.meteorCount===0;
   const roll=randomState(game);
   const type=first||roll<.43?0:roll<.80?1:2;
-  const owner=first||randomState(game)<.46?human():players[Math.floor(randomState(game)*players.length)];
+  const growth=game.config.victory==='growth';
+  const owner=growth?players[Math.floor(randomState(game)*players.length)]:
+    first||randomState(game)<.46?human():players[Math.floor(randomState(game)*players.length)];
   if(!owner) return;
-  const origin=buildingsOf(owner.id).find(b=>alive(b)&&b.kind==='base')||owner;
+  const ships=growth?growthFleet(owner.id):null;
+  const origin=growth?ships[Math.floor(randomState(game)*ships.length)]:
+    buildingsOf(owner.id).find(b=>alive(b)&&b.kind==='base')||owner;
+  if(!origin) return;
   const angle=randomState(game)*TAU;
   const dx=Math.cos(angle),dy=Math.sin(angle);
   const offset=(first?96:42)+randomState(game)*(first?145:245);
@@ -75,8 +80,8 @@ function collisionTime(from,to,targetFrom,targetTo,radius) {
 }
 function impactPlanet(meteor,planet) {
   const planetLoss=METEORS[meteor.type].planetLoss*(meteor.planetLossScale??1);
-  const hadReserves=planet.reserves.some(amount=>amount>0);
-  planet.reserves=planet.reserves.map(amount=>{
+  const hadReserves=game.config.victory!=='growth'&&planet.reserves.some(amount=>amount>0);
+  if(hadReserves) planet.reserves=planet.reserves.map(amount=>{
     const remaining=amount*(1-planetLoss);
     return remaining<=.001?0:remaining;
   });
@@ -115,6 +120,7 @@ function advanceMeteors(dt,previousPositions) {
     const planets=runtime.staticGrid.box(Math.min(from.x,to.x)-planetMargin,Math.min(from.y,to.y)-planetMargin,
       Math.max(from.x,to.x)+planetMargin,Math.max(from.y,to.y)+planetMargin);
     for(const planet of planets) {
+      if(planet.integrity===0) continue;
       const time=collisionTime(from,to,planet,planet,planet.r+meteor.r);
       if(time===null) continue;
       const contact=-1-planet.id;

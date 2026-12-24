@@ -133,6 +133,7 @@ function lobbyRules(settings,prefix='opt-') {
     ['instantProduction','Produção instantânea','Construções, naves e pesquisas são concluídas assim que a ordem é aceita. Os custos e requisitos continuam valendo.'],
     ['noHangars','População sem hangares','Todos começam com o teto populacional configurado, sem precisar construir hangares.'],
     ['cheats','Cheats','Ativa o botão de +'+number(CHEAT_RESOURCE_AMOUNT)+' de cada recurso na barra superior.'],
+    ['growthMeteors','Meteoros','Meteoros passam perto das frotas e podem ser interceptados por naves armadas.'],
     ['growthEdges','Revelar pelas bordas','Após 1 min, a visão avança até o centro em 8 etapas de 60 s, com pausas de 60 s.'],
     ['growthGas','Gás tóxico','Após 3 min e encerrada a proteção, o gás avança 8 vezes por 60 s, com pausas de 60 s. Fora dela, perde-se 2% do casco máximo por segundo.'],
     ['growthSectors','Revelar setores aleatórios','A cada minuto, um setor aleatório se revela do centro aos cantos em 10 segundos, sem repetir.'],

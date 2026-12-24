@@ -1,1 +1,1 @@
-No Crescimento, um setor aleatório se revela a cada minuto. Uma onda circular leva 10 segundos para alcançar os cantos.
+Ative Meteoros nas regras do Crescimento para desviar ou interceptar meteoros com sua frota.

@@ -9,6 +9,24 @@ function check(){
       [0,1].map(id=>({id,team:id+1,civ:id,name:'C'+id,colorId:id+1,difficulty:1,control:'human'})));
   }
   start();
+  game.nextMeteor=0;
+  tick(.05);
+  assert.equal(game.meteorCount,0);
+  start({growthMeteors:true,meteors:false});
+  assert.equal(game.buildings.length,0);
+  game.nextMeteor=0;
+  tick(.05);
+  assert.equal(game.meteorCount,1);
+  const w=game.planets[0],hp=w.integrity;
+  w.integrity=0;
+  const m=addMeteor(0,w,0,500);
+  advanceMeteors(.05,new Map());
+  assert.ok(alive(m));
+  w.integrity=hp;
+  impactPlanet(m,w);
+  assert.equal(w.integrity,hp);
+  assert.ok(!alive(m));
+  start();
   game.time=2000;
   assert.equal(gasInset(),0);
   assert.equal(growthReveal(),null);

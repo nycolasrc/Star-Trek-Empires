@@ -385,7 +385,7 @@ function createGame(config, slots, mission=null) {
   if(config.victory==='domination') config={...config,dominationRule:'survey'};
   const growth=config.victory==='growth';
   if(growth) config={...DEFAULTS,...config,stage:1,maxStage:1,initial:0,maxResearch:false,cheats:false,
-    instantProduction:false,locked:true,diplomacy:false,commerce:false,events:false,meteors:false,stars:false,
+    instantProduction:false,locked:true,diplomacy:false,commerce:false,events:false,meteors:config.growthMeteors===true,stars:false,
     noHangars:true,pop:config.growthFleet||Number.MAX_SAFE_INTEGER,peace:config.growthPeace||0};
   const generated=generateGalaxy(config,slots);
   const fogCells=Math.ceil(generated.size/FOG_SIZE);
