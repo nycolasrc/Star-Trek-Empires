@@ -2,7 +2,7 @@ const meteorPulse = meteor => prefs.motion?.5+.5*Math.sin(game.time*6.3+(meteor.
 
 function drawMeteorPing(ctx,x,y,step,meteor) {
   const bright=(renderTime+(meteor.seed%100)*.012)%1.2<.52;
-  const mark=(3+meteor.type)*step;
+  const mark=(meteor.boss?10:3+meteor.type)*step;
   ctx.strokeStyle=bright?'#ff8b67e6':'#ff8b6766';
   ctx.lineWidth=step;
   circle(ctx,x,y,mark+3*step);ctx.stroke();
@@ -13,6 +13,23 @@ function drawMeteorPing(ctx,x,y,step,meteor) {
 function drawMeteors(ctx,thin,[left,top,right,bottom]) {
   for(const meteor of game.meteors) {
     if(!alive(meteor)||meteor.x<left-285||meteor.y<top-285||meteor.x>right+285||meteor.y>bottom+285) continue;
+    if(meteor.boss) {
+      const k=1/view.zoom,r=Math.max(meteor.r,10*k);
+      ctx.save();ctx.translate(meteor.x,meteor.y);
+      ctx.fillStyle='#261636';ctx.strokeStyle='#fa9275';ctx.lineWidth=2*k;
+      for(let i=0;i<8;i++) {
+        ctx.rotate(TAU/8);
+        ctx.beginPath();ctx.moveTo(-r*.27,-r*.3);ctx.lineTo(0,-r);ctx.lineTo(r*.27,-r*.3);
+        ctx.closePath();ctx.fill();ctx.stroke();
+      }
+      ctx.fillStyle='#e65459';circle(ctx,0,0,.42*r);ctx.fill();ctx.stroke();
+      ctx.fillStyle='#fff2bd';circle(ctx,0,0,.19*r);ctx.fill();
+      ctx.font='bold '+13*k+'px sans-serif';ctx.textAlign='center';
+      ctx.fillText('Guardião de Órion',0,-r-12*k);
+      ctx.fillStyle='#4a2c43';ctx.fillRect(-53*k,-r-8*k,106*k,4*k);
+      ctx.fillStyle='#ff7464';ctx.fillRect(-53*k,-r-8*k,106*k*meteor.hp/meteor.maxHp,4*k);
+      ctx.restore();continue;
+    }
     if(thin) drawMeteorPing(ctx,meteor.x,meteor.y,1/view.zoom,meteor);
     else drawMeteor(ctx,meteor);
   }

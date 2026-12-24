@@ -1811,3 +1811,14 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
   #growthPanel section svg{display:none}
   #growthPanel section b{grid-column:1/-1}
 }
+
+#growthPanel [data-growth=critical] svg{color:#ffb36e}
+@media(min-width:1151px){
+  .lobby-rules .toggles{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+  .lobby-rules label{min-height:28px;padding:3px 5px}
+  .lobby-layout{grid-template-rows:min-content 1fr}
+}
+@container (max-width:810px){
+  #growthPanel section button{font-size:clamp(10px,1.75cqw,14px);column-gap:2px}
+  #growthPanel section svg{width:14px}
+}

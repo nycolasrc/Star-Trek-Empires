@@ -133,11 +133,20 @@ function lobbyRules(settings,prefix='opt-') {
     ['instantProduction','Produção instantânea','Construções, naves e pesquisas são concluídas assim que a ordem é aceita. Os custos e requisitos continuam valendo.'],
     ['noHangars','População sem hangares','Todos começam com o teto populacional configurado, sem precisar construir hangares.'],
     ['cheats','Cheats','Ativa o botão de +'+number(CHEAT_RESOURCE_AMOUNT)+' de cada recurso na barra superior.'],
+    ['nebulae','Nebulosas','Ocultam naves dentro da nuvem.'],
+    ['blackHoles','Buracos negros','Atraem e danificam naves próximas.'],
+    ['wormholes','Buracos de minhoca','Dois portais ligados. Atravesse para viajar. Recarga individual de 12 s.'],
+    ['solarStorms','Tempestades solares','Desativam os escudos de naves na área por 18 s.'],
+    ['meteorRain','Chuva de meteoros','Cinco meteoros por chuva, independente da regra de meteoros isolados.'],
+    ['supernova','Supernova','Evacue o setor marcado em 25 s para evitar dano de 65% do casco máximo.'],
+    ['growthBoss','Chefes espaciais','Destrua o Guardião de Órion para ganhar 500 XP na taxa normal.'],
+    ['growthCrates','Caixas de suprimentos','Aproxime-se para obter XP, reparos ou um ponto de atributo.'],
+    ['growthTraits','Bônus por civilização','Federação · escudos e visão. Klingons · dano. Borg · regeneração. Romulanos · evasão e camuflagem. Ferengi · XP planetário.'],
     ['growthMeteors','Meteoros','Meteoros passam perto das frotas e podem ser interceptados por naves armadas.'],
     ['growthEdges','Revelar pelas bordas','Após 1 min, a visão avança até o centro em 8 etapas de 60 s, com pausas de 60 s.'],
     ['growthGas','Gás tóxico','Após 3 min e encerrada a proteção, o gás avança 8 vezes por 60 s, com pausas de 60 s. Fora dela, perde-se 2% do casco máximo por segundo.'],
     ['growthSectors','Revelar setores aleatórios','A cada minuto, um setor aleatório se revela do centro aos cantos em 10 segundos, sem repetir.'],
-    ['maxResearch','Pesquisas no máximo','Todos começam no estágio máximo configurado, com as pesquisas disponíveis já concluídas. Com o mapa oculto, a Visão Galáctica ainda precisa ser pesquisada.']].filter(([key])=>key!=='centerStarts'||!['hollow','maze','realms'].includes(settings.shape)).filter(([key])=>settings.victory==='growth'?key==='vision'||key.startsWith('growth'):!key.startsWith('growth')).map(([key,label,description])=>
+    ['maxResearch','Pesquisas no máximo','Todos começam no estágio máximo configurado, com as pesquisas disponíveis já concluídas. Com o mapa oculto, a Visão Galáctica ainda precisa ser pesquisada.']].filter(([key])=>key!=='centerStarts'||!['hollow','maze','realms'].includes(settings.shape)).filter(([key])=>settings.victory==='growth'?['vision','nebulae','blackHoles','wormholes','solarStorms','meteorRain','supernova'].includes(key)||key.startsWith('growth'):!key.startsWith('growth')).map(([key,label,description])=>
     '<label'+(description?' title="'+safe(description)+'"':'')+'><input type="checkbox" id="'+prefix+key+'" data-key="'+key+'"'+
     (description?' aria-description="'+safe(description)+'"':'')+(settings[key]?' checked':'')+'><span>'+label+'</span></label>').join('')+'</div>'+
     '<p class="mode-help" aria-live="polite">'+VICTORY_HELP[settings.victory]+'</p>';

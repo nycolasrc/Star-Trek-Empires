@@ -69,6 +69,14 @@ function resultMetrics(metrics) {
 }
 function resultTabContent(tab,player) {
   const stats=player.battle??newBattleStats(player);
+  if(game.config.victory==='growth') {
+    if(tab==='economy') return resultMetrics([['Nível',player.growthLevel],['XP recebido',number(player.totalXP||0)],
+      ['Planetas destruídos',player.worldKills||0],['Sobrevivência',clockLabel(player.eliminatedAt??game.time)],
+      ['Caixas coletadas',player.crates||0],['Pontos disponíveis',player.attributePoints]]);
+    if(tab==='military') return resultMetrics([['Dano causado',number(player.combatScore||0)],['Abates',stats.shipsDestroyed],
+      ['Naves perdidas',stats.shipsLost],['Críticos',player.criticals||0],['Meteoros',player.meteorKills||0],['Chefes',player.bossKills||0]]);
+    return resultMetrics(Object.entries(GROWTH_BOOSTS).map(([key,label])=>[label.split(' +')[0],(player.attributes[key]||0)+'/10']));
+  }
   const research=Object.values(player.tech).filter(Boolean).length;
   if(tab==='economy') return resultMetrics([['Total entregue',number(player.totalDelivered)],
     ...RES.map((resource,index)=>[resource.name+' em estoque',stockLabel(player.bank[index])])])+
@@ -133,10 +141,13 @@ function revealResult() {
       reason='<p>A equipe vencedora pintou '+coverage+'% do mapa.</p>';
     }
   }
-  const tabs=Object.entries(resultTabs).map(([key,label])=>'<button type="button" role="tab" id="result-tab-'+key+
+  const growth=game.config.victory==='growth';
+  const winners=game.growthWinners||game.lanWinners;
+  if(growth&&winners?.length) reason='<p>Vitória de '+winners.map(id=>safe(faction(id).name)).join(', ')+'</p>';
+  const tabs=Object.entries(growth?{economy:'Evolução',military:'Combate',research:'Atributos'}:resultTabs).map(([key,label])=>'<button type="button" role="tab" id="result-tab-'+key+
     '" data-result-tab="'+key+'" aria-controls="resultStats">'+label+'</button>').join('');
   const actions=isLanGame()?cmd('dialog:leaveLan','Sair da partida'):cmd('dialog:menu','Menu principal')+
-    cmd('dialog:export','Exportar salvamento')+cmd('dialog:free','Continuar em modo livre');
+    cmd('dialog:export','Exportar salvamento')+(growth?(human().defeated&&!winners?cmd('dialog:watch','Assistir à partida'):''):cmd('dialog:free','Continuar em modo livre'));
   dialog('<section class="battle-result '+(game.result==='win'?'result-win':'result-defeat')+'"><header class="result-heading">'+
     '<div class="result-operation">Relatório da operação · '+clockLabel(game.time)+'</div>'+
     '<h2 id="resultHeading">'+(game.result==='win'?'Vitória':'Derrota')+'</h2>'+reason+'</header>'+
@@ -353,7 +364,18 @@ function validSnapshot(candidate) {
       lots.some(lot=>!lot||!ids.has(lot.owner)||lot.resource!==Number(resource)||
         !Number.isFinite(lot.amount)||!Number.isFinite(lot.remaining)||lot.remaining<0||lot.remaining>lot.amount||
         (lot.credited!==undefined&&(!Number.isFinite(lot.credited)||lot.credited<0||lot.credited>lot.amount+.001))))))) return false;
-  if(candidate.meteors!==undefined&&(!Array.isArray(candidate.meteors)||candidate.meteors.length>(candidate.config.victory==='horde'?HORDE_METEOR_LIMIT:3)||candidate.meteors.some(m=>
+  if(candidate.space) {
+    const s=candidate.space;
+    const validField=f=>f&&[f.x,f.y,f.r].every(Number.isFinite)&&f.r>0;
+    if(!Array.isArray(s.fields)||s.fields.length>16||s.fields.some(f=>!validField(f)||
+      !['portal','cloud','hole'].includes(f.kind))||
+      s.fields.filter(f=>f.kind==='portal').length!==(candidate.config.wormholes?2:0)||
+      s.fields.some((f,i)=>(f.kind==='portal')!==(Boolean(candidate.config.wormholes)&&i<2))||
+      s.crate&&!validField(s.crate)||[s.nova,s.storm].some(f=>f&&(!validField(f)||!Number.isFinite(f.end)))) return false;
+  }
+  const meteorLimit=(candidate.config.victory==='horde'?HORDE_METEOR_LIMIT:3)+
+    (candidate.config.meteorRain?5:0)+(candidate.config.growthBoss?1:0);
+  if(candidate.meteors!==undefined&&(!Array.isArray(candidate.meteors)||candidate.meteors.length>meteorLimit||candidate.meteors.some(m=>
     !m?.meteor||!METEORS[m.type]||!Array.isArray(m.contacts)||
     ![m.id,m.x,m.y,m.hp,m.maxHp,m.r,m.speed,m.damage,m.angle,m.remaining].every(Number.isFinite)))) return false;
   if(candidate.config.victory==='horde'&&(!Number.isInteger(candidate.hordeWave)||candidate.hordeWave<0||
@@ -472,6 +494,14 @@ $('modal').addEventListener('click',async event=>{
     case 'menu':
       game.cam={...view};game.savedRoutes=ui.routes;
       $('modal').close();showPage('home');break;
+    case 'watch': {
+      if(isLanGame()||!human().defeated||game.config.victory!=='growth'||game.growthWinners) break;
+      game.spectating=true;game.result=null;ui.paused=false;
+      $('modal').close();updateVision();refreshHud(true);
+      const ship=game.units.find(alive);
+      if(ship) focusPoint(ship);
+      break;
+    }
     case 'free':
       if(game.config.victory==='horde') game.meteors=game.meteors.filter(meteor=>!meteor.horde);
       if(game.config.victory==='paint') for(const unit of game.units) {

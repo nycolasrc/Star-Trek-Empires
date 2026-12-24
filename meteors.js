@@ -52,9 +52,19 @@ function scheduleMeteor() {
   }
 }
 function destroyMeteor(meteor,attacker=null) {
+  if(meteor.rewarded) return;
+  meteor.rewarded=true;
+  if(attacker&&game.config.victory==='growth') {
+    const p=faction(attacker.owner);
+    const xp=meteorXP(meteor);
+    const key=meteor.boss?'bossKills':'meteorKills';
+    p[key]=(p[key]||0)+1;
+    awardGrowth(p,xp);
+    notifyPlayer(p.id,(meteor.boss?'Guardião de Órion':METEORS[meteor.type].name)+' · +'+xp+' XP','survey',null);
+  }
   meteor.hp=0;
   runtime.effects.push({type:'explosion',meteor:true,x:meteor.x,y:meteor.y,time:game.time,style:'#ffbb8d',size:meteor.r*.82});
-  if(attacker&&faction(attacker.owner)?.human) {
+  if(game.config.victory!=='growth'&&attacker&&faction(attacker.owner)?.human) {
     notifyPlayer(attacker.owner,METEORS[meteor.type].name+' interceptado.','meteor','info');
   }
 }
@@ -96,6 +106,7 @@ function advanceMeteors(dt,previousPositions) {
   const impactables=[...game.buildings,...game.units];
   for(const meteor of game.meteors) {
     if(!alive(meteor)) continue;
+    if(meteor.boss) {bossAttack(meteor);continue;}
     const from={x:meteor.x,y:meteor.y};
     const travel=Math.min(meteor.remaining,meteor.speed*dt);
     const to={x:from.x+Math.cos(meteor.angle)*travel,y:from.y+Math.sin(meteor.angle)*travel};

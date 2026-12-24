@@ -465,6 +465,159 @@ function checkPaintNavigation(unit) {
 }
 
 // Crescimento. Planet IDs remain stable across destruction and renewal.
+// Independent clocks and deterministic placement. All coordinates are in world units.
+function spaceSite(radius,avoid=[],middle=false) {
+  let best=null,score=-Infinity;
+  for(let i=0;i<90;i++) {
+    const p={x:game.size*(.06+.88*randomState(game)),y:game.size*(.06+.88*randomState(game)),r:radius};
+    if(!arenaContains(game.arena,p,Math.min(80,radius))) continue;
+    const clearance=Math.min(...game.players.map(q=>dist(q,p)-450),...avoid.map(q=>dist(q,p)-q.r-radius),
+      ...game.stars.map(q=>dist(q,p)-q.r-120),...Array.from(runtime.staticGrid.box(p.x-450,p.y-450,p.x+450,p.y+450)).map(q=>dist(q,p)-q.r-90));
+    const value=Math.min(clearance,game.size*.14)-(middle?Math.hypot(p.x-game.size/2,p.y-game.size/2):0);
+    if(clearance>=0&&value>score) {score=value;best=p;}
+  }
+  return best||arenaProject(game.arena,{x:game.size/2,y:game.size/2});
+}
+function spaceNotice(message) {
+  for(const p of game.players) if(p.human) notifyPlayer(p.id,message,'info',null);
+}
+function initSpace() {
+  const c=game.config,g=c.victory==='growth';
+  if(!(c.nebulae||c.blackHoles||c.wormholes||c.solarStorms||c.meteorRain||c.supernova||
+       g&&(c.growthBoss||c.growthCrates))) return;
+  const s=game.space={fields:[],nextStorm:150,nextRain:120,nextNova:240,nextBoss:300,nextCrate:75};
+  const add=(kind,r)=>s.fields.push({...spaceSite(r,s.fields),kind,r});
+  if(c.wormholes) {add('portal',85);add('portal',85);}
+  if(c.blackHoles) for(let i=0;i<Math.min(4,1+c.size);i++) add('hole',310);
+  if(c.nebulae) for(let i=0;i<Math.min(10,3+c.size);i++) add('cloud',390);
+}
+function spaceHit(u,amount) {
+  const absorbed=Math.min(u.shield,amount);
+  u.shield-=absorbed;u.hp-=amount-absorbed;u.lastHit=game.time;
+  if(!alive(u)) destroy(u);
+}
+function advanceSpace(dt) {
+  const s=game.space,c=game.config,t=game.time;
+  if(!s) return;
+  const growth=c.victory==='growth';
+  if(c.meteorRain&&t>=s.nextRain) {
+    s.nextRain=t+210;
+    const ships=game.units.filter(alive);
+    const origin=ships[Math.floor(randomState(game)*ships.length)]||game.players[0];
+    const a=randomState(game)*TAU,dx=Math.cos(a),dy=Math.sin(a);
+    for(let i=-2;i<=2;i++) {
+      const length=1000+randomState(game)*500;
+      const start={x:origin.x-dx*length-dy*i*160,y:origin.y-dy*length+dx*i*160};
+      addMeteor(Math.abs(i)%2,start,a,length+1600);
+    }
+    spaceNotice('Chuva de meteoros · '+sectorName(origin));
+  }
+  if(c.solarStorms&&t>=s.nextStorm) {
+    s.nextStorm=t+180;
+    const u=game.units.filter(alive);
+    const p=u[Math.floor(randomState(game)*u.length)]||game.players[0];
+    s.storm={x:p.x,y:p.y,r:670,end:t+18};
+    spaceNotice('Tempestade solar · '+sectorName(p)+' · Escudos desativados por 18 s');
+  }
+  if(s.storm&&t>=s.storm.end) delete s.storm;
+  if(c.supernova&&t>=s.nextNova) {
+    s.nextNova=t+300;
+    const n=sectorCount(),side=game.size/n;
+    const ships=game.units.filter(alive),p=ships[Math.floor(randomState(game)*ships.length)]||game.players[0];
+    s.nova={x:(Math.floor(p.x/side)+.5)*side,y:(Math.floor(p.y/side)+.5)*side,r:side/2,end:t+25};
+    spaceNotice('Supernova em '+sectorName(s.nova)+' · Evacue o setor em 25 s');
+  }
+  const nova=s.nova;
+  if(nova&&t>=nova.end) {
+    for(const u of game.units) if(alive(u)&&Math.max(Math.abs(u.x-nova.x),Math.abs(u.y-nova.y))<=nova.r)
+      spaceHit(u,u.maxHp*.65);
+    runtime.effects.push({type:'impact',x:nova.x,y:nova.y,time:t,size:Math.min(600,nova.r),style:'#ff9865'});
+    delete s.nova;
+  }
+  if(growth&&c.growthCrates&&t>=s.nextCrate) {
+    s.nextCrate=t+100;
+    s.crate={...spaceSite(60,s.fields),r:75};
+    spaceNotice('Caixa de suprimentos · '+sectorName(s.crate));
+  }
+  if(growth&&c.growthBoss&&t>=s.nextBoss&&!game.meteors.some(m=>m.boss&&alive(m))) {
+    s.nextBoss=t+360;
+    const pos=spaceSite(95,s.fields,true),hp=3500+Math.floor(t/300)*1500;
+    Object.assign(addMeteor(2,pos,0,game.size),{boss:true,r:75,hp,maxHp:hp,speed:0,damage:36,attackAt:t+3});
+    spaceNotice('Chefe espacial · Guardião de Órion em '+sectorName(pos));
+  }
+  if(!s.fields.length&&!s.crate&&!c.solarStorms) return;
+  for(const u of game.units) {
+    if(!alive(u)) continue;
+    for(const f of s.fields) {
+      if(Math.abs(u.x-f.x)>f.r||Math.abs(u.y-f.y)>f.r) continue;
+      const d=dist(u,f);
+      if(d>f.r) continue;
+      if(f.kind==='portal'&&!(u.portalUntil>t)&&!u.current?.latched) {
+        const exit=s.fields[f===s.fields[0]?1:0];
+        cancelWarp(u);u.x=exit.x;u.y=exit.y;u.nav=null;u.portalUntil=t+12;
+        runtime.shipPoses.set(u.id,{x:u.x,y:u.y,angle:u.angle});
+        if(u.current?.type==='move'&&dist(u.current,f)<f.r+12) finish(u);
+        runtime.nextVision=0;
+        break;
+      }
+      if(f.kind==='hole') {
+        const pull=Math.min(1,dt*(32+90*(1-d/f.r))/Math.max(d,1));
+        const q={x:u.x+(f.x-u.x)*pull,y:u.y+(f.y-u.y)*pull};
+        if(arenaClear(game.arena,u,q)) {u.x=q.x;u.y=q.y;}
+        spaceHit(u,dt*u.maxHp*(d<100?.10:.02));
+        if(!alive(u)) break;
+      }
+    }
+    if(!alive(u)) continue;
+
+    if(growth&&s.crate&&dist(u,s.crate)<s.crate.r+u.r) {
+      delete s.crate;
+      const p=faction(u.owner);
+      p.crates=(p.crates||0)+1;
+      const gift=Math.floor(randomState(game)*3);
+      if(!gift) p.attributePoints++;
+      else if(gift===1) awardGrowth(p,60*c.growthRate);
+      else for(const ship of growthFleet(p.id)) {ship.hp=Math.min(ship.maxHp,ship.hp+ship.maxHp*.3);ship.shield=ship.maxShield;}
+      notifyPlayer(u.owner,'Suprimentos · '+['+1 ponto de atributo','+'+60*c.growthRate+' XP','Reparo de 30% e escudos restaurados'][gift],'survey',null);
+    }
+    if(s.storm&&dist(u,s.storm)<=s.storm.r) {
+      u.storedShield??=u.shield;
+      u.shield=0;
+    } else if(u.storedShield!=null) {
+      u.shield=Math.min(u.maxShield,u.storedShield);
+      delete u.storedShield;
+    }
+  }
+}
+function meteorXP(m) {return (m.boss?500:[15,35,75][m.type])*game.config.growthRate;}
+function bossAttack(m) {
+  if(m.attackAt>game.time) return;
+  m.attackAt=game.time+1.5;
+  let target=null,range=550;
+  for(const u of game.units) if(alive(u)&&dist(m,u)<range) {target=u;range=dist(m,u);}
+  if(!target) return;
+  spaceHit(target,m.damage);
+  runtime.effects.push({type:'shot',x:m.x,y:m.y,toX:target.x,toY:target.y,time:game.time,style:'#ff8860',kind:'laser'});
+}
+function growthTrait(p,id) {
+  return game.config.victory==='growth'&&game.config.growthTraits&&p?.civ===id;
+}
+function growthStrike(u,damage) {
+  if(u?.boosts?.critical&&randomState(game)<.02*u.boosts.critical) {
+    const p=faction(u.owner);
+    p.criticals=(p.criticals||0)+1;
+    return damage*2;
+  }
+  return damage;
+}
+function concealedFrom(owner,target) {
+  if(!game.space&&!game.config.growthTraits) return false;
+  if(!target||target.structure||target.meteor||owner===target.owner||target.owner==null||ally(owner,target.owner)||faction(owner)?.defeated&&faction(owner).tech.galactic_vision) return false;
+  const idle=target.boosts&&growthTrait(faction(target.owner),3)?outOfCombat(target):0;
+  if(idle>=12&&idle<20) return true;
+  return game.space?.fields.some(f=>f.kind==='cloud'&&dist(target,f)<f.r);
+}
+
 const GROWTH_WORLDS=[
   ['Microplaneta',100,10],['Planeta anão',200,20],['Rochoso',350,35],
   ['Árido',550,55],['Oceânico',850,90],['Terrestre',1300,145],
@@ -473,7 +626,7 @@ const GROWTH_WORLDS=[
   ['Gigante primordial',40000,6100],['Leviatã',60000,9400]
 ];
 const GROWTH_CLASSES=['frigate','tactical','cruiser','heavy','flagship'];
-const GROWTH_BOOSTS={hull:'Casco +25%',regen:'Regen. HP +0,2%/s',shield:'Escudo +25%',power:'Dano +20%',drive:'Impulso +15%',range:'Alcance +10%',rate:'Cadência +10%',sight:'Visão +10%'};
+const GROWTH_BOOSTS={critical:'Crítico +2%',hull:'Casco +25%',regen:'Regen. HP +0,2%/s',shield:'Escudo +25%',power:'Dano +20%',drive:'Impulso +15%',range:'Alcance +10%',rate:'Cadência +10%',sight:'Visão +10%'};
 const GROWTH_RANKS=10;
 function growthWorlds(planets) {
   const homes=new Map();
@@ -512,7 +665,7 @@ function growthShip(owner,x,y) {
 function growthStats(ship) {
   const base=unitState(ship.owner,ship.kind,ship.x,ship.y,ship.id),n=faction(ship.owner).growthLevel-1,b=ship.boosts;
   const hp=Math.round(base.maxHp*(1+.05*n+.25*(b.hull||0)));
-  const shield=Math.round(base.maxShield*(1+.04*n+.25*(b.shield||0)));
+  const shield=Math.round(base.maxShield*(growthTrait(faction(ship.owner),0)?1.15:1)*(1+.04*n+.25*(b.shield||0)));
   ship.hp=ship.hp/ship.maxHp*hp;
   ship.shield=ship.shield/ship.maxShield*shield;
   Object.assign(ship,{maxHp:hp,maxShield:shield,r:base.r});
@@ -533,6 +686,7 @@ function growthFleet(owner) {
 function growthAction(owner,{choice,ships=[],bulk=false}) {
   if(game.config.victory!=='growth'||typeof choice!=='string'||!Array.isArray(ships)) return false;
   const p=faction(owner),a=at(ships[0]),b=at(ships[1]);
+  if(p?.defeated) return false;
   const valid=u=>alive(u)&&u.owner===owner&&u.boosts;
   if(choice==='merge') {
     if(!valid(a)||!valid(b)||a===b||a.kind!==b.kind) return false;
@@ -583,7 +737,7 @@ function growComputerFleet(p) {
   const fleet=growthFleet(p.id);
   if(!fleet.length) return;
   const first=fleet[0];
-  const key=['power','hull','rate','shield','regen','sight','drive','range'].find(k=>(p.attributes[k]||0)<GROWTH_RANKS);
+  const key=['power','hull','rate','critical','shield','regen','sight','drive','range'].find(k=>(p.attributes[k]||0)<GROWTH_RANKS);
   if(p.attributePoints) {
     const boost=key&&(!growthCanClone(p.id)||fleet.length>=3&&((p.battle.shipsBuilt||0)+sum(Object.values(p.attributes)))%3===0);
     growthAction(p.id,{choice:boost?key:'clone',ships:[first.id]});
@@ -599,6 +753,7 @@ function growComputerFleet(p) {
 }
 function awardGrowth(player,xp) {
   const limit=game.config.growthLimit,prior=player.growthLevel;
+  player.totalXP=(player.totalXP||0)+xp;
   player.growthXP+=xp;
   while(!limit||player.growthLevel<limit) {
     const cost=growthCost(player.growthLevel);
@@ -616,7 +771,10 @@ function awardGrowth(player,xp) {
   }
   return gained;
 }
-function rewardGrowthKill(player,target) {
+function rewardGrowthKill(player,target,killer) {
+  if(growthTrait(player,2)&&killer) {
+    killer.hp=Math.min(killer.maxHp,killer.hp+.05*killer.maxHp);
+  }
   const tier=GROWTH_CLASSES.indexOf(target.kind);
   if(tier<0||player.growthLevel===game.config.growthLimit) return;
   // Each fusion represents two hulls of the previous tier.
@@ -639,7 +797,7 @@ function bombard(ship,order,dt) {
   ship.attackAt=game.time+def.fire/growthFireRate(ship);
   ship.lastFire=game.time;
   (w.hitBy??={})[ship.id]=true;
-  w.integrity=Math.max(0,w.integrity-def.attack*growthDamage(ship)*(p.civ===1?1.1:1));
+  w.integrity=Math.max(0,w.integrity-growthStrike(ship,def.attack*growthDamage(ship)*(p.civ===1?1.1:1)));
   runtime.effects.push({type:'shot',x:ship.x,y:ship.y,toX:w.x,toY:w.y,time:game.time,style:CIVS[p.civ].weapon,kind:def.damage});
   if(w.integrity) return;
   const participants=Object.keys(w.hitBy).map(id=>at(Number(id))).filter(alive);
@@ -650,10 +808,11 @@ function bombard(ship,order,dt) {
   const share=GROWTH_WORLDS[w.grade][2]*game.config.growthRate/owners.size;
   for(const owner of owners) {
     const player=faction(owner);
-    const points=awardGrowth(player,share);
+    const earned=share*(growthTrait(player,4)?1.15:1);
+    const points=awardGrowth(player,earned);
     player.worldKills=(player.worldKills||0)+1;
     const bonus=points?' · +'+points+(points===1?' ponto':' pontos')+' de atributo':'';
-    notifyPlayer(owner,w.name+' destruído · +'+Number(share.toFixed(2))+' XP'+bonus+'.','survey','planetDestroyed');
+    notifyPlayer(owner,w.name+' destruído · +'+Number(earned.toFixed(2))+' XP'+bonus+'.','survey','planetDestroyed');
   }
   runtime.effects.push({type:'impact',x:w.x,y:w.y,time:game.time,size:w.r,style:'#ffc374'});
   if(game.config.growthRenew) w.respawn=game.time+60*game.config.growthDelay;
@@ -671,13 +830,22 @@ function growthAI(p) {
   const gas=gasInset();
   p.aiNext=game.time+1.4+p.id*.07;
   const enemies=game.units.filter(u=>alive(u)&&hostile(p.id,u.owner));
+  const boss=game.meteors.find(m=>m.boss&&alive(m));
   for(const ship of unitsOf(p.id)) {
     if(!alive(ship)) continue;
     if(gas&&edgeDistance(ship)<gas+game.size*.015) {
       if(!ship.current?.escapeGas) command(ship,{type:'move',x:game.size/2,y:game.size*(.5-.45*gasOffset()),escapeGas:true});
       continue;
     }
+    const crate=game.space?.crate;
+    if(crate&&dist(ship,crate)<1250&&edgeDistance(crate)>gas) {
+      if(!ship.current?.collecting) command(ship,{type:'move',x:crate.x,y:crate.y,collecting:true});
+      continue;
+    }
     if(ship.current?.type==='attack'&&alive(at(ship.current.target))) continue;
+    if(boss&&dist(ship,boss)<1200&&p.growthLevel>=10) {
+      command(ship,{type:'attack',target:boss.id});continue;
+    }
     const target=enemies.find(u=>dist(u,ship)<visionRadius(ship)&&visibleEntity(p.id,u));
     if(target) {command(ship,{type:'attack',target:target.id});continue;}
     if(ship.current?.type==='bombard'&&planetAt(ship.current.planet)?.integrity) continue;

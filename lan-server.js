@@ -242,7 +242,7 @@ function publish(frame) {
     publishRecords(frame,'territory',game.territory);
     frame.paintVersion=game.paintVersion;
   }
-  frame.summary={time:game.time,sectorWave:engine.runtime().growthReveal?.wave??null,relations:{...game.relations},marketPrices:[...game.marketPrices],hazard:game.hazard,
+  frame.summary={time:game.time,space:game.space,sectorWave:engine.runtime().growthReveal?.wave??null,relations:{...game.relations},marketPrices:[...game.marketPrices],hazard:game.hazard,
     hazardUntil:game.hazardUntil,hordeWave:game.hordeWave,hordeWaveSize:game.hordeWaveSize,nextHorde:game.nextHorde,lanWinners:game.lanWinners||null,dominationWinner:game.dominationWinner??null,layout:runtime.layoutVersion,
     zones:game.zones,
     effects:runtime.effects.slice(),
@@ -277,7 +277,7 @@ function replicaEntity(entity,owner,visibleIds,engine) {
       cargoType=entity.cargoType;
     }
   }
-  return {id,owner:entity.owner,kind,x,y,r,angle,boosts:entity.boosts,structure,build,hp,maxHp,shield,maxShield,warp,travelSpeed,cloak,mode,openUntil,
+  return {id,owner:entity.owner,kind,x,y,r,angle,lastHit:entity.lastHit,lastFire:entity.lastFire,boosts:entity.boosts,structure,build,hp,maxHp,shield,maxShield,warp,travelSpeed,cloak,mode,openUntil,
     secondBeamTarget:visibleIds.has(entity.secondBeamTarget)?entity.secondBeamTarget:undefined,
     beamTarget:visibleIds.has(entity.beamTarget)?entity.beamTarget:undefined,
     bioStation:visibleIds.has(bioStation)?bioStation:undefined,wallLinks,wallGates,conversion,survey,current,drop,cargoType,

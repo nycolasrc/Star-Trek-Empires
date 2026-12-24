@@ -1,0 +1,50 @@
+const fs=require('node:fs');
+const assert=require('node:assert/strict');
+const source='data simulation stellar meteors walls game-modes ai lan-actions'.split(' ')
+  .map(name=>fs.readFileSync(name+'.js','utf8')).join('\n');
+new Function('assert',source+'\n('+check.toString()+')();')(assert);
+function check(){
+  const slots=[0,1,2,3,4].map(id=>({id,team:id+1,civ:id,name:'C'+id,colorId:id+1,difficulty:1,control:'human'}));
+  const options={...DEFAULTS,size:1,seed:'Orion',visibility:'full',victory:'growth',growthCrates:true,growthBoss:true,
+    blackHoles:true,nebulae:true,wormholes:true,solarStorms:true,supernova:true,meteorRain:true};
+  createGame(options,slots);
+  const shield=game.units[0].maxShield,sight=visionRadius(game.units[0]);
+  createGame({...options,growthTraits:true},slots);
+  const s=game.space,[a,b,c,d,e]=game.units;
+  assert.equal(a.maxShield,Math.round(shield*1.15));
+  assert.ok(visionRadius(a)>sight);
+  const move=(u,q)=>{u.x=q.x;u.y=q.y;};
+  move(a,s.fields[0]);advanceSpace(.05);assert.equal(dist(a,s.fields[1]),0);
+  advanceSpace(.05);assert.equal(dist(a,s.fields[1]),0);
+  move(a,s.fields.find(f=>f.kind==='cloud'));assert.equal(visibleEntity(1,a),false);
+  move(a,s.fields.find(f=>f.kind==='hole'));
+  const before=a.shield;
+  advanceSpace(.05);assert.ok(a.shield<before);
+  game.time=300;advanceSpace(.05);
+  assert.ok(s.nova&&s.storm&&s.crate);
+  assert.equal(game.meteors.length,6);
+  const boss=game.meteors.find(m=>m.boss);
+  hitMeteor(a,boss,1e6);
+  assert.equal(faction(0).totalXP,500);
+  const rock=game.meteors[0];
+  hitMeteor(a,rock,1e6);
+  assert.equal(faction(0).totalXP,500+meteorXP(rock));
+  move(e,s.crate);advanceSpace(.05);assert.equal(faction(4).crates,1);
+  faction(0).attributePoints=20;
+  assert.ok(growthAction(0,{choice:'critical',bulk:true,ships:[a.id]}));
+  assert.equal(a.boosts.critical,10);
+  for(let i=0;i<100;i++) growthStrike(a,10);
+  assert.ok(faction(0).criticals>0);
+  c.hp=c.maxHp/2;c.lastHit=game.time;
+  recover(c,1);assert.ok(c.hp>c.maxHp/2);
+  d.lastHit=game.time-13;d.lastFire=game.time-13;assert.ok(concealedFrom(1,d));
+  const w=game.planets[0];
+  move(e,w);w.integrity=1;e.attackAt=0;
+  const xp=faction(4).totalXP||0;
+  bombard(e,{planet:w.id,cycle:0},.05);
+  assert.ok(Math.abs(faction(4).totalXP-xp-GROWTH_WORLDS[w.grade][2]*1.15)<.001);
+  for(let i=0;i<20;i++) tick(.05);
+  createGame({...options,victory:'conquest'},slots);
+  game.time=301;tick(.05);
+  assert.ok(game.space.nova&&!game.space.crate&&!game.meteors.some(m=>m.boss));
+}

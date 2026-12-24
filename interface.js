@@ -843,17 +843,27 @@ function starPanel(star) {
     '<span>Por satélite a cada pulso</span>'+stellarResourceList(satellitePulseYield(profile,human()))+'</div></div></div>';
 }
 function meteorPanel(meteor) {
+  if(meteor.boss) return '<h3>Guardião de Órion</h3><p>Chefe espacial · '+number(meteor.hp)+' / '+meteor.maxHp+' HP</p><p>Alcance 550 · '+meteor.damage+' de dano · '+500*game.config.growthRate+' XP</p>';
   const profile=METEORS[meteor.type];
   return '<div class="planet-info"><canvas id="meteorPortrait" width="64" height="64" aria-hidden="true"></canvas><div><h3>'+
     profile.name+'</h3><p>Risco de colisão</p><div class="facts"><span>Velocidade '+number(meteor.speed)+' u/s</span><span>Dano no impacto '+number(meteor.damage)+'</span>'+
-    '<span>Perda das reservas planetárias '+Math.round(profile.planetLoss*100)+'%</span></div></div>'+
+    (game.config.victory==='growth'?'<span>Interceptação · '+meteorXP(meteor)+' XP</span>':'<span>Perda das reservas planetárias '+Math.round(profile.planetLoss*100)+'%</span>')+'</div></div>'+
     '<div class="reserves"><div class="reserve"><span><small>Integridade</small><b>'+number(meteor.hp)+' / '+meteor.maxHp+'</b></span>'+
     statsBar(meteor.hp/meteor.maxHp,'#ffba87')+'</div></div></div>';
 }
 function meteorCommands(entities) {
   const fleet=entities.filter(ship=>UNIT[ship.kind]?.attack);
-  return '<div class="cmd-grid">'+cmd('intercept','Interceptar meteoro',fleet.length?fleet.length+' na frota':'Selecione naves armadas',
+  return '<div class="cmd-grid">'+cmd('intercept',at(ui.meteor)?.boss?'Atacar chefe':'Interceptar meteoro',fleet.length?fleet.length+' na frota':'Selecione naves armadas',
     {hot:true,disabled:!fleet.length})+cmd('planetBack','Voltar à seleção')+'</div>';
+}
+function compareGrowth(owner,viewer) {
+  const power=id=>game.units.reduce((sum,u)=>{
+    if(u.owner!==id||!alive(u)||!u.boosts||!visibleEntity(viewer,u)) return sum;
+    const d=UNIT[u.kind];
+    return sum+Math.sqrt((u.hp+u.shield)*d.attack*growthDamage(u)*growthFireRate(u)*(faction(id).civ===1?1.1:1)*(growthTrait(faction(id),1)?1.15:1)*(1+.02*(u.boosts.critical||0))/d.fire);
+  },0);
+  const a=Math.round(power(viewer)),b=Math.round(power(owner));
+  return '<p title="Estimativa por resistência atual e dano por segundo das naves detectadas" style="color:'+(a>=b?'#79e4bd':'#ff9984')+'">Força · Você '+a+' × '+b+' rival visível</p>';
 }
 function foreignEntityPanel(entity,viewer) {
   const owner=faction(entity.owner),def=defFor(entity),civ=CIVS[owner.civ];
@@ -872,7 +882,7 @@ function foreignEntityPanel(entity,viewer) {
   return '<div class="planet-info"><canvas width="64" height="64" data-unit-icon="'+entity.id+'" aria-hidden="true"></canvas><div><h3>'+safe(name)+'</h3>'+
     '<p class="contact-owner"><span class="affiliation '+relation+'">'+label+'</span><span class="owner-name">'+safe(owner.name)+'</span>'+
     (team?'<span class="structure-team" style="--team-color:'+owner.color+'">Equipe '+team+'</span>':'')+'</p>'+
-    '<p>'+safe(civ.name+classification+intelligence)+'</p>'+status+'</div>'+
+    '<p>'+safe(civ.name+classification+intelligence)+'</p>'+(game.config.victory==='growth'&&relation==='enemy'?compareGrowth(owner.id,viewer):'')+status+'</div>'+
     '<div class="reserves"><div class="reserve"><span><small>Casco</small><b>'+number(entity.hp)+' / '+number(entity.maxHp)+'</b></span>'+
     statsBar(entity.hp/entity.maxHp)+'</div><div class="reserve"><span><small>Escudos</small><b>'+number(entity.shield)+' / '+number(entity.maxShield)+'</b></span>'+
     statsBar(entity.shield/Math.max(1,entity.maxShield),'#90c8f5')+'</div></div></div>';
@@ -903,7 +913,7 @@ function combatAlertPoint() {
   const alert=runtime.combatAlert;
   return alert&&game.time<alert.until?alert:null;
 }
-const meteorAlertTarget = () => (game.config.meteors||game.config.victory==='horde')?game.meteors.findLast(alive):null;
+const meteorAlertTarget = () => game.meteors.findLast(m=>alive(m)&&!m.boss);
 const threatSounds={combat:false,meteor:null};
 function reliefShip(job) {
   const idle=ship=>ship.kind==='apollo'&&alive(ship)&&!ship.current&&!ship.returnLoad;
@@ -1279,7 +1289,7 @@ function refreshHud(force=false) {
   const title=game.mission?.name||{conquest:'Conquista',domination:'Dominação por planetas',economy:'Supremacia econômica',science:'Supremacia científica',sandbox:'Partida livre'}[game.config.victory]||EXTRA_MODES.find(([id])=>id===game.config.victory)?.[1];
   const goal=game.mission?.goal||game.config.victory;
   if(goal==='growth') {
-    updateMarkup($('mission'),'<b>Crescimento</b> · '+count+' rivais<br>'+(treatyStatus||(p.tech.galactic_vision?'Frotas reveladas':game.config.growthRenew?'Planetas renováveis':'Planetas finitos'))+growthRuleStatus());
+    updateMarkup($('mission'),(p.defeated?'<b>Espectador</b> · ':'<b>Crescimento</b> · ')+count+' rivais<br>'+(treatyStatus||(p.tech.galactic_vision?'Frotas reveladas':game.config.growthRenew?'Planetas renováveis':'Planetas finitos'))+growthRuleStatus());
     return;
   }
   if(goal==='domination') {
@@ -1628,6 +1638,7 @@ function growthReadings(s) {
     '</span><span>Alcance '+number(combatRange(s))+'</span><span>Visão '+number(visionRadius(s))+'</span><span>Dobra '+formatWarpFactor(warpCapacity(s))+'</span></div>';
 }
 const growthSymbols={
+  critical:'M12 1L15 8L23 9L17 14L19 22L12 18L5 22L7 14L1 9L9 8Z',
   sight:'M1 12Q12-4 23 12Q12 28 1 12ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
   regen:'M4 8a9 9 0 1 1-1 7M4 3v6h6m2-1v8m-4-4h8',
   rate:'M2 5h8l5 4-5 4H2l5-4zM9 17h9m-2-4 5 4-5 4',
@@ -1659,6 +1670,10 @@ function growthStock(p) {
 }
 function growthPanel(p,fleet) {
   const panel=$('growthPanel'),points=p.attributePoints||0;
+  if(p.defeated) {
+    updateMarkup(panel,'<section><strong>Espectador</strong><p>'+game.players.filter(q=>!q.defeated).map(q=>safe(q.name)+' · Nv. '+q.growthLevel).join(' &nbsp; / &nbsp; ')+'</p></section>');
+    return;
+  }
   const selected=fleet.filter(u=>ui.selected.has(u.id));
   const ordered=selected.concat(fleet.filter(u=>!ui.selected.has(u.id)));
   const action=(key,label,enabled,ids=[],hint='')=>
@@ -1666,7 +1681,7 @@ function growthPanel(p,fleet) {
   const rows=Object.entries(GROWTH_BOOSTS).map(([key,label])=>{
     const rank=p.attributes?.[key]||0;
     const [name,bonus]=label.split(' +');
-    const hint=key==='sight'?'Campo de visão +10% por nível · Revela uma área maior sem alterar o alcance das armas':key==='regen'?'Regeneração de HP após 15 s sem disparar nem receber dano · '+((5+rank)/5).toLocaleString('pt-BR')+'% do casco máximo por segundo':
+    const hint=key==='critical'?'Acerto crítico · +2% de chance de dano dobrado por nível':key==='sight'?'Campo de visão +10% por nível · Revela uma área maior sem alterar o alcance das armas':key==='regen'?'Regeneração de HP após 15 s sem disparar nem receber dano · '+((5+rank)/5).toLocaleString('pt-BR')+'% do casco máximo por segundo':
       key==='rate'?'Velocidade de ataque +10%':label;
     return action(key,'<span>'+name+'</span><b>'+rank+'/'+GROWTH_RANKS+'</b><small>+'+bonus+'</small>',points&&rank<GROWTH_RANKS,[],hint+' · 1 ponto para toda a frota');
   }).join('');
@@ -1695,6 +1710,7 @@ $('growthPanel').addEventListener('click',event=>{
 function growthRuleStatus() {
   const {growthGas,growthEdges,growthSectors}=game.config;
   const lines=[];
+  if(game.config.growthTraits) lines.push(['Escudo +15% · Visão +10%','Dano naval +15%','Reparo +0,5%/s · Abate +5%','Evasão 10% · Camuflagem','XP planetário +15%'][human().civ]);
   function phase(label,start) {
     const f=growthFront(start);
     if(!f.wave) return label+' em '+clockLabel(Math.ceil(f.left));

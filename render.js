@@ -394,6 +394,50 @@ function animateMapPreview() {
   if(!state?.sample.zones?.length||!element.clientWidth||renderTime-state.paintedAt<1/16) return;
   paintMapPreview(element,state);
 }
+function drawSpace(ctx,x,y,scale,mini=false) {
+  const s=game.space;
+  if(!s) return;
+  const k=mini?1:1/view.zoom;
+  ctx.save();
+  ctx.translate(x,y);
+  for(const f of [...s.fields,s.crate&&{...s.crate,kind:'crate'},s.storm&&{...s.storm,kind:'storm'},s.nova&&{...s.nova,kind:'nova'}]) {
+    if(!f) continue;
+    const [color,label]={
+      cloud:['#ad92ff','Nebulosa'],hole:['#ff9e67','Buraco negro'],portal:['#66eaff','Portal'],
+      crate:['#6bf7ad','Suprimentos'],storm:['#ffd676','Tempestade solar'],nova:['#ff626e','Supernova']
+    }[f.kind];
+    const r=Math.max(f.r*scale,(mini?3:7)*k);
+    ctx.save();ctx.translate(f.x*scale,f.y*scale);
+    ctx.strokeStyle=color;ctx.lineWidth=1.5*k;
+    if(f.kind==='nova') {
+      ctx.fillStyle=color+'30';ctx.fillRect(-r,-r,2*r,2*r);ctx.strokeRect(-r,-r,2*r,2*r);
+    } else if(f.kind==='crate') {
+      ctx.fillStyle='#0c362e';ctx.fillRect(-r/2,-r/2,r,r);ctx.strokeRect(-r/2,-r/2,r,r);
+      ctx.fillStyle=color;ctx.fillRect(-r*.3,-r*.07,r*.6,r*.14);ctx.fillRect(-r*.07,-r*.3,r*.14,r*.6);
+    } else {
+      const glow=ctx.createRadialGradient(0,0,0,0,0,r);
+      glow.addColorStop(0,color+'68');glow.addColorStop(.66,color+'38');glow.addColorStop(1,color+'08');
+      ctx.fillStyle=glow;circle(ctx,0,0,r);ctx.fill();
+      if(f.kind==='hole'||f.kind==='portal') {
+        ctx.save();ctx.rotate(-.4);
+        for(let i=0;i<3;i++) {
+          ctx.beginPath();ctx.ellipse(0,0,r*(.44+i*.13),r*(.23+i*.095),0,0,TAU);ctx.stroke();
+        }
+        ctx.fillStyle=f.kind==='hole'?'#01010a':'#2282a5';circle(ctx,0,0,r*.32);ctx.fill();ctx.restore();
+      }
+      ctx.setLineDash([5*k,5*k]);circle(ctx,0,0,r);ctx.stroke();ctx.setLineDash([]);
+    }
+    if(!mini) {
+      ctx.font='bold '+13*k+'px sans-serif';ctx.textAlign='center';
+      const text=label+(f.end?' · '+Math.max(0,Math.ceil(f.end-game.time))+' s':'');
+      const pos=f.end?0:-r-6*k;
+      ctx.strokeStyle='#09101f';ctx.lineWidth=4*k;ctx.strokeText(text,0,pos);ctx.fillStyle=color;ctx.fillText(text,0,pos);
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 function drawArena(ctx,arena,project,width) {
   if(!arena) return;
   ctx.save();
@@ -548,6 +592,7 @@ function drawWorld() {
   drawPaintedTerritory(ctx,0,0,game.size,.26,[left,top,right,bottom]);
   drawCoordinates(ctx,left,top,right,bottom);
   drawSectors(ctx,0,0,game.size);
+  drawSpace(ctx,0,0,1);
   drawArena(ctx,game.arena,(x,y)=>[x*game.size,y*game.size],2/view.zoom);
   if(ui.worldStars) drawStellarBodies(ctx,thin,[left,top,right,bottom]);
   const wholeMap=left<=0&&top<=0&&right>=game.size&&bottom>=game.size;
@@ -2133,6 +2178,7 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
   drawPaintedTerritory(ctx,m.x,m.y,m.d,.54);
   drawGas(ctx,m.x,m.y,m.d,1);
   if(ui.miniGrid) drawSectors(ctx,m.x,m.y,m.d,true);
+  drawSpace(ctx,m.x,m.y,scale,true);
   drawArena(ctx,game.arena,(x,y)=>[m.x+x*m.d,m.y+y*m.d],1);
   drawCircuit(ctx,m.x,m.y,scale,1);
   const planetDots=new Set();

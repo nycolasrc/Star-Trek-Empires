@@ -441,6 +441,7 @@ function createGame(config, slots, mission=null) {
   if(config.victory==='zones') game.zones=generateCaptureZones(config,generated);
   countFleetUpkeep();
   rebuildSectors();
+  initSpace();
   updateVision();
   updateLogistics();
   return game;
@@ -679,7 +680,7 @@ function canMinePlanet(owner,planet) {
 function visionRadius(entity) {
   const p=faction(entity.owner);
   if(entity.kind==='watch') return WATCH_VISION_UPGRADES.findLast(([key])=>p.tech[key])?.[1]??BUILD.watch.vision;
-  return defFor(entity).vision*(1+.10*(entity.boosts?.sight||0))*(p.civ===0?1.15:1)*(p.tech.sensor?1.25:1)
+  return defFor(entity).vision*(growthTrait(p,0)?1.1:1)*(1+.10*(entity.boosts?.sight||0))*(p.civ===0?1.15:1)*(p.tech.sensor?1.25:1)
     *(p.civ===3&&UNIT[entity.kind]?.scan?1.12:1)*(entity.warp==='cruise'?.55:1);
 }
 function hasGalacticVision(owner) {
@@ -948,7 +949,7 @@ function fogCell(owner,i) {
   }
   return level;
 }
-const canDetectEntity=(owner,target)=>!target.cloak||ally(owner,target.owner)||detectsCloak(owner,target);
+const canDetectEntity=(owner,target)=>!concealedFrom(owner,target)&&(!target.cloak||ally(owner,target.owner)||detectsCloak(owner,target));
 function visibleEntity(owner,target) {
   return target.owner===owner||(game.config.vision&&ally(owner,target.owner))||
     (canDetectEntity(owner,target)&&fogAt(owner,target.x,target.y)===2);
@@ -2984,6 +2985,11 @@ function emergencyProtocol(base) {
 }
 function applyDamage(attacker,target,damage,kind) {
   if(!alive(target)) return;
+  if(attacker?.boosts) {
+    if(!target.meteor&&growthTrait(faction(target.owner),3)&&randomState(game)<.1) return;
+    if(!target.meteor&&growthTrait(faction(attacker.owner),1)) damage*=1.15;
+    damage=growthStrike(attacker,damage);
+  }
   if(target.meteor) {hitMeteor(attacker,target,damage);return;}
   const p=faction(target.owner);
   if(target.kind==='base') {
@@ -3029,7 +3035,7 @@ function applyDamage(attacker,target,damage,kind) {
   target.lastHit=game.time;
   if(target.hp<=0) {
     if(game.config.victory==='growth'&&attacker&&!target.structure&&hostile(attacker.owner,target.owner))
-      rewardGrowthKill(faction(attacker.owner),target);
+      rewardGrowthKill(faction(attacker.owner),target,attacker);
     if(attacker) faction(attacker.owner).battle[target.structure?'structuresDestroyed':'shipsDestroyed']++;
     destroy(target);
   }
@@ -3434,6 +3440,7 @@ function updateBuilding(building,dt) {
 function recover(entity,dt) {
   if(entity.boosts) {
     const idle=outOfCombat(entity);
+    if(growthTrait(faction(entity.owner),2)) entity.hp=Math.min(entity.maxHp,entity.hp+dt*.005*entity.maxHp);
     if(idle>=5) entity.shield=Math.min(entity.maxShield,entity.shield+dt*5*(1+.02*(faction(entity.owner).growthLevel-1)));
     if(idle>=15) entity.hp=Math.min(entity.maxHp,entity.hp+dt*(.01+.002*(entity.boosts?.regen||0))*entity.maxHp);
     return;
@@ -3652,6 +3659,10 @@ function updateVictory() {
       goal==='horde'?hordeCommandStation(other):ownsBase||canRebuild||military;
     if(survives) continue;
     other.defeated=true;
+    if(goal==='growth') {
+      other.eliminatedAt=game.time;
+
+    }
     if(goal==='sudden'||goal==='suddenBase') {
       for(const entity of [...game.units,...game.buildings]) if(entity.owner===other.id&&alive(entity)) destroy(entity,{announce:false});
       for(const player of game.config.lan?game.players:[p]) notifyPlayer(player.id,other.name+' perdeu a '+(goal==='suddenBase'?'Estação de Comando inicial':'Nave-mãe')+' e foi eliminado.','warn');
@@ -3665,9 +3676,18 @@ function updateVictory() {
   const remaining=game.players.filter(player=>!player.defeated);
   if(EXTRA_MODES.some(([id])=>id===goal)) {
     const winners=modeWinners(goal,remaining);
+    if(goal==='growth') for(const viewer of game.players) {
+      if(!viewer.human||!viewer.defeated||viewer.tech.galactic_vision||
+        remaining.some(q=>ally(viewer.id,q.id))) continue;
+      viewer.tech.galactic_vision=true;
+      for(const w of game.planets) viewer.knowledge[w.id]=Math.max(2,viewer.knowledge[w.id]||0);
+      runtime.knowledgeVersion++;
+      runtime.nextVision=0;
+    }
     if(game.config.lan) {
       if(winners) game.lanWinners=winners;
-    } else if(p.defeated||winners) {
+    } else if((p.defeated&&!game.spectating)||winners) {
+      if(goal==='growth') game.growthWinners=winners;
       game.result=winners?.includes(p.id)?'win':'defeat';
       if(typeof revealResult==='function') revealResult();
     }
@@ -3926,6 +3946,7 @@ function tick(dt) {
     if(game.config.victory==='paint'&&alive(unit)) checkPaintNavigation(unit);
   }
   advanceTowing(dt);
+  if(game.space) advanceSpace(dt);
   const painting=game.config.victory==='paint';
   const paintVersion=game.paintVersion;
   if(painting) paintShipTrails();
