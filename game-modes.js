@@ -669,7 +669,7 @@ const GROWTH_WORLDS=[
   ['Gigante primordial',40000,6100],['Leviatã',60000,9400]
 ];
 const GROWTH_CLASSES=['frigate','tactical','cruiser','heavy','flagship'];
-const GROWTH_BOOSTS={critical:'Crítico +2%',hull:'Casco +25%',regen:'Regen. HP +0,2%/s',shield:'Escudo +25%',power:'Dano +20%',drive:'Impulso +15%',range:'Alcance +10%',rate:'Cadência +10%',sight:'Visão +10%'};
+const GROWTH_BOOSTS={critical:'Crítico +2%',hull:'Casco +25%',regen:'Regen. HP +0,2%/s',shield:'Escudo +25%',power:'Dano +20%',drive:'Impulso +15%',warp:'Dobra +1',range:'Alcance +10%',rate:'Cadência +10%',sight:'Visão +10%'};
 const GROWTH_RANKS=10;
 const GROWTH_STARTS=[
   {shield:1,sight:1}, {power:1,rate:1}, {regen:2}, {drive:1,critical:1}, {drive:1,sight:1}
@@ -787,7 +787,8 @@ function growComputerFleet(p) {
   const fleet=growthFleet(p.id);
   if(!fleet.length) return;
   const first=fleet[0];
-  const key=['power','hull','rate','critical','shield','regen','sight','drive','range'].find(k=>(p.attributes[k]||0)<GROWTH_RANKS);
+  const key=(p.attributes.warp||0)<Math.min(4,Math.floor(p.growthLevel/3))?'warp':
+    ['power','hull','rate','critical','shield','regen','sight','drive','range','warp'].find(k=>(p.attributes[k]||0)<GROWTH_RANKS);
   if(p.attributePoints) {
     const boost=key&&(!growthCanClone(p.id)||fleet.length>=3&&((p.battle.shipsBuilt||0)+sum(Object.values(p.attributes)))%3===0);
     growthAction(p.id,{choice:boost?key:'clone',ships:[first.id]});

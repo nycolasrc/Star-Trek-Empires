@@ -1127,6 +1127,7 @@ function warpPreparation(tech,formation=false) {
   return seconds*(tech.ip05?.8:1);
 }
 function warpCapacity(unit) {
+  if(game.config.victory==='growth') return warpSpeedForFactor(clamp(unit.boosts?.warp||0,0,GROWTH_RANKS));
   const {tech}=faction(unit.owner),def=UNIT[unit.kind];
   if(def.tug) {
     const towing=unit.current?.type==='tow'&&unit.current.latched;
@@ -1140,12 +1141,14 @@ function warpSpeed(unit) {
   return Number.isFinite(unit.warpPreference)?Math.min(capacity,warpSpeedForFactor(clamp(unit.warpPreference,1,10))):capacity;
 }
 function warpUnlocked(owner) {
-  if(game.config.victory==='growth') return true;
+  if(game.config.victory==='growth') return (faction(owner).attributes.warp||0)>0;
   const {stage,tech}=faction(owner);
   return stage>=2&&Boolean(tech.warp);
 }
 const canWarp = unit => Boolean(UNIT[unit.kind]?.warpSpeed&&
   (unit.kind==='mothership'?game.config.victory==='sudden':warpUnlocked(unit.owner)));
+const autoWarpReady=unit=>unit.autoWarp&&canWarp(unit)&&
+  (game.config.victory!=='growth'||warpSpeed(unit)>unitSpeed(unit));
 const warpFactor = speed => clamp(10*speed/MAX_WARP_SPEED,0,10);
 function warpCrystalRate(speed,player) {
   if(game?.config?.victory==='growth') return 0;
@@ -1211,7 +1214,7 @@ function navigate(unit,goal,dt,stop=6,formation=null) {
     return false;
   }
   const {tech}=player;
-  if(!formation&&unit.warp==='idle'&&unit.autoWarp&&canWarp(unit)&&remaining>920&&game.time>=unit.warpReady&&
+  if(!formation&&unit.warp==='idle'&&autoWarpReady(unit)&&remaining>920&&game.time>=unit.warpReady&&
     player.bank[2]>=warpCrystalRate(warpSpeed(unit),player)*dt) {
     unit.warp='charge';
     unit.warpTime=warpPreparation(tech);
@@ -1306,7 +1309,7 @@ function planCombatFormation(ships,dt) {
   const distance=Math.hypot(remaining.x,remaining.y);
   const positions=new Map(ships.map(ship=>[ship.id,{x:ship.current.x-remaining.x,y:ship.current.y-remaining.y}]));
   const assembled=ships.every(ship=>dist(ship,positions.get(ship.id))<=4);
-  const ready=ships.every(ship=>ship.autoWarp&&canWarp(ship));
+  const ready=ships.every(ship=>autoWarpReady(ship));
   const warpLimit=ready?Math.min(...ships.map(ship=>warpSpeed(ship)*stellarSpeedFactor(ship))):0;
   const mayWarp=!pilot.current.formationAlign&&ready&&player.bank[2]>=warpCrystalRate(warpLimit,player)*dt*ships.length;
   let phase=mayWarp&&ships.every(ship=>ship.warp===pilot.warp)?pilot.warp:'idle';
@@ -1384,7 +1387,7 @@ function updateFlightFormations(dt) {
     if(ships.length===1&&!pending) continue;
     // Only synchronize jumps when the selected cruise speeds match.
     if(!pending&&ships.some(ship=>warpSpeed(ship)!==warpSpeed(ships[0]))&&
-      ships.some(ship=>ship.warp!=='idle'||dist(ship,ship.current)>920&&ship.autoWarp&&canWarp(ship))) continue;
+      ships.some(ship=>ship.warp!=='idle'||dist(ship,ship.current)>920&&autoWarpReady(ship))) continue;
     if(ships[0].current.formationStyle) {
       if(pending) {
         for(const ship of ships) cancelWarp(ship);
@@ -1400,7 +1403,7 @@ function updateFlightFormations(dt) {
     const span=140+28*Math.sqrt(ships.length);
     const center=fleetCenter(ships);
     const compact=ships.every(ship=>dist(ship,center)<=span);
-    const mayWarp=ships.every(ship=>ship.autoWarp&&canWarp(ship));
+    const mayWarp=ships.every(ship=>autoWarpReady(ship));
     const warpLimit=mayWarp?Math.min(...ships.map(ship=>warpSpeed(ship)*stellarSpeedFactor(ship))):0;
     // Ships that cannot make the same jump continue under their individual orders.
     if(!pending&&!compact) continue;

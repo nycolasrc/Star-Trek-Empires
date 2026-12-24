@@ -7,6 +7,27 @@ function check(){
   const start=(growthRenew=0)=>createGame({...DEFAULTS,victory:'growth',size:1,visibility:'full',seed:'Crescimento',growthRenew,growthDelay:1,growthPeace:0},
     [0,1].map(id=>({id,team:id+1,civ:id,name:'C'+id,colorId:id+1,difficulty:1,control:id?'ai':'human'})));
   start();
+  const pilot=game.units[0],owner0=faction(0);
+  for(const kind of GROWTH_CLASSES){
+    pilot.kind=kind;
+    assert.equal(warpCapacity(pilot),0);
+    assert.ok(!canWarp(pilot));
+  }
+  pilot.kind='frigate';
+  owner0.attributePoints=12;
+  assert.ok(applyLanAction(0,{type:'growth',choice:'warp'}));
+  assert.equal(warpSpeed(pilot),warpSpeedForFactor(1));
+  assert.ok(canWarp(pilot));
+  const wing=growthShip(0,pilot.x+50,pilot.y);
+  assert.equal(warpSpeed(wing),warpSpeed(pilot));
+  assert.ok(growthAction(0,{choice:'merge',ships:[pilot.id,wing.id]}));
+  assert.equal(warpSpeed(pilot),warpSpeedForFactor(1));
+  assert.ok(growthAction(0,{choice:'warp',bulk:true}));
+  assert.equal(owner0.attributePoints,2);
+  assert.equal(warpSpeed(pilot),MAX_WARP_SPEED);
+  assert.ok(!growthAction(0,{choice:'warp'}));
+  assert.equal(warpSpeed(game.units[1]),0);
+  start();
   const home=()=>game.planets.find(w=>w.startFor===0);
   const attack=(s,w)=>command(s,{type:'bombard',planet:w.id,cycle:w.cycle||0});
   const run=seconds=>{for(let i=0;i<20*seconds;i++) tick(.05);};

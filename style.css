@@ -1857,3 +1857,9 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 #bottomHud #miniFilters.filtered{color:var(--console-peach)}
 @container (max-width:260px){#homeCam span{display:none}}
 @container (max-width:210px){#bottomHud .minimap-panel .hud-title>span:first-child{display:none}}
+#growthPanel [data-growth=warp] svg{color:#ceb0ff}
+@container (max-width:540px){
+  #growthPanel section{gap:2px}
+  #growthPanel section small{font-size:10px}
+  #growthPanel section button{padding-inline:0;column-gap:1px}
+}

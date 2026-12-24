@@ -1638,6 +1638,7 @@ function growthReadings(s) {
     '</span><span>Alcance '+number(combatRange(s))+'</span><span>Visão '+number(visionRadius(s))+'</span><span>Dobra '+formatWarpFactor(warpCapacity(s))+'</span></div>';
 }
 const growthSymbols={
+  warp:'M2 7h7M1 12h10M2 17h7M9 3l8 9-8 9M15 3l8 9-8 9',
   critical:'M12 1L15 8L23 9L17 14L19 22L12 18L5 22L7 14L1 9L9 8Z',
   sight:'M1 12Q12-4 23 12Q12 28 1 12ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
   regen:'M4 8a9 9 0 1 1-1 7M4 3v6h6m2-1v8m-4-4h8',
@@ -1681,7 +1682,7 @@ function growthPanel(p,fleet) {
   const rows=Object.entries(GROWTH_BOOSTS).map(([key,label])=>{
     const rank=p.attributes?.[key]||0;
     const [name,bonus]=label.split(' +');
-    const hint=key==='critical'?'Acerto crítico · +2% de chance de dano dobrado por nível':key==='sight'?'Campo de visão +10% por nível · Revela uma área maior sem alterar o alcance das armas':key==='regen'?'Regeneração de HP após 15 s sem disparar nem receber dano · '+((5+rank)/5).toLocaleString('pt-BR')+'% do casco máximo por segundo':
+    const hint=key==='warp'?'Velocidade de dobra +1 por nível · Ativação automática em trajetos longos quando supera o impulso':key==='critical'?'Acerto crítico · +2% de chance de dano dobrado por nível':key==='sight'?'Campo de visão +10% por nível · Revela uma área maior sem alterar o alcance das armas':key==='regen'?'Regeneração de HP após 15 s sem disparar nem receber dano · '+((5+rank)/5).toLocaleString('pt-BR')+'% do casco máximo por segundo':
       key==='rate'?'Velocidade de ataque +10%':label;
     return action(key,'<span>'+name+'</span><b>'+rank+'/'+GROWTH_RANKS+'</b><small>+'+bonus+'</small>',points&&rank<GROWTH_RANKS,[],hint+' · 1 ponto para toda a frota');
   }).join('');
