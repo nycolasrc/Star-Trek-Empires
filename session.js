@@ -46,17 +46,53 @@ function refreshMarket(message) {
   }
   if(message!==undefined) content.querySelector('.market-status').textContent=message;
 }
+function restartPrompt(change) {
+  const networked=isLanGame();
+  if(networked&&!lan.canSave) return;
+  const me=human();
+  const choices=CIVS.map((c,i)=>[i,c.name]).filter(([i])=>i!==me.civ);
+  const field=change?'<label class="restart-civ">Nova civilização<select id="restartCiv">'+selectOptions(choices,choices[0][0])+'</select></label>':'';
+  dialog('<section class="match-menu"><header class="match-menu-heading"><h2 id="restartHeading">Reiniciar partida?</h2>'+
+    '<p>Mapa, regras e adversários serão mantidos.</p></header><div class="match-menu-actions">'+field+
+    '<p>'+(networked?'Todos voltarão ao início. O salvamento da sala será substituído.':'O progresso não salvo será perdido.')+'</p>'+
+    '<div class="match-menu-navigation cmd-grid">'+cmd('dialog:backMatch','Cancelar')+
+    cmd('dialog:confirmRestart',networked?'Reiniciar para todos':'Reiniciar')+'</div></div></section>');
+  $('modal').setAttribute('aria-labelledby','restartHeading');
+  ($('restartCiv')||$('modal').querySelector('[data-cmd="dialog:backMatch"]')).focus();
+}
+async function restartMatch(button) {
+  const me=human(),civ=$('restartCiv')?Number($('restartCiv').value):me.civ;
+  if(!Number.isInteger(civ)||!CIVS[civ]) return;
+  if(isLanGame()) {
+    if(!lan.canSave||button.disabled) return;
+    button.disabled=true;
+    try {await lanRequest('restart',{epoch:lan.epoch,civ});}
+    catch(error) {if(button.isConnected) showNoticeDialog('Não foi possível reiniciar',error.message);}
+    return;
+  }
+  const previous=game,oldRuntime=runtime;
+  try {
+    createGame({...previous.config},restartRoster(previous,me.id,civ),previous.mission);
+    accumulator=0;
+    openOperation(false);
+  } catch(error) {
+    game=previous;runtime=oldRuntime;
+    showNoticeDialog('Não foi possível reiniciar',error.message);
+  }
+}
 function gameMenu() {
   closeOrbitSettings();closeQuick();hideDrawer();
   const networked=isLanGame();
   const identity=networked?'Sala <b>'+safe(lan.code)+'</b>':'Semente <b>'+safe(game.config.seed)+'</b>';
+  const restarts=networked&&!lan.canSave?'':'<div class="match-menu-navigation match-restart cmd-grid">'+
+    cmd('dialog:restart','Reiniciar')+cmd('dialog:restartCiv','Reiniciar com outra civilização')+'</div>';
   const saves=networked?'':'<div class="match-menu-files cmd-grid">'+cmd('dialog:save','Salvar neste navegador')+
     cmd('dialog:export','Exportar salvamento','Arquivo JSON')+cmd('dialog:import','Importar salvamento','Arquivo JSON')+'</div>';
   const navigation=networked?cmd('dialog:leaveLan','Sair da partida'):cmd('dialog:menu','Menu principal');
   dialog('<section class="match-menu"><header class="match-menu-heading"><h2 id="matchMenuHeading">'+
     (networked?'Partida LAN':'Menu da partida')+'</h2><p><span>'+identity+'</span><time datetime="PT'+Math.floor(game.time)+'S" title="Tempo de partida">'+
     clockLabel(game.time)+'</time></p></header><div class="match-menu-actions">'+
-    '<div class="match-menu-resume cmd-grid">'+cmd('dialog:close',networked?'Voltar à partida':'Retomar partida')+'</div>'+saves+
+    '<div class="match-menu-resume cmd-grid">'+cmd('dialog:close',networked?'Voltar à partida':'Retomar partida')+'</div>'+restarts+saves+
     '<div class="match-menu-navigation cmd-grid">'+navigation+cmd('dialog:guide','Controles')+'</div></div></section>');
   $('modal').setAttribute('aria-labelledby','matchMenuHeading');
 }
@@ -475,6 +511,9 @@ $('modal').addEventListener('click',async event=>{
   const action=button.dataset.dialog||button.dataset.cmd?.split(':')[1];
   if(!action) return;
   switch(action) {
+    case 'restart':case 'restartCiv':restartPrompt(action==='restartCiv');break;
+    case 'backMatch':gameMenu();break;
+    case 'confirmRestart':await restartMatch(button);break;
     case 'resultSound':
       setSoundEnabled(!prefs.sound);
       button.textContent=prefs.sound?'Silenciar':'Ativar som';

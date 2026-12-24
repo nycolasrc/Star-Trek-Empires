@@ -207,7 +207,8 @@ function unpackLanFog(encoded,size) {
   return array;
 }
 function applyLanFrame(connection,frame) {
-  const opening=!connection.inMatch;
+  const restarted=connection.inMatch&&connection.epoch!==frame.epoch;
+  const opening=!connection.inMatch||restarted;
   const geo=frame.meta;
   if(opening&&!geo) throw Error('O servidor não enviou o mapa completo.');
   if(geo) connection.collections={};
@@ -237,7 +238,7 @@ function applyLanFrame(connection,frame) {
   }
   const {layout,effects,scanFlashes,...summary}=frame.summary;
   if(geo) {
-    connection.solo=opening?{game,runtime}:connection.solo;
+    connection.solo=!connection.inMatch?{game,runtime}:connection.solo;
     game={...geo,networkViewer:connection.id,groups:opening?{}:game.groups,markers:opening?[]:game.markers,
       logs:opening?[]:game.logs,camera:null,marketPrices:frame.summary.marketPrices};
   }
@@ -362,14 +363,14 @@ function submitLanAction(action) {
   connection.actions.push(action);
   if(connection.actions.length===1) queueMicrotask(()=>{
     const actions=connection.actions.splice(0);
-    const batch=++connection.batch;
+    const batch=++connection.batch,epoch=connection.epoch;
     connection.writing=connection.writing.then(async()=>{
       if(lan!==connection) return;
       let result;
-      try {result=await lanRequest('orders',{batch,actions},connection);}
+      try {result=await lanRequest('orders',{batch,actions,epoch},connection);}
       catch(error) {
         if(error.status||lan!==connection) throw error;
-        result=await lanRequest('orders',{batch,actions},connection);
+        result=await lanRequest('orders',{batch,actions,epoch},connection);
       }
       if(lan===connection&&result.rejected) toast('Uma ou mais ordens já não estão disponíveis.','warn');
     }).catch(()=>{if(lan===connection) toast('Não foi possível enviar a ordem LAN.','warn');});

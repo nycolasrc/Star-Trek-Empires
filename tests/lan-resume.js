@@ -38,6 +38,18 @@ async function run() {
   assert.equal(after.records.fog[0][0],guest.id);
   assert((await request('checkpoint',host)).resumed);
   assert(!(await request('state',guest)).paused);
+  const change={epoch:after.epoch,civ:3};
+  await request('restart',guest,change,403);
+  await request('restart',host,{...change,civ:99},400);
+  await request('restart',host,change);
+  const fresh=await request('state',guest,{since:after.version,epoch:after.epoch});
+  assert.notEqual(fresh.epoch,after.epoch);
+  assert.equal(fresh.records.players.find(([id])=>id===host.id)[1].civ,3);
+  assert.equal(fresh.records.players.find(([id])=>id===guest.id)[1].civ,
+    after.records.players.find(([id])=>id===guest.id)[1].civ);
+  await request('restart',host,change,409);
+  await request('orders',guest,{epoch:after.epoch,batch:1,actions:[]},409);
+  await request('orders',guest,{epoch:fresh.epoch,batch:1,actions:[]});
 }
 run().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{
   server?.close();fs.rmSync(dir,{recursive:true,force:true});

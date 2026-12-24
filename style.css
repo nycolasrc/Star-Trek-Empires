@@ -1822,3 +1822,7 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
   #growthPanel section button{font-size:clamp(10px,1.75cqw,14px);column-gap:2px}
   #growthPanel section svg{width:14px}
 }
+.match-menu .match-restart button{color:var(--console-blue);border-color:#526788}
+.restart-civ{display:grid;gap:6px;color:var(--console-gold)}
+.restart-civ select{width:100%;padding:8px;background:#201e33;color:#fff;border:1px solid #71668c;border-radius:5px}
+.match-menu [data-cmd="dialog:confirmRestart"]{color:var(--console-peach)}

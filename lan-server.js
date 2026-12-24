@@ -23,7 +23,7 @@ const REPLICA_HISTORY=240;
 const html=path.join(content,'meridiano-estelar.html');
 const core=new vm.Script(['data','simulation','stellar','meteors','walls','game-modes','ai','lan-actions']
   .map(name=>fs.readFileSync(path.join(content,name+'.js'),'utf8')).join('\n')+
-  '\nglobalThis.engine={restore:s=>{game=s;initRuntime();rebuildSectors();updateVision();updateLogistics();return game},flushWarpDiscovery,createGame,generateGalaxy,generateCaptureZones,moveMapPreviewPoint,startPlacements:START_PLACEMENTS,zoneLayouts:ZONE_LAYOUTS,tick,applyLanAction,ally,visibleEntity,fogAt,known,fogCellSize:FOG_SIZE,activeScanner,scanProgress,planetAt,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,unlimitedInitial:UNLIMITED_INITIAL,shapes:MAP_SHAPES.map(([id])=>id),mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
+  '\nglobalThis.engine={restore:s=>{game=s;initRuntime();rebuildSectors();updateVision();updateLogistics();return game},flushWarpDiscovery,createGame,restartRoster,generateGalaxy,generateCaptureZones,moveMapPreviewPoint,startPlacements:START_PLACEMENTS,zoneLayouts:ZONE_LAYOUTS,tick,applyLanAction,ally,visibleEntity,fogAt,known,fogCellSize:FOG_SIZE,activeScanner,scanProgress,planetAt,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,unlimitedInitial:UNLIMITED_INITIAL,shapes:MAP_SHAPES.map(([id])=>id),mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
 const template=vm.createContext();
 core.runInContext(template);
 const {defaults,colors,civilizations,teams,mapSizes,modeSettings,extraModes,startPlacements,zoneLayouts}=template.engine;
@@ -176,13 +176,13 @@ function recover(input,backup) {
   rooms.set(room.code,room);
   return room;
 }
-function startRoom(room,saved) {
-  if(room.match) return;
+function startRoom(room,saved,restart=null) {
+  if(room.match&&!restart) return;
   const members=onlineRoomMembers(room);
   if(!saved&&members.size<2) fail('É preciso ter pelo menos dois jogadores conectados.',409);
   room.members=members;
-  const config=roomMapConfig(room);
-  const roster=lobbyRoster(room);
+  const config=restart?{...restart.match.config}:roomMapConfig(room);
+  const roster=restart?template.engine.restartRoster(restart.match,restart.id,restart.civ):lobbyRoster(room);
   if(config.victory==='conquest'&&roster[0].team&&roster.every(slot=>slot.team===roster[0].team)) config.victory='sandbox';
   const notices=new Map();
   let noticeId=0;
@@ -205,8 +205,12 @@ function startRoom(room,saved) {
   const frame={epoch:crypto.randomUUID(),engine,notices,version:0,elapsed:0,updated:performance.now(),published:0,records:{},fogKey:'',
     meta:{arena:game.arena,version:game.version,config:publicConfig,seed:0,size:game.size,mode:game.mode,fogCells:game.fogCells,planetCount:game.planets.length,economicTarget:game.economicTarget}};
   publish(frame);
+  if(restart) {
+    for(const m of members.values()) delete m.replica;
+    frame.restarted=true;
+  }
   room.match=frame;
-  room.hostId=Math.min(...[...members.values()].map(m=>m.id));
+  room.hostId=restart?restart.id:Math.min(...[...members.values()].map(m=>m.id));
   if(!saved) try {checkpoint(room);} catch(e) {console.error('LAN save',e.message);}
   room.revision++;
 }
@@ -534,6 +538,16 @@ function handleMessage(input) {
       room.revision++;
       return describeRoom(room,member);
     }
+    case 'restart': {
+      if(!room.match||member.id!==room.hostId) fail('Somente o anfitrião pode reiniciar.',403);
+      if(room.paused||input.epoch!==room.match.epoch) fail('Aguarde a sincronização da sala.',409);
+      if(!validCiv(input.civ)||input.civ<0) fail('Civilização inválida.');
+      const match=room.match.engine.state();
+      if(onlineRoomMembers(room).size!==room.members.size||match.players.filter(p=>p.human).length!==room.members.size)
+        fail('Aguarde a reconexão de todos os jogadores.',409);
+      startRoom(room,null,{match,id:member.id,civ:input.civ});
+      return {restarted:true};
+    }
     case 'start':
       if(member.id!==0) fail('Somente o anfitrião pode iniciar.',403);
       startRoom(room);
@@ -558,6 +572,7 @@ function handleMessage(input) {
     case 'orders': {
       if(room.paused) fail('Sala pausada.',409);
       if(!room.match) fail('A partida ainda não começou.',409);
+      if((room.match.restarted||input.epoch)&&input.epoch!==room.match.epoch) fail('Partida anterior encerrada.',409);
       if(!Array.isArray(input.actions)||input.actions.length>1100||!Number.isInteger(input.batch)||input.batch<=0)
         fail('Ordens LAN inválidas.');
       if(input.batch<=member.lastBatch) return {rejected:0,batch:member.lastBatch};

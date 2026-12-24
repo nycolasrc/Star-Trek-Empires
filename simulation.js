@@ -381,6 +381,13 @@ function newBattleStats(player,config=game.config) {
   return {startStage,startResearch:startingResearchCatalog(player.civ,startStage,config).length,
     stages:[{stage:startStage,time:0}],delivered:EMPTY_RES(),shipsBuilt:0,structuresBuilt:0,shipsLost:0,shipsDestroyed:0,structuresDestroyed:0};
 }
+// Reuse resolved civilizations (including random slots), never current units or resources.
+function restartRoster(match,owner,civ) {
+  return match.players.map(p=>({
+    id:p.id,name:p.name,team:p.team,civ:p.id===owner?civ:p.civ,color:p.color,
+    control:p.human?'human':'ai',difficulty:p.difficulty
+  })).sort((a,b)=>a.id-b.id);
+}
 function createGame(config, slots, mission=null) {
   if(config.victory==='domination') config={...config,dominationRule:'survey'};
   const growth=config.victory==='growth';
