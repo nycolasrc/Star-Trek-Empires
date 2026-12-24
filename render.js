@@ -620,6 +620,14 @@ function drawWorld() {
   if(ui.worldPlanets) for(const planet of seen) {
     const level=known(p.id,planet);
     if(level) drawPlanet(ctx,planet,level,thin,t,surveys.get(planet.id));
+    const legendary=level&&planet.integrity&&planet.grade>=GROWTH_NORMAL_GRADES;
+    if(legendary) {
+      ctx.save();ctx.strokeStyle='#ffda80';ctx.lineWidth=2/view.zoom;
+      for(const offset of [4,9]) {
+        ctx.beginPath();ctx.arc(planet.x,planet.y,planet.r+offset/view.zoom,0,Math.PI*2);ctx.stroke();
+      }
+      ctx.restore();
+    }
     const special=level&&planet.integrity&&GROWTH_SPECIAL[planet.special];
     if(special) {
       ctx.save();
@@ -633,6 +641,10 @@ function drawWorld() {
       ctx.fillStyle='#0a1021ee';ctx.fillRect(-54,-15,108,21);
       ctx.font='bold 12px monospace';ctx.textAlign='center';ctx.fillStyle='#ffe0a4';
       ctx.fillText((w.grade+1)+' · '+growthWorldXP(w)+' XP',0,-2);
+      if(legendary) {
+        ctx.fillStyle='#271b0df5';ctx.fillRect(-82,-32,164,17);
+        ctx.fillStyle='#ffda80';ctx.fillText('★ '+GROWTH_WORLDS[w.grade][0],0,-19);
+      }
       if(special) {
         ctx.fillStyle='#0a1021ee';ctx.fillRect(-54,-30,108,16);
         ctx.fillStyle=special[1];ctx.fillText(special[0],0,-18);

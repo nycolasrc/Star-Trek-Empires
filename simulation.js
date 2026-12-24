@@ -263,13 +263,15 @@ function generateGalaxy(config, slots) {
     const def=PLANETS[type];
     const radius=giant?Math.round(175+(MAX_PLANET_RADIUS-175)*random()):Math.round((44+33*random())*def.radius*(small?.6:1));
     const point={x,y};
-    const margin=config.victory==='growth'&&owner===null?Math.max(radius,170):radius;
+    const margin=config.victory==='growth'&&owner===null?Math.max(radius,config.growthLegendary?220:170):radius;
     if(arena) {
       if(!arenaContains(arena,point,margin+35)) return false;
       if((arena.shape==='realms'||arena.shape==='maze')&&Math.hypot(x-size/2,y-size/2)<size*.09+margin) return false;
     }
     if (x<margin+28||y<margin+28||x>size-margin-28||y>size-margin-28) return false;
     const spacing=owner===null?(config.victory==='growth'?240:146):112;
+    if(owner===null&&config.victory==='growth'&&config.growthLegendary&&
+       placement.near(point,460).some(p=>dist(p,point)<460)) return false;
     if (placement.near(point,MAX_PLANET_RADIUS+radius+spacing).some(p=>dist(p,point)<p.r+radius+spacing)) return false;
     if (starts.some(start=>dist(start,point)<radius+(owner===null?425:138))) return false;
     const home=owner!==null&&guaranteed.includes(0);
@@ -311,7 +313,7 @@ function generateGalaxy(config, slots) {
       }
     }
   }
-  if(config.victory==="growth") count=Math.max(count,planets.length+GROWTH_WORLDS.length);
+  if(config.victory==="growth") count=Math.max(count,planets.length+GROWTH_NORMAL_GRADES+(config.growthLegendary?1:0));
   const giantRandom=seeded(hash(config.seed+':giantes'));
   const minimumGiants=config.size===0?1:2;
   let giantCount=0;

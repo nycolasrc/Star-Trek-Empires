@@ -380,7 +380,7 @@ function planetPanel(planet,level) {
     const special=GROWTH_SPECIAL[planet.special];
     const details=special?'<p style="color:'+special[1]+'">'+special[0]+' · '+special[2]+'</p>':'';
     const shield=planet.barrier==null?'':' · Escudo '+Math.ceil(planet.barrier)+' / '+worldShieldMax(planet);
-    return '<div class="planet-info"><canvas id="portrait" width="64" height="64"></canvas><div><h3>'+safe(planet.name)+'</h3><p>Classe '+(planet.grade+1)+' · '+type+'</p><p>'+Math.ceil(planet.integrity)+' / '+hp+' HP · '+growthWorldXP(planet)+' XP'+shield+'</p>'+details+statsBar(planet.integrity/hp,'#ffba6a')+'</div></div>';
+    return '<div class="planet-info"><canvas id="portrait" width="64" height="64"></canvas><div><h3>'+safe(planet.name)+'</h3><p>'+(planet.grade>=GROWTH_NORMAL_GRADES?'★ Lendário · ':'')+'Classe '+(planet.grade+1)+' · '+type+'</p><p>'+Math.ceil(planet.integrity)+' / '+hp+' HP · '+growthWorldXP(planet)+' XP'+shield+'</p>'+details+statsBar(planet.integrity/hp,'#ffba6a')+'</div></div>';
   }
   const scanned=level>=3;
   const player=human();

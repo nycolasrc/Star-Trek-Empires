@@ -661,12 +661,16 @@ function concealedFrom(owner,target) {
   return game.space?.fields.some(f=>f.kind==='cloud'&&dist(target,f)<f.r);
 }
 
+const GROWTH_NORMAL_GRADES=15;
 const GROWTH_WORLDS=[
   ['Microplaneta',100,10],['Planeta anão',200,20],['Rochoso',350,35],
   ['Árido',550,55],['Oceânico',850,90],['Terrestre',1300,145],
   ['Superterra',2000,240],['Gigante de gelo',3200,400],['Gigante gasoso',5000,650],['Colosso',8000,1100],
   ['Supercolosso',12000,1700],['Titã de gelo',18000,2600],['Titã de magma',27000,4000],
-  ['Gigante primordial',40000,6100],['Leviatã',60000,9400]
+  ['Gigante primordial',40000,6100],['Leviatã',60000,9400],
+  ['Mundo ancestral',90000,14000],['Gigante ancestral',130000,21000],
+  ['Mundo titânico',190000,32000],['Mundo celestial',280000,48000],
+  ['Coração galáctico',400000,75000]
 ];
 const GROWTH_CLASSES=['frigate','tactical','cruiser','heavy','flagship'];
 const GROWTH_BOOSTS={critical:'Crítico +2%',hull:'Casco +25%',regen:'Regen. HP +0,2%/s',shield:'Escudo +25%',power:'Dano +20%',drive:'Impulso +15%',warp:'Dobra +1',range:'Alcance +10%',rate:'Cadência +10%',sight:'Visão +10%'};
@@ -736,12 +740,21 @@ function specialWorldAftermath(w) {
 function growthWorlds(planets,config,seed) {
   const homes=new Map();
   const free=planets.filter(w=>w.startFor==null).sort((a,b)=>a.r-b.r);
+  if(config.growthLegendary) {
+    const random=seeded(hash(seed+':legendary-worlds'));
+    const count=Math.min(free.length,Math.max(1,Math.round(planets.length/200)));
+    // Reserve the largest sites and roll independently of the other map rules.
+    for(const w of free.splice(free.length-count)) {
+      const roll=random();
+      w.grade=GROWTH_NORMAL_GRADES+(roll<.40?0:roll<.67?1:roll<.85?2:roll<.95?3:4);
+    }
+  }
   // Keep the largest worlds rare and preserve the opening around each spawn.
-  const high=Math.min(free.length,Math.max(GROWTH_WORLDS.length-10,Math.round(free.length*.12)));
+  const high=Math.min(free.length,Math.max(GROWTH_NORMAL_GRADES-10,Math.round(free.length*.12)));
   const common=free.length-high;
   for(const [i,w] of free.entries()) {
     w.grade=i<common?Math.round(i*9/Math.max(1,common-1)):
-      10+Math.floor((i-common)*(GROWTH_WORLDS.length-10)/high);
+      10+Math.floor((i-common)*(GROWTH_NORMAL_GRADES-10)/high);
   }
   if(config.growthSpecial) assignSpecialWorlds(free,Math.round(planets.length*.15),seed);
   for(const w of planets) {

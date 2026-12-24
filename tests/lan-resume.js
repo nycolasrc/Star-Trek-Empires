@@ -25,7 +25,7 @@ async function run(special) {
     await request('settings',host,{settings:{victory:'growth',growthRate}});
     assert.equal((await request('room',guest)).settings.growthRate,growthRate);
   }
-  await request('settings',host,{settings:{reconnect:5,seed:'resume',...(special?{victory:'growth',growthSpecial:true,visibility:'full'}:{})}});
+  await request('settings',host,{settings:{reconnect:5,seed:'resume',...(special?{victory:'growth',growthSpecial:true,growthLegendary:true,visibility:'full'}:{})}});
   await request('start',host);
   assert.deepEqual(await request('list'),[]);
   await request('checkpoint',guest,{},403);
@@ -33,6 +33,8 @@ async function run(special) {
   await request('checkpoint',host);
   const before=await request('state',host);
   assert(before.summary.time>0);
+  const legends=frame=>frame.records.planets.filter(([,w])=>w.grade>=15).map(([id,w])=>[id,w.grade,w.integrity]).sort();
+  if(special) assert.equal(legends(before).length,1);
   const properties=frame=>frame.records.planets.filter(([,w])=>w.special).map(([id,w])=>[id,w.special,w.barrier]).sort();
   if(special) assert.ok(properties(before).length>0);
   await new Promise(resolve=>server.close(resolve));
@@ -42,6 +44,7 @@ async function run(special) {
   assert(after.meta&&after.paused);
   assert.notEqual(after.epoch,before.epoch);
   assert(after.summary.time>0);
+  assert.deepEqual(legends(after),legends(before));
   assert.deepEqual(properties(after),properties(before));
   assert.equal(after.records.fog[0][0],guest.id);
   assert((await request('checkpoint',host)).resumed);
