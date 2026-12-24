@@ -160,6 +160,32 @@ function lobbyRules(settings,prefix='opt-') {
     group('Eventos e fenômenos','phenomena',rules.filter(([key])=>!general.includes(key)&&!hacks.includes(key)))+'</div>'+
     '<p class="mode-help" aria-live="polite">'+VICTORY_HELP[settings.victory]+'</p>';
 }
+function bindRuleButtons(title,fields,apply) {
+  const head=$(title).parentElement;
+  for(const [all,label,path] of [
+    [true,'Selecionar todas as regras','M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z M7 12l3 3 7-7'],
+    [false,'Restaurar regras padrão','M3 4v6h6 M3 10a9 9 0 1 1 2 8']
+  ]) {
+    const button=document.createElement('button');
+    button.type='button';
+    button.title=label;
+    button.setAttribute('aria-label',label);
+    button.innerHTML='<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="'+path+'"/></svg>';
+    button.onclick=()=>{
+      const changes={};
+      for(const input of $(fields).querySelectorAll('input[type=checkbox]:enabled')) {
+        const key=input.dataset.key;
+        changes[key]=input.checked=all||!!DEFAULTS[key];
+      }
+      if(Object.keys(changes).length) apply(changes);
+    };
+    head.append(button);
+  }
+}
+bindRuleButtons('rulesTitle','rules',changes=>{
+  Object.assign(lobby,changes);
+  drawPreviewMap();
+});
 function renderLobby() {
   renderSlots();
   $('options').innerHTML='<div class="fields">'+fields()+'</div>'+

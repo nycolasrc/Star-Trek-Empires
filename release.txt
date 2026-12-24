@@ -1,1 +1,1 @@
-Crescimento · Nova ordem dos atributos no painel de evolução, de Casco a Dobra.
+Regras da partida · Ative todas as regras visíveis ou restaure os padrões com um clique, em partidas locais e LAN.

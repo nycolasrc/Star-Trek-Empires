@@ -119,7 +119,7 @@ function renderLanRoom(connection,room) {
     const focus=document.activeElement.id;
     $('lanMatchFields').innerHTML='<div class="fields">'+fields(room.settings,'lan-opt-')+'</div>';
     $('lanRulesFields').innerHTML=lobbyRules(room.settings,'lan-opt-');
-    for(const input of $('lanRoom').querySelectorAll('#lanMatchFields :is(input,select),#lanRulesFields input')) {
+    for(const input of $('lanRoom').querySelectorAll('#lanMatchFields :is(input,select),#lanRulesFields input,#lanRulesTitle ~ button')) {
       input.disabled=connection.id!==0||room.started;
     }
     if(focus?.startsWith('lan-opt-')) $(focus)?.focus({preventScroll:true});
@@ -488,6 +488,9 @@ $('lanNetwork').addEventListener('change',()=>{
   if(!lan) return;
   lan.inviteAddress=$('lanNetwork').value;
   renderLanInvite(lan);
+});
+bindRuleButtons('lanRulesTitle','lanRulesFields',changes=>{
+  if(lan?.id===0&&!lan.room.started) runLanRequest('settings',{settings:{...lan.room.settings,...changes}});
 });
 $('lanRoom').addEventListener('change',event=>{
   if(lan?.id!==0||!event.target.dataset.key) return;
