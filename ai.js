@@ -1001,7 +1001,7 @@ function growComputerFleet(p) {
 function growthThreats() {
   const s=game.space||{},fields=s.fields||[];
   const boss=game.meteors.find(m=>m.boss&&alive(m));
-  const gas=game.config.growthGas?game.size*.45*growthFront(growthGasStart(),game.time+12).progress:0;
+  const gas=gasZone(game.time+12);
   const danger=fields.filter(f=>f.kind==='hole').map(f=>({...f,r:f.r+90}));
   if(s.nova) danger.push({...s.nova,r:s.nova.r+70,square:true});
   if(s.helioNova) danger.push({...s.helioNova,r:s.helioNova.r+70});
@@ -1013,7 +1013,7 @@ function growthHazard(q,env) {
   return env.danger.find(f=>(f.square?Math.max(Math.abs(q.x-f.x),Math.abs(q.y-f.y)):dist(q,f))<f.r);
 }
 function growthSafe(q,env) {
-  return edgeDistance(q)>=env.gas&&!growthHazard(q,env)&&arenaContains(game.arena,q);
+  return insideGasZone(q,env.gas)&&!growthHazard(q,env)&&arenaContains(game.arena,q);
 }
 function growthPortal(u,goal,env) {
   if(env.portals.length!==2||u.portalUntil>game.time||dist(u,goal)<900) return null;
@@ -1195,7 +1195,7 @@ function growthAI(p) {
   const enemies=game.units.filter(u=>alive(u)&&hostile(p.id,u.owner)&&visibleEntity(p.id,u));
   const power=new Map([...fleet,...enemies].map(u=>[u,growthShipPower(u)]));
   const dps=new Map(fleet.map(u=>[u,growthDps(u)]));
-  const center=arenaProject(game.arena,{x:game.size/2,y:game.size*(.5-.45*gasOffset())});
+  const center=env.gas?.refuge||arenaProject(game.arena,{x:game.size/2,y:game.size*(.5-.45*gasOffset())});
   const ready=[];
   for(const u of fleet) {
     u.recovering=u.hp<u.maxHp*(u.recovering ? .65 : .25);
@@ -1203,7 +1203,7 @@ function growthAI(p) {
     if(hazard) {
       const radius=hazard.r*(hazard.square?Math.SQRT2:1);
       growthEscape(u,hazard,env,'evacuate',Math.max(1100,radius+250-dist(u,hazard)));
-    } else if(edgeDistance(u)<env.gas) growthRoute(u,center,env,'escapeGas');
+    } else if(!insideGasZone(u,env.gas)) growthRoute(u,center,env,'escapeGas');
     else if(u.recovering) growthRest(u,growthNearest(u,enemies),env);
     else ready.push(u);
   }
@@ -1211,7 +1211,7 @@ function growthAI(p) {
   const leader=ready[0];
   if(!leader) return;
   const capped=game.config.growthLimit&&p.growthLevel>=game.config.growthLimit;
-  const worlds=capped?[]:game.planets.filter(w=>w.integrity&&known(p.id,w)&&edgeDistance(w)>=env.gas);
+  const worlds=capped?[]:game.planets.filter(w=>w.integrity&&known(p.id,w)&&insideGasZone(w,env.gas));
   const grid=new Sectors(1750);
   if(worlds.length>80) for(const w of worlds) grid.add(w);
   const enemyGrid=new Sectors(800);

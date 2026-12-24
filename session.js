@@ -428,6 +428,18 @@ function validSnapshot(candidate) {
       lots.some(lot=>!lot||!ids.has(lot.owner)||lot.resource!==Number(resource)||
         !Number.isFinite(lot.amount)||!Number.isFinite(lot.remaining)||lot.remaining<0||lot.remaining>lot.amount||
         (lot.credited!==undefined&&(!Number.isFinite(lot.credited)||lot.credited<0||lot.credited>lot.amount+.001))))))) return false;
+  if(candidate.gasZones!==undefined) {
+    const zones=candidate.gasZones;
+    if(!Array.isArray(zones)||zones.length!==GROWTH_WAVES+1) return false;
+    for(const [i,z] of zones.entries()) {
+      if(!z||![z.x,z.y,z.side].every(Number.isFinite)||
+         Math.abs(z.side-candidate.size*(1-.9*i/GROWTH_WAVES))>1e-5) return false;
+      const prev=zones[i-1]||{x:0,y:0,side:candidate.size};
+      if(z.x<prev.x-1e-5||z.y<prev.y-1e-5||z.x+z.side>prev.x+prev.side+1e-5||
+         z.y+z.side>prev.y+prev.side+1e-5) return false;
+      if(i&&(!z.refuge||![z.refuge.x,z.refuge.y].every(Number.isFinite)||!insideGasZone(z.refuge,z))) return false;
+    }
+  }
   if(candidate.space) {
     const s=candidate.space;
     const warning=s.bossWarning;

@@ -1193,9 +1193,75 @@ function gasInset() {
   return game.size*.45*growthFront(growthGasStart()).progress;
 }
 const gasOffset=()=>game.arena?.shape==='hollow'?.86:0;
-function edgeDistance(point) {
-  const shift=gasOffset();
-  return Math.min(point.x,point.y/(1-shift),game.size-point.x,(game.size-point.y)/(1+shift));
+function gasRefugeClear(q,pad) {
+  if(!arenaContains(game.arena,q,pad)) return false;
+  if(runtime.staticGrid.candidates(q,MAX_PLANET_RADIUS+pad).some(w=>dist(q,w)<w.r+pad)) return false;
+  return !game.space?.fields.some(f=>(f.kind==='hole'||f.kind==='portal')&&
+    dist(q,f)<pad+(f.kind==='hole'?holeRadius(150):f.r));
+}
+function gasReachable(q) {
+  return game.players.every(start=>{
+    let prev=start;
+    for(const point of arenaRoute(start,q)) {
+      if(!arenaClear(game.arena,prev,point)) return false;
+      prev=point;
+    }
+    return true;
+  });
+}
+function planGasZones() {
+  const size=game.size,random=seeded(hash(game.seed+':gas-zones'));
+  const shrink=size*.9/GROWTH_WAVES,half=size*.05;
+  // Reserve a navigable core first so no sequence can close over a void or a wall.
+  let core;
+  for(const pad of [Math.min(half,360),120,55]) {
+    for(let i=0;i<160;i++) {
+      const q={x:size*(.07+.86*random()),y:size*(.07+.86*random())};
+      if(gasRefugeClear(q,pad)&&gasReachable(q)) {core=q;break;}
+    }
+    if(core) break;
+  }
+  if(!core) {
+    for(let row=1;row<32&&!core;row++) for(let col=1;col<32;col++) {
+      const q={x:size*col/32,y:size*row/32};
+      if(gasRefugeClear(q,30)&&gasReachable(q)) {core=q;break;}
+    }
+  }
+  // Spawn positions are navigable even on unusually crowded custom layouts.
+  core??=game.players.find(p=>gasReachable(p))||game.players[0];
+  const zones=[{x:0,y:0,side:size}];
+  for(let step=1;step<=GROWTH_WAVES;step++) {
+    const prev=zones.at(-1),side=size-shrink*step;
+    function origin(last,target) {
+      const end=clamp(target-half,0,size-2*half);
+      const low=Math.max(last,end-(side-2*half)),high=Math.min(last+shrink,end);
+      return low+random()*(high-low);
+    }
+    const x=origin(prev.x,core.x),y=origin(prev.y,core.y);
+    let refuge={x:core.x,y:core.y};
+    // Prefer a central rally point, retaining the guaranteed core as a fallback.
+    if(step<GROWTH_WAVES) for(let i=0;i<16;i++) {
+      const q={x:x+side*(.5+(random()-.5)*i/20),y:y+side*(.5+(random()-.5)*i/20)};
+      if(gasRefugeClear(q,70)&&gasReachable(q)) {refuge=q;break;}
+    }
+    zones.push({x,y,side,refuge});
+  }
+  return zones;
+}
+function gasZone(time=game.time) {
+  if(game.config.victory!=='growth'||!game.config.growthGas) return null;
+  if(game.networkViewer!=null&&game.gasView) return game.gasView;
+  const start=growthGasStart(),progress=growthFront(start,time).progress;
+  const inset=game.size*.45*progress,side=game.size-2*inset;
+  // Existing saves keep their original boundary.
+  if(!game.gasZones) return {x:inset,y:inset*(1-gasOffset()),side};
+  const index=progress*GROWTH_WAVES,i=Math.min(GROWTH_WAVES-1,Math.floor(index));
+  const a=game.gasZones[i],b=game.gasZones[i+1],f=index-i;
+  const next=time>=start-60&&progress<1?{x:b.x,y:b.y,side:b.side}:null;
+  return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,side,next,refuge:time>=start-60?b.refuge:null};
+}
+function insideGasZone(q,zone) {
+  return !zone||q.x>=zone.x&&q.y>=zone.y&&q.x<=zone.x+zone.side&&q.y<=zone.y+zone.side;
 }
 const SECTOR_INTERVAL=60, SECTOR_SWEEP=10;
 function sectorSweep() {

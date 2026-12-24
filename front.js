@@ -145,7 +145,7 @@ function lobbyRules(settings,prefix='opt-') {
     ['growthTraits','Bônus por civilização','2 pontos iniciais por frota. Federação · escudo e visão. Klingons · dano e cadência. Borg · regeneração dupla. Romulanos · impulso e crítico. Ferengi · impulso e visão.'],
     ['growthMeteors','Meteoros','Meteoros passam perto das frotas e podem ser interceptados por naves armadas.'],
     ['growthEdges','Revelar pelas bordas','Após 1 min, a visão avança até o centro em 8 etapas de 60 s, com pausas de 60 s.'],
-    ['growthGas','Gás tóxico','Após 3 min e encerrada a proteção, o gás avança 8 vezes por 60 s, com pausas de 60 s. Fora dela, perde-se 2% do casco máximo por segundo.'],
+    ['growthGas','Gás tóxico','Após 3 min e o fim da proteção, a zona segura encolhe em 8 etapas aleatórias de 60 s, com pausas de 60 s. O tracejado azul indica o próximo limite. Fora da zona, perde-se 2% do casco máximo por segundo.'],
     ['growthSectors','Revelar setores aleatórios','A cada minuto, um setor aleatório se revela do centro aos cantos em 10 segundos, sem repetir.'],
     ['maxResearch','Pesquisas no máximo','Todos começam no estágio máximo configurado, com as pesquisas disponíveis já concluídas. Com o mapa oculto, a Visão Galáctica ainda precisa ser pesquisada.']].filter(([key])=>key!=='centerStarts'||!['hollow','maze','realms'].includes(settings.shape)).filter(([key])=>settings.victory==='growth'?['vision','nebulae','blackHoles','wormholes','solarStorms','meteorRain','supernova'].includes(key)||key.startsWith('growth'):!key.startsWith('growth'));
   const hacks=['instantProduction','noHangars','cheats','maxResearch'];

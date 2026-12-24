@@ -173,9 +173,9 @@ function cosmicField(ctx,kind,r,k){
   return true;
 }
 
-function cosmicSmoke(ctx,inset,safe){
+function cosmicSmoke(ctx,inset,top,safe){
   const [l,t,r,b]=viewBounds(),time=prefs.motion?game.time:0;
-  const step=Math.max(120,128/view.zoom),top=inset*(1-gasOffset());
+  const step=Math.max(120,128/view.zoom);
   ctx.save();ctx.clip('evenodd');
   for(let i=Math.floor(l/step)-1;i<=r/step+1;i++){
     for(let j=Math.floor(t/step)-1;j<=b/step+1;j++){

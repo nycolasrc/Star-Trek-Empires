@@ -455,6 +455,7 @@ function createGame(config, slots, mission=null) {
   countFleetUpkeep();
   rebuildSectors();
   initSpace();
+  if(growth&&config.growthGas) game.gasZones=planGasZones();
   updateVision();
   updateLogistics();
   return game;
@@ -3962,12 +3963,12 @@ function tick(dt) {
   if(game.config.victory==='horde') scheduleHorde();
   else scheduleMeteor();
   for(const building of game.buildings) updateBuilding(building,dt);
-  const gas=game.config.victory==='growth'?gasInset():0;
+  const gas=gasZone();
   if(game.config.victory==='growth'&&game.config.growthSpecial) advanceSpecialWorlds(dt);
   const flights=updateFlightFormations(dt);
   runtime.deferredRoutes=fleetRouteBudget(flights);
   for(const unit of game.units) {
-    if(gas&&alive(unit)&&edgeDistance(unit)<gas) {
+    if(gas&&alive(unit)&&!insideGasZone(unit,gas)) {
       unit.lastHit=game.time;
       unit.hp-=unit.maxHp*.02*dt;
       if(unit.hp<=0) {destroy(unit);continue;}

@@ -1765,11 +1765,12 @@ function growthRuleStatus() {
     return label+' '+f.wave+'/'+GROWTH_WAVES+(f.moving?' · avança ':' · pausa ')+clockLabel(Math.ceil(f.left));
   }
   if(growthGas) {
-    const inset=gasInset();
-    const exposed=inset&&growthFleet(human().id).filter(u=>edgeDistance(u)<inset).length;
+    const zone=gasZone(),inset=gasInset();
+    const exposed=inset&&growthFleet(human().id).filter(u=>!insideGasZone(u,zone)).length;
     const status=growthFront(growthGasStart()).progress===1?'Gás · limite final':phase('Gás',growthGasStart());
     lines.push(status);
     if(exposed) lines.push('<b style="color:#ff967f">'+exposed+' em risco · −2% HP/s</b>');
+    else if(zone.next) lines.push('Próxima zona · '+sectorName(zone.refuge));
     else if(inset) lines.push('Zona segura · '+Math.round(100-200*inset/game.size)+'% da largura');
   }
   if(growthEdges&&growthFront(60).progress<1) lines.push(phase('Bordas',60));

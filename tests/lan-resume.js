@@ -25,7 +25,7 @@ async function run(special) {
     await request('settings',host,{settings:{victory:'growth',growthRate}});
     assert.equal((await request('room',guest)).settings.growthRate,growthRate);
   }
-  await request('settings',host,{settings:{reconnect:5,seed:'resume',...(special?{victory:'growth',growthSpecial:true,growthLegendary:true,visibility:'full'}:{})}});
+  await request('settings',host,{settings:{reconnect:5,seed:'resume',...(special?{victory:'growth',growthGas:true,growthSpecial:true,growthLegendary:true,visibility:'full'}:{})}});
   await request('start',host);
   assert.deepEqual(await request('list'),[]);
   await request('checkpoint',guest,{},403);
@@ -44,6 +44,10 @@ async function run(special) {
   assert(after.meta&&after.paused);
   assert.notEqual(after.epoch,before.epoch);
   assert(after.summary.time>0);
+  if(special) {
+    assert.equal(before.summary.gasView.side,before.meta.size);
+    assert.deepEqual(after.summary.gasView,before.summary.gasView);
+  }
   assert.deepEqual(legends(after),legends(before));
   assert.deepEqual(properties(after),properties(before));
   assert.equal(after.records.fog[0][0],guest.id);
