@@ -134,7 +134,7 @@ function lobbyRules(settings,prefix='opt-') {
     ['cheats','Cheats','Ativa o botão de +'+number(CHEAT_RESOURCE_AMOUNT)+' de cada recurso na barra superior.'],
     ['nebulae','Nebulosas','Ocultam naves dentro da nuvem.'],
     ['blackHoles','Buracos negros','Atraem e danificam naves próximas. O raio cresce 50% em 2 minutos e 30 segundos.'],
-    ['wormholes','Buracos de minhoca','Dois portais ligados. Atravesse para viajar. Recarga individual de 12 s.'],
+    ['wormholes','Buracos de minhoca','Dois portais móveis ligados. Atravesse para viajar. Recarga individual de 12 s.'],
     ['solarStorms','Tempestades solares','Desativam os escudos de naves na área por 18 s.'],
     ['meteorRain','Chuva de meteoros','Cinco meteoros por chuva, independente da regra de meteoros isolados.'],
     ['supernova','Supernova','Evacue o setor marcado em 25 s para evitar dano de 65% do casco máximo.'],

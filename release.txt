@@ -1,1 +1,1 @@
-Crescimento · Dano normal em branco e críticos em dourado com exclamação. O painel mostra quantos jogadores continuam vivos.
+Portais · Os dois buracos de minhoca vagam pelo mapa em trajetórias independentes.

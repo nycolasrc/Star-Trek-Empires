@@ -39,7 +39,8 @@ function check(){
   assert.ok(Math.abs(visionRadius(a)-sight*1.1)<.001);
   const move=(u,q)=>{u.x=q.x;u.y=q.y;};
   move(a,s.fields[0]);advanceSpace(.05);assert.equal(dist(a,s.fields[1]),0);
-  advanceSpace(.05);assert.equal(dist(a,s.fields[1]),0);
+  const landing={x:a.x,y:a.y};
+  advanceSpace(.05);assert.equal(dist(a,landing),0);
   move(a,s.fields.find(f=>f.kind==='cloud'));assert.equal(visibleEntity(1,a),false);
   move(a,s.fields.find(f=>f.kind==='hole'));
   const before=a.shield;

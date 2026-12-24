@@ -551,6 +551,7 @@ function advanceSpace(dt) {
     s.crate={...spaceSite(60,s.fields),r:75};
     spaceNotice('Caixa de suprimentos · '+sectorName(s.crate));
   }
+  for(const field of s.fields) if(field.kind==='portal') driftSpace(field,dt,18);
   if(s.crate) driftSpace(s.crate,dt,15);
   if(growth&&c.growthBoss&&t>=s.nextBoss-BOSS_WARNING_SECONDS&&!game.meteors.some(m=>m.boss&&alive(m))) {
     if(!s.bossWarning) {
@@ -624,13 +625,22 @@ const BOSS_FORMS=[
 const bossProfile=m=>BOSS_FORMS[m.form]||BOSS_FORMS[0];
 function meteorXP(m) {return (m.boss?bossProfile(m).xp:[15,35,75][m.type])*game.config.growthRate;}
 
+function portalBlocked(m,q) {
+  // Allow a portal already inside a growing hazard to move away from it.
+  const approaching=o=>dist(q,o)<o.r+m.r+20&&dist(q,o)<=dist(m,o);
+  return (!arenaContains(game.arena,q,m.r)&&arenaContains(game.arena,m,m.r))||
+    game.space.fields.some(o=>o!==m&&(o.kind==='hole'||o.kind==='portal')&&approaching(o))||
+    game.stars.some(approaching)||
+    runtime.staticGrid.candidates(q,MAX_PLANET_RADIUS+m.r+20).some(approaching);
+}
 function driftSpace(m,dt,speed) {
   if(!(m.turnAt>game.time)) {
     m.turnAt=game.time+6+randomState(game)*8;
     m.angle=randomState(game)*TAU;
   }
   const q={x:m.x+Math.cos(m.angle)*speed*dt,y:m.y+Math.sin(m.angle)*speed*dt};
-  if(Math.min(q.x,q.y,game.size-q.x,game.size-q.y)<m.r||!arenaClear(game.arena,m,q)){
+  if(Math.min(q.x,q.y,game.size-q.x,game.size-q.y)<m.r||!arenaClear(game.arena,m,q)||
+     (m.kind==='portal'&&portalBlocked(m,q))){
     m.angle+=2.4;return;
   }
   m.x=q.x;m.y=q.y;
