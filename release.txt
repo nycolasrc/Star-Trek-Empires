@@ -1,1 +1,1 @@
-No Crescimento, o bônus de civilização distribui dois pontos iniciais nos atributos da frota.
+As naves ficam semitransparentes ao entrar em nebulosas e recuperam a opacidade ao sair.

@@ -1489,6 +1489,19 @@ function commandStationSprite(base,civ,pixels) {
   }
   return slot.sprite;
 }
+// Fade across the inner rim. Overlapping clouds never stack opacity losses.
+function nebulaOpacity(x,y,fields){
+  let opacity=1;
+  for(const f of fields){
+    if(f.kind!=='cloud') continue;
+    const dx=x-f.x,dy=y-f.y,d2=dx*dx+dy*dy;
+    if(d2>=f.r*f.r) continue;
+    const depth=(1-Math.sqrt(d2)/f.r)/.15;
+    if(depth>=1) return .45;
+    opacity=Math.min(opacity,1-.55*depth*depth*(3-2*depth));
+  }
+  return opacity;
+}
 function drawEntities(ctx,entities,thin,t,attackTargets) {
   for(const e of entities) {
     const {x,y,angle}=renderShipPose(e);
@@ -1534,7 +1547,9 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
       circle(ctx,x,y,visionRadius(e));ctx.stroke();
       ctx.restore();
     }
-    ctx.globalAlpha=visibility*(e.structure&&e.build<1?.65:1);
+    const baseAlpha=visibility*(e.structure&&e.build<1?.65:1);
+    ctx.globalAlpha=!e.structure&&game.config.nebulae&&game.space
+      ?Math.min(baseAlpha,nebulaOpacity(x,y,game.space.fields)):baseAlpha;
     if(thin) {
       const radius=2.4/view.zoom;
       ctx.fillStyle=color;
@@ -1553,6 +1568,7 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
       } else {
         ctx.beginPath();ctx.moveTo(x+radius*1.3,y);ctx.lineTo(x-radius*.5,y+radius);ctx.lineTo(x-radius*.5,y-radius);ctx.fill();
       }
+      ctx.globalAlpha=baseAlpha;
     } else {
       const sensor=!e.structure&&UNIT[e.kind].scan;
       const size=e.structure?structureSpriteSize(e):e.r*(e.kind==='apollo'?3.85:sensor?3.58:e.kind==='worker'?3.18:e.kind==='science'?3.65:2.8);
@@ -1590,6 +1606,7 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
         }
       }
       ctx.restore();
+      ctx.globalAlpha=baseAlpha;
       if(!e.structure&&UNIT[e.kind].collector&&game.time-e.lastHarvestAt<1.3) {
         const progress=clamp((game.time-e.lastHarvestAt)/1.3,0,1);
         ctx.strokeStyle='rgba(147,240,255,'+(.8*(1-progress))+')';ctx.lineWidth=1.6/view.zoom;
