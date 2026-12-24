@@ -7,6 +7,25 @@ function check(){
   const start=(growthRenew=0)=>createGame({...DEFAULTS,victory:'growth',size:1,visibility:'full',seed:'Crescimento',growthRenew,growthDelay:1,growthPeace:0},
     [0,1].map(id=>({id,team:id+1,civ:id,name:'C'+id,colorId:id+1,difficulty:1,control:id?'ai':'human'})));
   start();
+  const playerBase=faction(0);
+  playerBase.civ=3;
+  playerBase.attributePoints=15;
+  const lead=game.units[0];
+  growthStats(lead);
+  assert.ok(growthAction(0,{choice:'clone',ships:[lead.id],bulk:true}));
+  for(const [kind,dps,total] of [['frigate',18/1.08,232],['tactical',30,420],['cruiser',55,800],['heavy',105,1500],['flagship',200,2900]]) {
+    const def=UNIT[kind];
+    assert.equal(lead.kind,kind);
+    assert.equal(lead.maxHp+lead.maxShield,total);
+    assert.ok(Math.abs(def.attack*growthDamage(lead)/def.fire-dps)<1e-8);
+    const fleet=growthFleet(0);
+    if(fleet.length>1) assert.ok(growthAction(0,{choice:'merge',ships:[lead.id,fleet[1].id],bulk:true}));
+  }
+  playerBase.civ=0;
+  growthStats(lead);
+  assert.equal(lead.maxShield,Math.round(814*1.1));
+  assert.equal(UNIT.flagship.hp,845);
+  start();
   const pilot=game.units[0],owner0=faction(0);
   for(const kind of GROWTH_CLASSES){
     pilot.kind=kind;

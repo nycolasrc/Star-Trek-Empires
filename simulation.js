@@ -651,8 +651,7 @@ function addBuilding(owner,kind,x,y,complete=false) {
   reindex();
   return entity;
 }
-function unitState(owner,kind,x,y,id) {
-  const def=UNIT[kind];
+function unitState(owner,kind,x,y,id,def=UNIT[kind]) {
   const p=faction(owner);
   const maxHp=Math.round(def.hp*(p.civ===1&&!def.collector&&kind!=='mothership'?1.11:1));
   const maxShield=Math.round(def.shield*(p.civ===0&&!def.collector&&kind!=='mothership'?1.1:1));

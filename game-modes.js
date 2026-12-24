@@ -712,8 +712,15 @@ function growthShip(owner,x,y) {
   growthStats(ship);
   return ship;
 }
+// Base stats before civilization, level and fleet bonuses. Frigates keep their original stats.
+const GROWTH_FUSIONS={
+  tactical:{hp:298,shield:122,dps:30},
+  cruiser:{hp:571,shield:229,dps:55},
+  heavy:{hp:1065,shield:435,dps:105},
+  flagship:{hp:2086,shield:814,dps:200}
+};
 function growthStats(ship) {
-  const base=unitState(ship.owner,ship.kind,ship.x,ship.y,ship.id),n=faction(ship.owner).growthLevel-1,b=ship.boosts;
+  const base=unitState(ship.owner,ship.kind,ship.x,ship.y,ship.id,{...UNIT[ship.kind],...GROWTH_FUSIONS[ship.kind]}),n=faction(ship.owner).growthLevel-1,b=ship.boosts;
   const hp=Math.round(base.maxHp*(1+.05*n+.25*(b.hull||0)));
   const shield=Math.round(base.maxShield*(legacyGrowthTrait(faction(ship.owner),0)?1.15:1)*(1+.04*n+.25*(b.shield||0)));
   ship.hp=ship.hp/ship.maxHp*hp;
@@ -724,7 +731,9 @@ function growthFireRate(ship) {
   return 1+.1*(ship.boosts.rate||0);
 }
 function growthDamage(ship) {
-  return 1+.04*(faction(ship.owner).growthLevel-1)+.20*(ship.boosts.power||0);
+  const fusion=GROWTH_FUSIONS[ship.kind],def=UNIT[ship.kind];
+  const scale=fusion?fusion.dps*def.fire/def.attack:1;
+  return scale*(1+.04*(faction(ship.owner).growthLevel-1)+.20*(ship.boosts.power||0));
 }
 function growthCanClone(owner) {
   const limit=game.config.growthFleet;
@@ -904,7 +913,7 @@ function growthAI(p) {
     if(!game.config.growthLimit||p.growthLevel<game.config.growthLimit) {
       for(const w of game.planets) {
         if(!w.integrity||gas&&edgeDistance(w)<gas) continue;
-        const score=dist(ship,w)+w.integrity*12/UNIT[ship.kind].attack;
+        const score=dist(ship,w)+w.integrity*12/(UNIT[ship.kind].attack*growthDamage(ship));
         if(score<cost) {best=w;cost=score;}
       }
     }
