@@ -7,10 +7,11 @@ function check() {
   function start(form) {
     createGame({...DEFAULTS,victory:'growth',growthBoss:true,visibility:'full',seed:'BOS',size:1},
       [0,1].map(id=>({id,team:id+1,civ:0,name:'P'+id,colorId:id+1,difficulty:1,control:'human'})));
-    game.time=300;game.space.nextForm=form;
+    game.space.nextForm=form;
     const [u,v]=game.units;
     for(const ship of [u,v]) Object.assign(ship,{x:3500,y:3000,hp:5000,maxHp:5000,shield:0,maxShield:0});
-    advanceSpace(.05);
+    game.time=285;advanceSpace(.05);
+    game.time=300;advanceSpace(.05);
     const m=game.meteors.find(u=>u.boss);
     Object.assign(m,{x:3000,y:3000,turnAt:500,angle:0});
     return {m,u,v};

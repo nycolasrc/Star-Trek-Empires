@@ -7,8 +7,9 @@ function check() {
   const slots=[0,1,2].map(id=>({id,team:id+1,civ:0,name:'P'+id,colorId:id+1,difficulty:1,control:'human'}));
   for(const form of [0,1,2]) {
     createGame({...DEFAULTS,victory:'growth',growthBoss:true,size:1,seed:'Patrulha'},slots);
-    game.space.nextForm=form;game.time=300;
-    advanceSpace(.05);
+    game.space.nextForm=form;
+    game.time=285;advanceSpace(.05);
+    game.time=300;advanceSpace(.05);
     const m=game.meteors.find(b=>b.boss);
     const [a,b,c]=game.units;
     Object.assign(m,{x:3000,y:3000});

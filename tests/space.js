@@ -44,6 +44,7 @@ function check(){
   move(a,s.fields.find(f=>f.kind==='hole'));
   const before=a.shield;
   advanceSpace(.05);assert.ok(a.shield<before);
+  game.time=285;advanceSpace(.05);
   game.time=300;advanceSpace(.05);
   assert.ok(s.nova&&s.storm&&s.crate);
   assert.equal(game.meteors.length,6);
@@ -76,6 +77,7 @@ function check(){
   const [pilot,wing]=game.units;
   let total=0;
   for(const form of [0,1,2,0]){
+    game.time=game.space.nextBoss-15;advanceSpace(.05);
     game.time=game.space.nextBoss;
     advanceSpace(.05);
     const enemy=game.meteors.find(m=>m.boss&&alive(m));

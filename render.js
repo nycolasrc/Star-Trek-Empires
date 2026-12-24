@@ -2323,6 +2323,22 @@ function drawMini(attackTargets=attackAssignments(human().id),surveys=visibleSur
   ctx.strokeStyle='#e2fafc';ctx.lineWidth=1.2;ctx.strokeRect(x,y,w,h);
   ctx.strokeStyle='#3a5665';ctx.strokeRect(m.x-.5,m.y-.5,m.d+1,m.d+1);
   drawRelief(ctx,m);
+  const warning=game.space?.bossWarning;
+  if(warning&&miniVisible('boss')) {
+    const color=BOSS_FORMS[warning.form].color;
+    const pulse=prefs.motion?(1+Math.sin(game.time*5))*.5:.5;
+    const radius=Math.max(10,740*scale);
+    ctx.save();
+    ctx.translate(m.x+warning.x*scale,m.y+warning.y*scale);
+    ctx.fillStyle=color+'38';ctx.strokeStyle=color;ctx.lineWidth=2;
+    circle(ctx,0,0,radius);ctx.fill();ctx.stroke();
+    ctx.globalAlpha=1-pulse*.8;
+    circle(ctx,0,0,radius+2+6*pulse);ctx.stroke();
+    ctx.globalAlpha=1;ctx.fillStyle='#160f25';circle(ctx,0,0,8);ctx.fill();
+    ctx.fillStyle='#fff';ctx.font='bold 14px sans-serif';ctx.textAlign='center';
+    ctx.fillText('!',0,5);
+    ctx.restore();
+  }
   const signals=new Map((game.planetSignals||[]).map(signal=>[mapSignalTarget(signal),signal.kind]));
   ctx.imageSmoothingEnabled=false;
   for(const [target,kind] of signals) {

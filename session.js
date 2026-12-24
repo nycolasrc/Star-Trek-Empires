@@ -430,6 +430,10 @@ function validSnapshot(candidate) {
         (lot.credited!==undefined&&(!Number.isFinite(lot.credited)||lot.credited<0||lot.credited>lot.amount+.001))))))) return false;
   if(candidate.space) {
     const s=candidate.space;
+    const warning=s.bossWarning;
+    if(warning&&(!candidate.config.growthBoss||candidate.config.victory!=='growth'||
+      !Number.isInteger(warning.form)||!BOSS_FORMS[warning.form]||!Number.isFinite(s.nextBoss)||
+      ![warning.x,warning.y].every(v=>Number.isFinite(v)&&v>=0&&v<=candidate.size))) return false;
     const validField=f=>f&&[f.x,f.y,f.r].every(Number.isFinite)&&f.r>0;
     if(!Array.isArray(s.fields)||s.fields.length>(candidate.config.victory==='growth'&&candidate.config.growthSpecial?20:16)||s.fields.some(f=>!validField(f)||
       !['portal','cloud','hole'].includes(f.kind))||

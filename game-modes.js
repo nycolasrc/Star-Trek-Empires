@@ -552,14 +552,24 @@ function advanceSpace(dt) {
     spaceNotice('Caixa de suprimentos · '+sectorName(s.crate));
   }
   if(s.crate) driftSpace(s.crate,dt,15);
-  if(growth&&c.growthBoss&&t>=s.nextBoss&&!game.meteors.some(m=>m.boss&&alive(m))) {
-    s.nextBoss=t+360;
-    const form=s.nextForm||0, profile=BOSS_FORMS[form];
-    s.nextForm=(form+1)%BOSS_FORMS.length;
-    const pos=spaceSite(125,s.fields,true),{hp,damage}=bossStats(profile);
-    Object.assign(addMeteor(2,pos,0,game.size),{boss:true,form,r:105,hp,maxHp:hp,speed:profile.speed,
-      damage,phase:1,attackAt:t+3,specialAt:t+6});
-    spaceNotice(profile.name+' · '+profile.skill+' · '+sectorName(pos));
+  if(growth&&c.growthBoss&&t>=s.nextBoss-BOSS_WARNING_SECONDS&&!game.meteors.some(m=>m.boss&&alive(m))) {
+    if(!s.bossWarning) {
+      // A previous boss may have survived past the scheduled arrival.
+      const {x,y}=spaceSite(125,s.fields,true),form=s.nextForm||0;
+      s.nextBoss=t+BOSS_WARNING_SECONDS;
+      s.bossWarning={x,y,form};
+      spaceNotice(BOSS_FORMS[form].name+' em '+BOSS_WARNING_SECONDS+' s · Setor '+sectorName(s.bossWarning));
+    }
+    if(t>=s.nextBoss) {
+      const pos=s.bossWarning,form=pos.form,profile=BOSS_FORMS[form];
+      delete s.bossWarning;
+      s.nextBoss=t+360;
+      s.nextForm=(form+1)%BOSS_FORMS.length;
+      const {hp,damage}=bossStats(profile);
+      Object.assign(addMeteor(2,pos,0,game.size),{boss:true,form,r:105,hp,maxHp:hp,speed:profile.speed,
+        damage,phase:1,attackAt:t+3,specialAt:t+6});
+      spaceNotice(profile.name+' · '+profile.skill+' · '+sectorName(pos));
+    }
   }
   if(!s.fields.length&&!s.crate&&!c.solarStorms) return;
   for(const u of game.units) {
@@ -605,6 +615,7 @@ function advanceSpace(dt) {
     }
   }
 }
+const BOSS_WARNING_SECONDS=15;
 const BOSS_FORMS=[
   {name:'Guardião de Órion',skill:'Salva em até 4 alvos',hp:9000,speed:52,damage:52,xp:1200,color:'#dc92ff'},
   {name:'Leviatã',skill:'Drena vida do alvo',hp:11000,speed:68,damage:65,xp:1600,color:'#74ecff'},

@@ -1,1 +1,1 @@
-Crescimento · Acompanhe vida, fase e próximos ataques no topo da tela. Cada chefe patrulha de forma própria e pode perseguir a nave que o atingiu.
+Crescimento · Um alerta anuncia cada chefe 15 segundos antes da chegada e marca a região no minimapa.

@@ -1152,7 +1152,16 @@ function bossCountdown(m) {
   return label+(next>t?' em '+seconds(next):' · pronto');
 }
 function refreshBossHud(p) {
-  const panel=$('bossHud');
+  const panel=$('bossHud'),warning=game.space?.bossWarning;
+  $('bossLife').parentElement.hidden=Boolean(warning);
+  if(warning) {
+    const profile=BOSS_FORMS[warning.form];
+    panel.hidden=false;
+    panel.style.setProperty('--boss-color',profile.color);
+    $('bossTitle').textContent='⚠ '+profile.name+' · Setor '+sectorName(warning);
+    $('bossNext').textContent='Chegada em '+Math.max(1,Math.ceil(game.space.nextBoss-game.time))+' s';
+    return;
+  }
   const m=game.config.victory==='growth'&&!p.defeated&&p.bossCombatUntil>game.time&&
     game.meteors.find(b=>b.boss&&b.id===p.combatBoss&&alive(b));
   if(!m) {panel.hidden=true;return;}
