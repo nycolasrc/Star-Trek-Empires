@@ -69,6 +69,7 @@ function fields(settings=lobby,prefix='opt-') {
     ['map','Tipo de mapa',MAPS.map(([id,name])=>[id,name])],
     ['shape','Formato do mapa',MAP_SHAPES],
     ['size','Tamanho',WORLD.map(([name,size],index)=>[index,name+' · '+number(size)])],
+    ['victory','Condição de vitória',[['conquest','Conquista'],['domination','Dominação por planetas'],['economy','Supremacia econômica'],['science','Supremacia científica'],...EXTRA_MODES,['sandbox','Livre']]],
     ['density','Densidade planetária',PLANET_DENSITIES],
     ['deposits','Reservas planetárias',[[.60,'Escassas'],[1,'Padrão'],[1.65,'Abundantes']]],
     ['initial','Recursos iniciais',[[.55,'Reduzidos'],[1,'Padrão'],[2.35,'Abundantes'],[UNLIMITED_INITIAL,'Recursos infinitos']]],
@@ -77,7 +78,6 @@ function fields(settings=lobby,prefix='opt-') {
     ['pop','Teto populacional',[50,100,150,200,300,500,1000].map(n=>[n,number(n)])],
     ['speed','Velocidade',[[.7,'Lenta'],[1,'Normal'],[1.5,'Rápida'],[2,'Muito rápida']]],
     ['difficulty','Dificuldade padrão',DIFFICULTIES.map((d,i)=>[i,d])],
-    ['victory','Condição de vitória',[['conquest','Conquista'],['domination','Dominação por planetas'],['economy','Supremacia econômica'],['science','Supremacia científica'],...EXTRA_MODES,['sandbox','Livre']]],
     ['visibility','Névoa de guerra',[['hidden','Mapa oculto'],['explored','Mapa explorado'],['full','Mapa totalmente revelado']]],
     ['peace','Tratado de paz',[[0,'Sem tratado'],[3,'3 minutos'],[8,'8 minutos'],[15,'15 minutos'],[-1,'Infinito']]],
     ['startPlacement','Posições iniciais',START_PLACEMENTS]
@@ -108,7 +108,7 @@ function fields(settings=lobby,prefix='opt-') {
     placement[2]=START_PLACEMENTS.filter(([key])=>key!=='custom');
   }
   return options.map(([key,label,items])=>'<div class="field"><label for="'+prefix+key+'">'+label+'</label><select id="'+prefix+key+
-    '" data-key="'+key+'">'+selectOptions(items,key==='startPlacement'?initialPlacement(settings):settings[key])+'</select></div>'+(key==='victory'?goalField+modeFields+zoneLayoutField:'')).join('')+
+    '" data-key="'+key+'">'+selectOptions(items,key==='startPlacement'?initialPlacement(settings):settings[key])+'</select></div>'+(key==='difficulty'?goalField+modeFields+zoneLayoutField:'')).join('')+
     '<div class="field"><label for="'+prefix+'seed">Semente procedural</label><input id="'+prefix+'seed" data-key="seed" maxlength="48" value="'+
     safe(settings.seed)+'" placeholder="Automática"></div>';
 }

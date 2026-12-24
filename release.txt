@@ -1,1 +1,1 @@
-Reinicie a partida no mesmo mapa ou escolha outra civilização pelo menu da partida. Na LAN, o anfitrião pode reiniciar para todos.
+Na configuração da partida, Condição de vitória agora aparece ao lado de Tamanho, antes de Densidade planetária.
