@@ -69,6 +69,12 @@ function check(){
   updateVision();
   assert.ok(runtime.fog.get(1).every(Boolean));
   start({growthGas:true,growthPeace:5,growthEdges:true,growthSectors:true});
+  assert.equal(gasDamagePercent(299.99),0);
+  for(const [i,rate] of [1,1.5,2,3,4,5,7,10].entries()) {
+    const t=300+120*i;
+    for(const offset of [0,59,60,119.99]) assert.equal(gasDamagePercent(t+offset),rate);
+  }
+  assert.equal(gasDamagePercent(9000),10);
   game.time=290;
   assert.equal(gasInset(),0);
   for(let i=0;i<8;i++) {
@@ -86,7 +92,7 @@ function check(){
   const [a,b]=game.units;
   a.x=50;a.y=b.x=b.y=game.size/2;
   for(let i=0;i<20;i++) tick(.05);
-  assert.ok(Math.abs(a.hp/a.maxHp-.98)<1e-6);
+  assert.ok(Math.abs(a.hp/a.maxHp-.97)<1e-6);
   assert.equal(b.hp,b.maxHp);
   a.hp=.001;tick(.05);
   assert.equal(a.hp,0);

@@ -1,1 +1,1 @@
-Crescimento · O gás acompanha o formato do mapa e avança pelas camadas do Labirinto e pelas passagens de Reinos.
+Crescimento · O dano do gás aumenta de 1% a 10% do casco máximo por segundo ao longo das oito etapas.

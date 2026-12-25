@@ -1772,8 +1772,10 @@ function growthRuleStatus() {
     const zone=gasZone(),inset=gasInset();
     const exposed=inset&&growthFleet(human().id).filter(u=>!insideGasZone(u,zone)).length;
     const status=growthFront(growthGasStart()).progress===1?'Gás · limite final':phase('Gás',growthGasStart());
-    lines.push(status);
-    if(exposed) lines.push('<b style="color:#ff967f">'+exposed+' em risco · −2% HP/s</b>');
+    const damage=gasDamagePercent();
+    const rate=damage?' · −'+damage.toLocaleString('pt-BR')+'% HP/s':'';
+    lines.push(exposed?status:status+rate);
+    if(exposed) lines.push('<b style="color:#ff967f">'+exposed+' em risco'+rate+'</b>');
     else if(zone.next) lines.push('Próxima zona · '+sectorName(zone.refuge));
     else if(inset) lines.push('Zona segura · '+Math.round(100-200*inset/game.size)+'% da largura');
   }

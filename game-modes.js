@@ -1222,6 +1222,11 @@ function growthFront(start,time=game.time) {
   return {moving,wave,left:(step+1)*GROWTH_STEP-elapsed,
     progress:(wave-1+(moving?fraction:1))/GROWTH_WAVES};
 }
+const GAS_DAMAGE_PERCENT=[1,1.5,2,3,4,5,7,10];
+function gasDamagePercent(time=game.time) {
+  const front=growthFront(growthGasStart(),time);
+  return front.progress===1?GAS_DAMAGE_PERCENT.at(-1):front.wave?GAS_DAMAGE_PERCENT[front.wave-1]:0;
+}
 function gasInset() {
   if(game.config.victory!=='growth'||!game.config.growthGas) return 0;
   return game.size*.45*growthFront(growthGasStart()).progress;

@@ -3970,14 +3970,14 @@ function tick(dt) {
   if(game.config.victory==='horde') scheduleHorde();
   else scheduleMeteor();
   for(const building of game.buildings) updateBuilding(building,dt);
-  const gas=gasZone();
+  const gas=gasZone(),gasLoss=gas?gasDamagePercent()*dt/100:0;
   if(game.config.victory==='growth'&&game.config.growthSpecial) advanceSpecialWorlds(dt);
   const flights=updateFlightFormations(dt);
   runtime.deferredRoutes=fleetRouteBudget(flights);
   for(const unit of game.units) {
-    if(gas&&alive(unit)&&!insideGasZone(unit,gas)) {
+    if(gasLoss&&alive(unit)&&!insideGasZone(unit,gas)) {
       unit.lastHit=game.time;
-      unit.hp-=unit.maxHp*.02*dt;
+      unit.hp-=unit.maxHp*gasLoss;
       if(unit.hp<=0) {destroy(unit);continue;}
     }
     let pose=runtime.shipPoses.get(unit.id);
