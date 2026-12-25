@@ -1243,14 +1243,48 @@ function gasReachable(q) {
     return true;
   });
 }
+// Scale the outline around a point visible from every edge, keeping waves nested.
+function gasAnchor(q,shape,size) {
+  if(['maze','realms','rooms'].includes(shape)) return Math.hypot(q.x-size/2,q.y-size/2)<size*.052;
+  if(shape==='round') return Math.hypot(q.x-size/2,q.y-size/2)<size*.43;
+  const ring=game.arena.outer;
+  return ring.every((a,i)=>{
+    const b=ring[(i+1)%ring.length];
+    return (b.x-a.x)*(q.y-a.y)-(b.y-a.y)*(q.x-a.x)>size*.012*dist(a,b);
+  });
+}
+function gasRadius(zone,arena) {
+  if(zone.shape==='round') return zone.side/2;
+  // The corners of divided maps are farther from the hub than the outer gates.
+  const t=(1-zone.side/arena.size)/.9;
+  if(zone.shape==='maze') {
+    // Reach each successive ring of gates before advancing through the next corridor.
+    const layers=arena.size<6000?2:arena.size<12000?3:5;
+    const radii=[Math.SQRT1_2,.5,...Array.from({length:layers},(_,i)=>.33-.16*i/(layers-1)),.115,.05];
+    const index=clamp(t,0,1)*(radii.length-1),i=Math.min(Math.floor(index),radii.length-2);
+    return arena.size*(radii[i]+(radii[i+1]-radii[i])*(index-i));
+  }
+  const hub=zone.shape==='rooms'?1/6:.115;
+  return arena.size*(t<.75?Math.SQRT1_2+(hub-Math.SQRT1_2)*t/.75:hub+(.05-hub)*(t-.75)*4);
+}
+function gasOutline(zone,arena) {
+  const scale=zone.side/arena.size;
+  return arena.outer.map(p=>({x:zone.x+p.x*scale,y:zone.y+p.y*scale}));
+}
 function planGasZones() {
   const size=game.size,random=seeded(hash(game.seed+':gas-zones'));
   const shrink=size*.9/GROWTH_WAVES,half=size*.05;
+  const shape=game.arena?.shape;
+  const shaped=shape&&shape!=='hollow';
+  const hub=['maze','realms','rooms'].includes(shape);
+  const valid=q=>!shaped||gasAnchor(q,shape,size);
   // Reserve a navigable core first so no sequence can close over a void or a wall.
   let core;
   for(const pad of [Math.min(half,360),120,55]) {
     for(let i=0;i<160;i++) {
-      const q={x:size*(.07+.86*random()),y:size*(.07+.86*random())};
+      const spread=hub?.05:['lake','star'].includes(shape)?.11:.43;
+      const q={x:size*(.5+spread*(2*random()-1)),y:size*(.5+spread*(2*random()-1))};
+      if(!valid(q)) continue;
       if(gasRefugeClear(q,pad)&&gasReachable(q)) {core=q;break;}
     }
     if(core) break;
@@ -1258,12 +1292,13 @@ function planGasZones() {
   if(!core) {
     for(let row=1;row<32&&!core;row++) for(let col=1;col<32;col++) {
       const q={x:size*col/32,y:size*row/32};
-      if(gasRefugeClear(q,30)&&gasReachable(q)) {core=q;break;}
+      if(valid(q)&&gasRefugeClear(q,30)&&gasReachable(q)) {core=q;break;}
     }
   }
   // Spawn positions are navigable even on unusually crowded custom layouts.
   core??=game.players.find(p=>gasReachable(p))||game.players[0];
-  const zones=[{x:0,y:0,side:size}];
+  if(shaped&&!valid(core)) core={x:size/2,y:size/2};
+  const zones=[{x:0,y:0,side:size,shape}];
   for(let step=1;step<=GROWTH_WAVES;step++) {
     const prev=zones.at(-1),side=size-shrink*step;
     function origin(last,target) {
@@ -1271,14 +1306,15 @@ function planGasZones() {
       const low=Math.max(last,end-(side-2*half)),high=Math.min(last+shrink,end);
       return low+random()*(high-low);
     }
-    const x=origin(prev.x,core.x),y=origin(prev.y,core.y);
+    const x=shaped?core.x*(1-side/size):origin(prev.x,core.x);
+    const y=shaped?core.y*(1-side/size):origin(prev.y,core.y);
     let refuge={x:core.x,y:core.y};
     // Prefer a central rally point, retaining the guaranteed core as a fallback.
-    if(step<GROWTH_WAVES) for(let i=0;i<16;i++) {
+    if(!hub&&step<GROWTH_WAVES) for(let i=0;i<16;i++) {
       const q={x:x+side*(.5+(random()-.5)*i/20),y:y+side*(.5+(random()-.5)*i/20)};
-      if(gasRefugeClear(q,70)&&gasReachable(q)) {refuge=q;break;}
+      if(insideGasZone(q,{x,y,side,shape})&&gasRefugeClear(q,70)&&gasReachable(q)) {refuge=q;break;}
     }
-    zones.push({x,y,side,refuge});
+    zones.push({x,y,side,refuge,shape});
   }
   return zones;
 }
@@ -1292,9 +1328,18 @@ function gasZone(time=game.time) {
   const index=progress*GROWTH_WAVES,i=Math.min(GROWTH_WAVES-1,Math.floor(index));
   const a=game.gasZones[i],b=game.gasZones[i+1],f=index-i;
   const next=time>=start-60&&progress<1?{x:b.x,y:b.y,side:b.side}:null;
-  return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,side,next,refuge:time>=start-60?b.refuge:null};
+  return {shape:b.shape,x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,side,next,refuge:time>=start-60?b.refuge:null};
 }
-function insideGasZone(q,zone) {
+function insideGasZone(q,zone,arena=game.arena) {
+  if(zone?.shape&&arena&&zone.side>=arena.size) return true;
+  if(['round','maze','realms','rooms'].includes(zone?.shape)) {
+    const r=gasRadius(zone,arena);
+    return (q.x-zone.x-zone.side/2)**2+(q.y-zone.y-zone.side/2)**2<=r*r;
+  }
+  if(zone?.shape&&zone.shape!=='hollow') {
+    const k=arena.size/zone.side;
+    return arenaInside(arena.outer,{x:(q.x-zone.x)*k,y:(q.y-zone.y)*k});
+  }
   return !zone||q.x>=zone.x&&q.y>=zone.y&&q.x<=zone.x+zone.side&&q.y<=zone.y+zone.side;
 }
 const SECTOR_INTERVAL=60, SECTOR_SWEEP=10;

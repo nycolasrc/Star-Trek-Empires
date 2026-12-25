@@ -2370,14 +2370,27 @@ function drawGas(ctx,x,y,size,line) {
   if(!zone||zone.side>=game.size) return;
   const scale=size/game.size,left=zone.x*scale,top=zone.y*scale,safe=zone.side*scale;
   ctx.save();
-  ctx.beginPath();
-  ctx.rect(x,y,size,size);
-  ctx.rect(x+left,y+top,safe,safe);
+  function ring(points) {
+    points.forEach((p,i)=>ctx[i?'lineTo':'moveTo'](x+p.x*scale,y+p.y*scale));
+    ctx.closePath();
+  }
+  if(game.arena) {
+    ctx.beginPath();ring(game.arena.outer);ring(game.arena.hole);ctx.clip('evenodd');
+  }
+  function boundary() {
+    if(['round','maze','realms','rooms'].includes(zone.shape)) {
+      const cx=x+left+safe/2,cy=y+top+safe/2,r=gasRadius(zone,game.arena)*scale;
+      ctx.moveTo(cx+r,cy);ctx.arc(cx,cy,r,0,TAU);ctx.closePath();
+    } else if(zone.shape&&zone.shape!=='hollow') ring(gasOutline(zone,game.arena));
+    else ctx.rect(x+left,y+top,safe,safe);
+  }
+  ctx.beginPath();ctx.rect(x,y,size,size);boundary();
   ctx.fillStyle='rgba(170,220,58,.22)';
   ctx.fill('evenodd');
-  if(size===game.size) cosmicSmoke(ctx,left,top,safe);
+  if(size===game.size) cosmicSmoke(ctx,left,top,zone.shape?0:safe);
+  ctx.beginPath();boundary();
   ctx.lineWidth=line;
   ctx.strokeStyle='#c6f864';
-  ctx.strokeRect(x+left,y+top,safe,safe);
+  ctx.stroke();
   ctx.restore();
 }

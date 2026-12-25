@@ -24,6 +24,22 @@ function check() {
     const last=gasZone(2000);
     assert.ok(Math.abs(last.side/game.size-.1)<1e-8);
     assert.equal(last.next,null);
+    if(shape==='round'||shape==='triangle'||shape==='rectangle') {
+      assert(!insideGasZone({x:last.x+last.side*.05,y:last.y+last.side*.05},last));
+      assert(insideGasZone({x:last.x+last.side*.5,y:last.y+last.side*.6},last));
+    }
+    if(['maze','realms','rooms'].includes(shape)) {
+      assert(dist(last.refuge,{x:game.size/2,y:game.size/2})<game.size*.06);
+    }
+    for(let row=1;row<20;row++) for(let col=1;col<20;col++) {
+      const q={x:game.size*col/20,y:game.size*row/20};
+      let outside=false;
+      for(const zone of zones) {
+        const safe=insideGasZone(q,zone);
+        assert(!(outside&&safe),shape+' reopened');
+        outside=!safe;
+      }
+    }
     ends.add(last.x+' '+last.y);
   }
   assert.ok(ends.size>=3);

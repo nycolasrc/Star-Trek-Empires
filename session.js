@@ -437,7 +437,8 @@ function validSnapshot(candidate) {
       const prev=zones[i-1]||{x:0,y:0,side:candidate.size};
       if(z.x<prev.x-1e-5||z.y<prev.y-1e-5||z.x+z.side>prev.x+prev.side+1e-5||
          z.y+z.side>prev.y+prev.side+1e-5) return false;
-      if(i&&(!z.refuge||![z.refuge.x,z.refuge.y].every(Number.isFinite)||!insideGasZone(z.refuge,z))) return false;
+      if(z.shape&&z.shape!==candidate.arena?.shape) return false;
+      if(i&&(!z.refuge||![z.refuge.x,z.refuge.y].every(Number.isFinite)||!insideGasZone(z.refuge,z,candidate.arena))) return false;
     }
   }
   if(candidate.space) {
