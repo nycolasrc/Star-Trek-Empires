@@ -1968,3 +1968,10 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 #brushGap:before{content:'Espaçamento';color:#abc9e5;font-size:12px;margin-right:3px}
 #mapTools #brushGap button{font-size:12px;height:32px;min-width:0;padding:0 8px}
 #growthPanel select{flex:0 1 21%;min-width:0;border:1px solid #466781;border-radius:5px;background:#152639;color:#a6e6ff;padding:3px;font:clamp(12px,2.3cqw,17px)/1 var(--console-display)}
+
+#growthBalance{display:none}
+.growth-mode #ordersPanel:has(#commands:empty) #growthBalance:not(:empty){
+  display:flex;align-items:center;gap:5px;margin-left:auto;padding-right:4px;
+  color:#ffce87;font:16px var(--console-display);white-space:nowrap;letter-spacing:.035em
+}
+#growthBalance svg{width:16px;height:16px}

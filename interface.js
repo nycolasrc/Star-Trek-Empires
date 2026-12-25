@@ -1730,6 +1730,7 @@ function growthStock(p) {
 }
 function growthPanel(p,fleet) {
   const panel=$('growthPanel'),points=p.attributePoints||0;
+  updateMarkup($('growthBalance'),p.defeated?'':growthIcon('points')+number(points)+(points===1?' ponto':' pontos'));
   if(p.defeated) {
     updateMarkup(panel,'<section><strong>Espectador</strong><p>'+game.players.filter(q=>!q.defeated).map(q=>safe(q.name)+' · Nv. '+q.growthLevel).join(' &nbsp; / &nbsp; ')+'</p></section>');
     return;
