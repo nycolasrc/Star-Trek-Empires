@@ -68,7 +68,7 @@ function fields(settings=lobby,prefix='opt-') {
     ['map','Tipo de mapa',MAPS.map(([id,name])=>[id,name])],
     ['shape','Formato do mapa',MAP_SHAPES],
     ['size','Tamanho',WORLD.map(([name,size],index)=>[index,name+' · '+number(size)])],
-    ['victory','Condição de vitória',[['conquest','Conquista'],['domination','Dominação por planetas'],['economy','Supremacia econômica'],['science','Supremacia científica'],...EXTRA_MODES,['sandbox','Livre']]],
+    ['victory','Condição de vitória',[['conquest','Conquista'],['domination','Dominação por planetas'],['economy','Supremacia econômica'],['science','Supremacia científica'],...EXTRA_MODES,['sandbox','Livre']].sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'))],
     ['density','Densidade planetária',PLANET_DENSITIES],
     ['deposits','Reservas planetárias',[[.60,'Escassas'],[1,'Padrão'],[1.65,'Abundantes']]],
     ['initial','Recursos iniciais',[[.55,'Reduzidos'],[1,'Padrão'],[2.35,'Abundantes'],[UNLIMITED_INITIAL,'Recursos infinitos']]],
