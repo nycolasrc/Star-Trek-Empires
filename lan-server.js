@@ -386,7 +386,7 @@ function publishMember(frame,member) {
   send('statistics',1000,{battle:viewer.battle,combatScore:viewer.combatScore,totalDelivered:viewer.totalDelivered});
   publishRecords(replica,'players',game.players.map(player=>{
     const {id,name,civ,color,team,human,defeated}=player;
-    if(id!==owner) return {id,name,civ,color,team,human,defeated,bossBuffs:player.bossBuffs,exoticUntil:player.exoticUntil,growthLevel:player.growthLevel,initialBase:player.initialBase,tech:{},knowledge:[]};
+    if(id!==owner) return {id,name,civ,color,team,human,defeated,bossBuffs:player.bossBuffs,exoticUntil:player.exoticUntil,growthStreak:player.growthStreak,growthLevel:player.growthLevel,initialBase:player.initialBase,tech:{},knowledge:[]};
     const {explored,deliveries,discoveries,aiGoals,rememberedBuildings,knowledge,bank,tech,battle,combatScore,totalDelivered,...own}=player;
     return own;
   }));

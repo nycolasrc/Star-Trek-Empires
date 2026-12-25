@@ -1266,18 +1266,30 @@ function awardGrowth(player,xp) {
   }
   return gained;
 }
+function growthBounty(p) {
+  const n=p.growthStreak||0;
+  return n>=8?100:n>=5?60:n>=3?35:n>=2?20:0;
+}
 function rewardGrowthKill(player,target,killer) {
   if(growthTrait(player,2)&&killer) {
     killer.hp=Math.min(killer.maxHp,killer.hp+.05*killer.maxHp);
   }
   const tier=GROWTH_CLASSES.indexOf(target.kind);
-  if(tier<0||player.growthLevel===game.config.growthLimit) return;
-  // Each fusion represents two hulls of the previous tier.
-  const xp=10*2**tier*game.config.growthRate;
+  if(tier<0) return;
+  // Resolve the fleet bounty once, even when a single blast kills several ships.
+  const victim=faction(target.owner),reward=growthBounty(victim),previous=growthBounty(player);
+  victim.growthStreak=0;
+  player.growthStreak=(player.growthStreak||0)+1;
+  const bounty=growthBounty(player);
+  if(bounty!==previous) spaceNotice('Ameaça · '+player.name+' · '+player.growthStreak+' abates seguidos · +'+bounty+'% de XP pelo próximo abate contra essa frota.');
+  if(reward) notifyPlayer(victim.id,'Sequência encerrada por '+player.name+' · Recompensa removida.','info',null,'Militar');
+  if(player.growthLevel===game.config.growthLimit) return;
+  const xp=10*2**tier*game.config.growthRate*(100+reward)/100;
   const levels=awardGrowth(player,xp);
   const bonus=levels?' · +'+levels+(levels===1?' ponto':' pontos'):'';
   const name=unitName(faction(target.owner).civ,target.kind);
-  notifyPlayer(player.id,'Abate · '+name+' · +'+xp+' XP'+bonus,'survey',null,'Militar');
+  const extra=reward?' · Ameaça +'+reward+'%':'';
+  notifyPlayer(player.id,'Abate · '+name+' · +'+xp+' XP'+extra+bonus,'survey',null,'Militar');
 }
 function bombard(ship,order,dt) {
   const w=planetAt(order.planet);

@@ -881,7 +881,9 @@ function compareGrowth(owner,viewer) {
     return sum+growthShipPower(u);
   },0);
   const a=Math.round(power(viewer)),b=Math.round(power(owner));
-  return '<p title="Estimativa por resistência atual e dano por segundo das naves detectadas" style="color:'+(a>=b?'#79e4bd':'#ff9984')+'">Força · Você '+a+' × '+b+' rival visível</p>';
+  const rival=faction(owner),reward=growthBounty(rival);
+  const threat=reward?'<p style="color:#ffcd76">Ameaça · '+rival.growthStreak+' abates seguidos · +'+reward+'% XP no próximo abate</p>':'';
+  return threat+'<p title="Estimativa por resistência atual e dano por segundo das naves detectadas" style="color:'+(a>=b?'#79e4bd':'#ff9984')+'">Força · Você '+a+' × '+b+' rival visível</p>';
 }
 function foreignEntityPanel(entity,viewer) {
   const owner=faction(entity.owner),def=defFor(entity),civ=CIVS[owner.civ];
@@ -1779,6 +1781,8 @@ $('growthPanel').addEventListener('click',event=>{
 function growthRuleStatus() {
   const {growthGas,growthEdges,growthSectors}=game.config;
   const lines=[];
+  const reward=growthBounty(human());
+  if(reward&&!human().defeated) lines.push('<b style="color:#ffcd76">Sua frota · '+human().growthStreak+' abates · +'+reward+'% XP para quem abater uma nave sua</b>');
   if(game.space?.helioNova) lines.push('<b style="color:#ff967f">Supernova de Hélio · Evacue em '+Math.max(0,Math.ceil(game.space.helioNova.end-game.time))+' s</b>');
   for(const [form,end] of Object.entries(human().bossBuffs||{})) if(end>game.time)
     lines.push(BOSS_BONUS[form]+' · '+Math.ceil(end-game.time)+' s');

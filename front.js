@@ -112,7 +112,7 @@ function fields(settings=lobby,prefix='opt-') {
     safe(settings.seed)+'" placeholder="Automática"></div>';
 }
 const VICTORY_HELP={
-  growth:'Comece com uma escolta. Ganhe XP destruindo planetas e abatendo naves inimigas. Cada nível dá 1 ponto. Replicar custa de 1 a 5 pontos conforme o tamanho da frota. Duas naves iguais se encontram e se fundem em 2 s. Elimine as frotas adversárias.',
+  growth:'Comece com uma escolta. Ganhe XP destruindo planetas e abatendo naves inimigas. Cada nível dá 1 ponto. Replicar custa de 1 a 5 pontos conforme o tamanho da frota. Duas naves iguais se encontram e se fundem em 2 s. Elimine as frotas adversárias. Com 2, 3, 5 ou 8 abates seguidos, sua frota vale +20%, +35%, +60% ou +100% de XP para quem destruir a próxima nave sua.',
   conquest:'Elimine a capacidade de combate dos seus rivais para conquistar a galáxia.',
   domination:'Escaneie planetas e controle a porcentagem definida na meta. Os rivais podem retomar planetas.',
   economy:'Entregue recursos até alcançar a meta econômica da galáxia.',
