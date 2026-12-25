@@ -2579,6 +2579,10 @@ function patrolLimits(body) {
   if(cached) return cached;
   const edge=Math.min(body.x,body.y,game.size-body.x,game.size-body.y)-12;
   let limit=Math.min(edge,body.r+320);
+  // The whole orbit must clear the outline, inner voids and corridor walls.
+  for(const [a,b] of game.arena?.edges??[]) {
+    limit=Math.min(limit,distanceToWall(a,b,body)-12);
+  }
   for(const neighbor of nearNavigationBodies(body,body.r+460)) {
     if(neighbor!==body) limit=Math.min(limit,dist(body,neighbor)-neighbor.r-24);
   }
@@ -2870,6 +2874,14 @@ function scanPlanet(unit,order,dt) {
   const {min,max,initial}=patrolLimits(planet);
   const radius=clamp(initial+(p.tech.sensor?34:0)+(p.civ===0?10:0)+
     (p.tech.stellar_mapping?24:0)+(unit.id%3)*8,min,max);
+  // Reacquire the orbit if a saved order still targets the old, wider circle.
+  if(game.arena&&((order.scanEntry&&dist(order.scanEntry,planet)>max+.01)||
+      (unit.mode==='scan'&&order.scanRadius>max+8))) {
+    delete order.scanEntry;
+    delete order.scanAngle;
+    unit.mode='move';
+    unit.nav=null;
+  }
   if(unit.mode!=='scan'||!Number.isFinite(order.scanAngle)) {
     if(!order.scanEntry) {
       const angle=Math.atan2(unit.y-planet.y,unit.x-planet.x);

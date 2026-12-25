@@ -1,1 +1,1 @@
-Ampliar mapa · A prévia mostra os limites da área jogável, as paredes e as passagens de cada formato.
+Exploração · As sondas ajustam a órbita de escaneamento para evitar as bordas do mapa, os vazios e as paredes internas.
