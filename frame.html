@@ -280,15 +280,18 @@
     </div>
   </header>
   <div id="mapTools" hidden>
-    <select id="mapTool" aria-label="Ferramenta"></select>
-    <span data-for="planet">
-      <select id="mapPlanet" aria-label="Tipo de planeta"></select>
-      <select id="mapSize" aria-label="Tamanho ou nível"></select>
-      <select id="mapRich" aria-label="Reservas"><option value="1">Reservas normais</option><option value=".5">Reservas ×0,5</option><option value="2">Reservas ×2</option><option value="4">Reservas ×4</option></select>
-      <select id="mapSpecial" aria-label="Propriedade"></select>
-      <label><input type="checkbox" id="mapRings"> Anéis</label>
-    </span>
-    <select data-for="star" id="mapStar" aria-label="Classe estelar"></select>
+    <div id="mapTool" role="group" aria-label="Ferramentas"></div>
+    <div id="mapPalette" hidden>
+      <div data-for="planet">
+        <div id="mapPlanet" role="group" aria-label="Tipo de planeta"></div>
+        <div id="mapSize" role="group" aria-label="Tamanho"></div>
+        <div id="mapRich" role="group" aria-label="Reservas"></div>
+        <div id="mapSpecial" role="group" aria-label="Propriedade"></div>
+        <label><input type="checkbox" id="mapRings"> Anéis</label>
+      </div>
+      <div data-for="star" id="mapStar" role="group" aria-label="Classe estelar"></div>
+      <button id="mapReady">Pronto</button>
+    </div>
     <button id="mapUndo">↶ Desfazer</button><button id="mapRedo">↷ Refazer</button>
     <button id="mapStore" title="Guardar mapa, regras e participantes neste dispositivo">Guardar mapa</button>
     <button id="mapRecall" title="Abrir o último mapa guardado neste dispositivo">Carregar mapa</button>

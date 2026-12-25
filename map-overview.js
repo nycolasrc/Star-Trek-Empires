@@ -65,7 +65,7 @@ for(const button of document.querySelectorAll('[data-map-expand]')) button.addEv
 });
 overviewDialog.addEventListener('close',()=>{
   overviewCanvas.classList.remove('overview-dragging');
-  mapTools.hidden=true;
+  closeMapPalette();mapTools.hidden=true;
   const button=mapOverview?.figure.querySelector(mapOverview.design?'.map-pencil':'[data-map-expand]');
   mapOverview=null;
   if(button?.offsetParent) button.focus();
@@ -157,11 +157,12 @@ function overviewShortcut(id) {
 }
 overviewCanvas.addEventListener('pointerdown',event=>{
   if(event.button!==0||mapOverview.gesture) return;
+  closeMapPalette();
   const point=overviewPoint(event),{side,left,top}=overviewMetrics();
   const {sample,editor}=mapOverview.preview;
-  if(mapOverview.design&&mapTool.value!=='pan') {
-    const q=designPoint(event),hit=designHit(q,mapTool.value==='erase');
-    if(mapTool.value!=='move') {designAction(q,hit);return;}
+  if(mapOverview.design&&mapTool.dataset.value!=='pan') {
+    const q=designPoint(event),hit=designHit(q,mapTool.dataset.value==='erase');
+    if(mapTool.dataset.value!=='move') {designAction(q,hit);return;}
     if(hit) {
       mapOverview.gesture={pointer:event.pointerId,point,hit};
       overviewCanvas.setPointerCapture(event.pointerId);
@@ -247,18 +248,107 @@ const toolHelp={
   hole:'Clique para posicionar buracos negros. Eles substituem os aleatórios.',
   portal:'Coloque dois portais. Se colocar apenas um, o outro será sorteado.'
 };
-function editorOptions(el,items) {
-  el.replaceChildren(...items.map(([key,name])=>new Option(name,key)));
+const mapIcons={
+  move:'M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4',
+  pan:'M7 12V6a1.5 1.5 0 0 1 3 0v5-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1c-3 0-4-1-6-4l-3-5q0-3 4-1l1 2',
+  planet:'M5 13a7 7 0 1 1 3 5M4 12C-9 27 36 5 19 8',
+  star:'M12 1l2.5 8.5L23 12l-8.5 2.5L12 23l-2.5-8.5L1 12l8.5-2.5Z',
+  wall:'M2 15l5-3 4 4-2 5H4ZM11 6l5-4 5 3-1 6-6 1ZM15 17l3-2 4 3-3 4-4-1ZM3 5l3-2 2 4-4 1Z',
+  zone:'M12 4a8 8 0 1 0 .01 0M12 1v6m0 10v6M1 12h6m10 0h6M12 10a2 2 0 1 0 .01 0',
+  cloud:'M6 18a5 5 0 1 1 1-10 6 6 0 0 1 11 2 4 4 0 1 1 0 8ZM9 13h.1m4-2h.1m2 4h.1',
+  hole:'M21 8C16-4 0 5 6 15c3 5 11 2 10-4s-9-2-5 2M3 16c5 12 21 3 15-7',
+  portal:'M12 2a7 10 0 1 0 .01 0M12 6a3 6 0 1 0 .01 0M2 12h4m12 0h4',
+  erase:'M3 12l10-10 9 9-10 10H9l-6-6zM7 8l9 9M11 21h11',
+  mapUndo:'M8 4L2 10l6 6M3 10h10q8 0 8 9',
+  mapRedo:'M16 4l6 6-6 6M21 10H11q-8 0-8 9',
+  mapStore:'M3 3h14l4 4v14H3ZM7 3v6h9V3M7 21v-8h10v8',
+  mapRecall:'M3 18V4h7l3 3h7v3M3 20l3-9h17l-3 9Z',
+  mapReset:'M3 4v6h6M3 10a9 9 0 1 1 2 8',
+  mapApply:'M3 12l6 6L21 5'
+};
+const mapPalette=$('mapPalette');
+mapTools.addEventListener('click',event=>{
+  const button=event.target.closest('button');
+  if(button&&prefs.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    button.animate([{transform:'translateY(3px) scale(.96)'},{transform:'translateY(-1px)'},{transform:'none'}],
+      {duration:180,easing:'ease-out'});
+  }
+});
+function mapIcon(button,key,label) {
+  button.title=label;button.setAttribute('aria-label',label);
+  button.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="'+mapIcons[key]+'"/></svg>';
 }
+for(const b of mapTools.querySelectorAll(':scope > button')) {
+  mapIcon(b,b.id,b.textContent.replace(/[↶↷]/g,'').trim());
+  if(b.id==='mapApply') b.append('Aplicar');
+}
+function markChoice(group,value) {
+  group.dataset.value=String(value);
+  for(const b of group.children) b.setAttribute('aria-pressed',String(b.dataset.key===String(value)));
+}
+function editorOptions(el,items) {
+  el.replaceChildren();
+  for(const [key,name] of items) {
+    const b=document.createElement('button');
+    b.type='button';b.dataset.key=key;b.title=name;
+    if(el===mapTool) {
+      mapIcon(b,key,name);
+      if(['planet','star'].includes(key)) {
+        b.setAttribute('aria-controls','mapPalette');
+        b.setAttribute('aria-expanded','false');
+      }
+    } else {
+      const color=el.id==='mapPlanet'?PLANETS[key].air:el.id==='mapStar'?STELLAR_PROFILES[key].color:
+        el.id==='mapSpecial'?GROWTH_SPECIAL[key]?.[1]:null;
+      if(color) {
+        const orb=document.createElement('i');orb.style.setProperty('--orb',color);
+        b.append(orb);
+      }
+      b.append(name);
+    }
+    b.onclick=()=>{
+      markChoice(el,key);
+      if(el===mapTool) {
+        const toggle=b.getAttribute('aria-expanded')==='false';
+        changeMapTool();
+        if(toggle) {
+          mapPalette.hidden=false;
+          b.setAttribute('aria-expanded','true');
+          mapPalette.scrollTop=0;
+          mapPalette.querySelector('[data-for]:not([hidden]) button[aria-pressed=true]')?.focus({preventScroll:true});
+        }
+      } else {
+        if(el.id==='mapSize') updateSpecialOptions();
+        if(el.id==='mapStar') {closeMapPalette();overviewCanvas.focus();}
+      }
+    };
+    el.append(b);
+  }
+  markChoice(el,items[0][0]);
+}
+function updateSpecialOptions() {
+  const legendary=mapOverview.design.config.victory==='growth'&&+$('mapSize').dataset.value>=15;
+  $('mapSpecial').hidden=legendary||!mapOverview.design.config.growthSpecial||mapOverview.design.config.victory!=='growth';
+  if(legendary) markChoice($('mapSpecial'),'');
+}
+function closeMapPalette() {
+  mapPalette.hidden=true;
+  for(const b of mapTool.querySelectorAll('[aria-expanded]')) b.setAttribute('aria-expanded','false');
+}
+$('mapReady').onclick=()=>{closeMapPalette();overviewCanvas.focus();};
+overviewDialog.addEventListener('cancel',e=>{
+  if(!mapPalette.hidden) {e.preventDefault();closeMapPalette();mapTool.querySelector('[aria-pressed=true]').focus();}
+});
 function changeMapTool() {
-  const d=mapOverview.design,t=mapTool.value;
+  const d=mapOverview.design,t=mapTool.dataset.value;
+  closeMapPalette();
   d.anchor=null;
-  $('mapOverviewHelp').textContent=toolHelp[t];
+  $('mapOverviewHelp').textContent=mapTool.querySelector('[aria-pressed=true]').title+' · '+toolHelp[t];
   for(const el of mapTools.querySelectorAll('[data-for]')) el.hidden=el.dataset.for!==t;
   mapOverviewStatus(d.config.design&&d.config.design.key!==d.source.editKey?'As edições anteriores estão inativas. Aplicar substituirá o mapa anterior.':'');
   paintMapOverview();
 }
-mapTool.onchange=changeMapTool;
+
 function beginDesign(figure) {
   const remote=figure.id==='lanMapProfile';
   const config=remote?lan.room.settings:lobby;
@@ -275,12 +365,10 @@ function beginDesign(figure) {
   editorOptions($('mapSize'),growth?GROWTH_WORLDS.slice(0,config.growthLegendary?20:15).map((w,i)=>[i,'Nível '+(i+1)]):
     [[68,'Médio'],[40,'Pequeno'],[110,'Grande'],[190,'Gigante']]);
   editorOptions($('mapSpecial'),[['','Comum'],...Object.entries(GROWTH_SPECIAL).map(([k,v])=>[k,v[0]])]);
-  $('mapSpecial').hidden=!growth||!config.growthSpecial;
-  $('mapSize').onchange=()=>{
-    $('mapSpecial').disabled=growth&&+$('mapSize').value>=15;
-    if($('mapSpecial').disabled) $('mapSpecial').value='';
-  };
-  $('mapSize').onchange();
+  editorOptions($('mapRich'),[[1,'Normal'],[.5,'×0,5'],[2,'×2'],[4,'×4']]);
+  $('mapSize').setAttribute('aria-label',growth?'Nível':'Tamanho');
+  $('mapRings').checked=false;
+  updateSpecialOptions();
   $('mapRich').hidden=growth;
   $('mapOverviewTitle').textContent='Editor de mapa';
   $('mapOverviewDetail').textContent=figure.querySelector('figcaption strong').textContent;
@@ -347,13 +435,13 @@ function designHit(q,erase) {
   return best;
 }
 function designAction(q,hit) {
-  const {design:d,preview:{sample}}=mapOverview,t=mapTool.value;
+  const {design:d,preview:{sample}}=mapOverview,t=mapTool.dataset.value;
   if(t==='wall'&&!d.anchor) {d.anchor=q;mapOverviewStatus('Escolha o ponto final.');paintMapOverview();return;}
   let op={kind:t,index:-1,...q};
   if(t==='wall') {op={...op,...d.anchor,endX:q.x,endY:q.y};d.anchor=null;}
-  if(t==='planet') Object.assign(op,{type:+$('mapPlanet').value,grade:+$('mapSize').value,radius:d.config.victory==='growth'?68:+$('mapSize').value,
-    rich:+$('mapRich').value,rings:$('mapRings').checked,special:$('mapSpecial').value});
-  if(t==='star') op.type=+$('mapStar').value;
+  if(t==='planet') Object.assign(op,{type:+$('mapPlanet').dataset.value,grade:+$('mapSize').dataset.value,radius:d.config.victory==='growth'?68:+$('mapSize').dataset.value,
+    rich:+$('mapRich').dataset.value,rings:$('mapRings').checked,special:$('mapSpecial').dataset.value});
+  if(t==='star') op.type=+$('mapStar').dataset.value;
   if(['cloud','hole','portal'].includes(t)) Object.assign(op,{kind:'field',type:t});
   if(t==='erase'||t==='move') {
     if(!hit) return;
