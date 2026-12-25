@@ -1,1 +1,1 @@
-Exploração · As sondas ajustam a órbita de escaneamento para evitar as bordas do mapa, os vazios e as paredes internas.
+Mapas · Barreiras de meteoros substituem as linhas amarelas no Labirinto, em Reinos e nos Quadrantes.

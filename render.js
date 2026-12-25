@@ -442,7 +442,7 @@ function drawSpace(ctx,x,y,scale,mini=false) {
   ctx.restore();
 }
 
-function drawArena(ctx,arena,project,width) {
+function drawArena(ctx,arena,project,width,world=null) {
   if(!arena) return;
   ctx.save();
   const at=p=>project(p.x/arena.size,p.y/arena.size);
@@ -459,10 +459,10 @@ function drawArena(ctx,arena,project,width) {
   ctx.fillStyle='#040710';ctx.fill('evenodd');
   ctx.beginPath();ring(arena.outer);ring(arena.hole);
   ctx.lineJoin='round';ctx.lineWidth=width;ctx.strokeStyle='#71cbe2';ctx.stroke();
-  ctx.beginPath();
-  for(const [a,b] of arena.walls) {ctx.moveTo(...at(a));ctx.lineTo(...at(b));}
-  ctx.lineCap='round';ctx.lineWidth=width*2.7;ctx.strokeStyle='#10172b';ctx.stroke();
-  ctx.lineWidth=width*1.35;ctx.strokeStyle='#ffc889';ctx.stroke();
+  ctx.imageSmoothingEnabled=false;
+  for(const [i,[a,b]] of arena.walls.entries()) {
+    drawMeteorWall(ctx,at(a),at(b),i,world);
+  }
   ctx.restore();
 }
 function mapPreviewBackdrop(width,height,sample) {
@@ -602,7 +602,7 @@ function drawWorld() {
     ctx.drawImage(stellarSprite(sprite),sun.x-136,sun.y-136,272,272);
   }
   drawSpace(ctx,0,0,1);
-  drawArena(ctx,game.arena,(x,y)=>[x*game.size,y*game.size],2/view.zoom);
+  drawArena(ctx,game.arena,(x,y)=>[x*game.size,y*game.size],2/view.zoom,{left,top,right,bottom,time:prefs.motion?renderTime:0});
   if(ui.worldStars) drawStellarBodies(ctx,thin,[left,top,right,bottom]);
   const wholeMap=left<=0&&top<=0&&right>=game.size&&bottom>=game.size;
   // At strategic zoom reuse the minimap's discovery list, including allied
@@ -728,6 +728,34 @@ function captureBeltLayout(id) {
     })));
   }
   return captureBeltLayouts.get(id);
+}
+// Fixed rock positions keep gates readable as the camera pans and zooms.
+function drawMeteorWall(ctx,[x,y],[endX,endY],id,world) {
+  const dx=endX-x,dy=endY-y,length=Math.hypot(dx,dy);
+  if(!length) return;
+  const unit=world?1/view.zoom:1;
+  const spacing=world?Math.max(18,2.8*unit):3;
+  const count=Math.max(1,Math.round(length/spacing)),step=length/count;
+  const rocks=captureBeltLayout(id%16);
+  const compact=step<6*unit;
+  const nx=-dy/length,ny=dx/length;
+  for(let i=0;i<count;i++) {
+    const rock=rocks[i%rocks.length],t=(i+.5+(rock.spread-1)*1.6)/count;
+    const offset=Math.sin(rock.angle*17)*step*.36;
+    const px=x+t*dx+nx*offset,py=y+t*dy+ny*offset;
+    if(world&&(px<world.left-2*step||py<world.top-2*step||
+       px>world.right+2*step||py>world.bottom+2*step)) continue;
+    const size=step*(.68+.73*rock.size);
+    const sprite=meteorSprite(rock.rock);
+    if(compact) ctx.drawImage(sprite,px-size/2,py-size/2,size,size);
+    else {
+      ctx.save();
+      ctx.translate(px,py);
+      ctx.rotate(rock.angle+world.time*rock.spin*.18);
+      ctx.drawImage(sprite,-size/2,-size/2,size,size);
+      ctx.restore();
+    }
+  }
 }
 function drawAsteroidBelt(ctx,id,x,y,radius,unit,time,accent=null,aspect=1) {
   const diameter=clamp(radius*.11,2.5*unit,27*unit);
