@@ -39,7 +39,7 @@ const settingOptions={
   startPlacement:startPlacements.map(([id])=>id),zoneLayout:zoneLayouts.map(([id])=>id),
   size:Array.from({length:mapSizes},(_,index)=>index),density:[.72,1,1.3],deposits:[.6,1,1.65],initial:[.55,1,2.35,template.engine.unlimitedInitial],
   stage:[1,2,3,4],maxStage:[1,2,3,4],pop:[50,100,150,200,300,500,1000],speed:[.7,1,1.5,2],difficulty:[0,1,2,3],
-  victory:['conquest','domination','economy','science',...extraModes.map(([id])=>id),'sandbox'],visibility:['hidden','explored','full'],peace:[0,3,8,15,-1],
+  victory:['conquest','domination','economy','science',...extraModes.map(([id])=>id),'sandbox'],visibility:['hidden','explored','full'],peace:[0,3,8,15,30,60,-1],
   growthRenew:[0,1],growthDelay:[1,3,5,10],growthLimit:[20,30,50,100,0],growthFleet:[10,25,50,100,0],
   growthRate:[.5,1,2,3,4,5],growthPeace:[0,2,5,10]
 };

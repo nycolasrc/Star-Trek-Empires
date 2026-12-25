@@ -78,7 +78,7 @@ function fields(settings=lobby,prefix='opt-') {
     ['speed','Velocidade',[[.7,'Lenta'],[1,'Normal'],[1.5,'Rápida'],[2,'Muito rápida']]],
     ['difficulty','Dificuldade padrão',DIFFICULTIES.map((d,i)=>[i,d])],
     ['visibility','Névoa de guerra',[['hidden','Mapa oculto'],['explored','Mapa explorado'],['full','Mapa totalmente revelado']]],
-    ['peace','Tratado de paz',[[0,'Sem tratado'],[3,'3 minutos'],[8,'8 minutos'],[15,'15 minutos'],[-1,'Infinito']]],
+    ['peace','Tratado de paz',[[0,'Sem tratado'],[3,'3 minutos'],[8,'8 minutos'],[15,'15 minutos'],[30,'30 minutos'],[60,'60 minutos'],[-1,'Infinito']]],
     ['startPlacement','Posições iniciais',START_PLACEMENTS]
   ];
   if(settings.victory==='growth') {
