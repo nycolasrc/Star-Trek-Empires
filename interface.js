@@ -374,13 +374,29 @@ function openOperation(restore) {
   window.scrollTo(0,0);
 }
 
+function growthForecast(w) {
+  if(!w.integrity) return '';
+  const fleet=selectedEntities().filter(u=>u.owner===human().id&&u.boosts&&growthReady(u));
+  if(!fleet.length) return '<p>Selecione naves antes do planeta para estimar o ataque.</p>';
+  const p=human(),xp=growthWorldXP(w)*(growthTrait(p,4)?1.15:1);
+  const dps=fleet.reduce((sum,u)=>{
+    const frozen=w.special==='frozen'&&combatRange(u)<=300;
+    const rate=frozen?.75*growthBaseRate(u)/growthFireRate(u):1;
+    return sum+growthDps(u)*rate;
+  },0);
+  const seconds=(w.integrity+(w.barrier||0))/dps;
+  let level=p.growthLevel,balance=p.growthXP+xp;
+  while((!game.config.growthLimit||level<game.config.growthLimit)&&balance>=growthCost(level)) balance-=growthCost(level++);
+  const risk=w.special==='radioactive'?' · Radiação ≈ '+Math.ceil(2*seconds)+'% do casco antes dos escudos':'';
+  return '<p style="color:#91eddf" title="Estimativa com toda a seleção em alcance, sem concorrência, deslocamento ou perdas">≈ '+Math.ceil(seconds)+' s de fogo · '+(xp/seconds).toLocaleString('pt-BR',{maximumFractionDigits:1})+' XP/s · +'+(level-p.growthLevel)+' nv.'+risk+'</p>';
+}
 function planetPanel(planet,level) {
   if(planet.grade!==undefined) {
     const [type,hp]=GROWTH_WORLDS[planet.grade];
     const special=GROWTH_SPECIAL[planet.special];
     const details=special?'<p style="color:'+special[1]+'">'+special[0]+' · '+special[2]+'</p>':'';
     const shield=planet.barrier==null?'':' · Escudo '+Math.ceil(planet.barrier)+' / '+worldShieldMax(planet);
-    return '<div class="planet-info"><canvas id="portrait" width="64" height="64"></canvas><div><h3>'+safe(planet.name)+'</h3><p>'+(planet.grade>=GROWTH_NORMAL_GRADES?'★ Lendário · ':'')+'Classe '+(planet.grade+1)+' · '+type+'</p><p>'+Math.ceil(planet.integrity)+' / '+hp+' HP · '+growthWorldXP(planet)+' XP'+shield+'</p>'+details+statsBar(planet.integrity/hp,'#ffba6a')+'</div></div>';
+    return '<div class="planet-info"><canvas id="portrait" width="64" height="64"></canvas><div><h3>'+safe(planet.name)+'</h3><p>'+(planet.grade>=GROWTH_NORMAL_GRADES?'★ Lendário · ':'')+'Classe '+(planet.grade+1)+' · '+type+'</p><p>'+Math.ceil(planet.integrity)+' / '+hp+' HP · '+growthWorldXP(planet)+' XP'+shield+'</p>'+growthForecast(planet)+details+statsBar(planet.integrity/hp,'#ffba6a')+'</div></div>';
   }
   const scanned=level>=3;
   const player=human();
@@ -846,7 +862,7 @@ function starPanel(star) {
     '<span>Por satélite a cada pulso</span>'+stellarResourceList(satellitePulseYield(profile,human()))+'</div></div></div>';
 }
 function meteorPanel(meteor) {
-  if(meteor.boss) return '<h3>'+bossProfile(meteor).name+'</h3><p>Chefe espacial · '+number(meteor.hp)+' / '+meteor.maxHp+' HP</p><p>'+'Fase '+bossPhase(meteor)+' · '+bossSkill(meteor)+' · Alcance 740 · '+meteor.damage+' de dano · '+meteorXP(meteor)+' XP</p>';
+  if(meteor.boss) return '<h3>'+bossProfile(meteor).name+'</h3><p>Chefe espacial · '+number(meteor.hp)+' / '+meteor.maxHp+' HP</p><p>'+'Fase '+bossPhase(meteor)+' · '+bossSkill(meteor)+' · Alcance 740 · '+meteor.damage+' de dano · '+meteorXP(meteor)+' XP compartilhados · Líder: '+BOSS_BONUS[meteor.form]+' por 60 s</p>';
   const profile=METEORS[meteor.type];
   return '<div class="planet-info"><canvas id="meteorPortrait" width="64" height="64" aria-hidden="true"></canvas><div><h3>'+
     profile.name+'</h3><p>Risco de colisão</p><div class="facts"><span>Velocidade '+number(meteor.speed)+' u/s</span><span>Dano no impacto '+number(meteor.damage)+'</span>'+
@@ -1741,7 +1757,7 @@ function growthPanel(p,fleet) {
   const priorities=Object.entries(GROWTH_TARGETS).map(([key,label])=>
     '<option value="'+key+'"'+(key===p.growthTarget?' selected':'')+'>'+label+'</option>').join('');
   updateMarkup(panel,'<section>'+rows+'</section><div><select aria-label="Prioridade de alvos" title="Alvo automático da frota · Ordens manuais têm prioridade">'+priorities+'</select>'+
-    action('clone',room?'Replicar · '+cost+' pt'+(delay?' · '+delay+'s':''):'Frota cheia',room&&ordered.length&&points>=cost,ordered.length?[ordered[0].id]:[],
+    action('clone',room?'Replicar · '+cost+' pt'+(delay?' · '+delay+'s':''):suddenTime()>=0?'Morte súbita':'Frota cheia',room&&ordered.length&&points>=cost,ordered.length?[ordered[0].id]:[],
       'Cria uma escolta · 1/2/3/4/5 pontos com 1/5/10/20/40 naves. Imediata fora de combate, 5 s em combate, 7 s no gás. '+GROWTH_ROLES.frigate)+
     pairs+'</div>');
 }
@@ -1764,6 +1780,8 @@ function growthRuleStatus() {
   const {growthGas,growthEdges,growthSectors}=game.config;
   const lines=[];
   if(game.space?.helioNova) lines.push('<b style="color:#ff967f">Supernova de Hélio · Evacue em '+Math.max(0,Math.ceil(game.space.helioNova.end-game.time))+' s</b>');
+  for(const [form,end] of Object.entries(human().bossBuffs||{})) if(end>game.time)
+    lines.push(BOSS_BONUS[form]+' · '+Math.ceil(end-game.time)+' s');
   if(human().exoticUntil>game.time) lines.push('Exótico · Dano +25% · '+Math.ceil(human().exoticUntil-game.time)+' s');
   if(human().fleetCombatUntil>game.time) lines.push('Em combate · Reparo por nível 5% (máx. 15%)');
   if(human().traitPoints){
@@ -1780,13 +1798,13 @@ function growthRuleStatus() {
   if(growthGas) {
     const zone=gasZone(),inset=gasInset();
     const exposed=inset&&growthFleet(human().id).filter(u=>!insideGasZone(u,zone)).length;
-    const status=growthFront(growthGasStart()).progress===1?'Gás · limite final':phase('Gás',growthGasStart());
+    const status=suddenTime()>=0?'Morte súbita · Sem réplicas':growthFront(growthGasStart()).progress===1?'Gás · limite final':phase('Gás',growthGasStart());
     const damage=gasDamagePercent();
     const rate=damage?' · −'+damage.toLocaleString('pt-BR')+'% HP/s':'';
     lines.push(exposed?status:status+rate);
     if(exposed) lines.push('<b style="color:#ff967f">'+exposed+' em risco'+rate+'</b>');
     else if(zone.next) lines.push('Próxima zona · '+sectorName(zone.refuge));
-    else if(inset) lines.push('Zona segura · '+Math.round(100-200*inset/game.size)+'% da largura');
+    else if(inset) lines.push(zone.routed?'Refúgio · '+sectorName(zone.refuge):'Zona segura · '+Math.round(zone.side)+' u');
   }
   if(growthEdges&&growthFront(60).progress<1) lines.push(phase('Bordas',60));
   if(growthSectors) {

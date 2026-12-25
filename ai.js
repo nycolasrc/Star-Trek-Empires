@@ -974,7 +974,35 @@ const GROWTH_PLANS=[
   {weights:{drive:3,range:2.7,sight:2,critical:1.6},keep:5,clone:3},
   {weights:{sight:3,drive:2.5,power:2,rate:1.5},keep:9,clone:2}
 ];
-function growComputerFleet(p) {
+// Retain an objective across decisions, but let emergencies override it immediately.
+function growthStrategy(p,fleet,enemies,env) {
+  const closing=env.gas&&env.gas.side<game.size*.32;
+  const wounded=fleet.filter(u=>u.hp<u.maxHp*.45).length;
+  const urgent=closing?'refuge':wounded>fleet.length/2?'recover':null;
+  const old=p.growthPlan;
+  if(old&&old.until>game.time&&(!urgent||urgent===old.goal)&&
+     (old.goal!=='boss'||env.boss)&&(old.target==null||enemies.some(e=>e.owner===old.target))) return old;
+  const seen=enemies.filter(e=>fleet.some(u=>dist(u,e)<3000));
+  const counter={};
+  const boost=(key,n)=>counter[key]=Math.max(n,counter[key]||0);
+  if(seen.length) {
+    if(seen.filter(e=>e.kind==='frigate').length>=3) boost('rate',4);
+    if(seen.some(e=>['heavy','flagship'].includes(e.kind))) {boost('range',4);boost('drive',3);}
+    if(seen.some(e=>unitSpeed(e)>unitSpeed(fleet[0])*1.1)) boost('drive',5);
+    if(seen.some(e=>combatRange(e)>combatRange(fleet[0])*1.15)) {boost('range',5);boost('drive',4);}
+    if(seen.some(e=>e.boosts.regen>=3)) boost('power',4);
+  }
+  const leader=seen.reduce((a,b)=>!a||faction(b.owner).growthLevel>faction(a.owner).growthLevel?b:a,null);
+  const power=group=>group.reduce((s,u)=>s+growthShipPower(u),0);
+  const goal=urgent||(seen.length&&power(seen)>power(fleet)*1.45?'rebuild':
+    env.boss&&fleet.some(u=>dist(u,env.boss)<2000)?'boss':
+    p.growthLevel<10?'expand':leader&&power(fleet)>power(seen)*1.25?'hunt':
+    fleet.length>=6&&!fleet.some(u=>u.kind==='flagship')?'fuse':'expand');
+  return p.growthPlan={goal,until:game.time+24,counter,target:goal==='hunt'?leader.owner:null,
+    focus:seen.some(e=>e.boosts.regen>=3),fast:counter.drive>=4,swarm:counter.rate===4,
+    splash:seen.some(e=>e.kind==='heavy')};
+}
+function growComputerFleet(p,planState={},enemies=[],env=null) {
   const fleet=growthFleet(p.id),plan=GROWTH_PLANS[p.civ];
   const anchor=fleet.find(growthReady);
   if(!anchor) return;
@@ -984,18 +1012,25 @@ function growComputerFleet(p) {
     const clone=growthCanClone(p.id)&&p.attributePoints>=growthCloneCost(fleet.length)&&(fleet.length===1&&p.growthLevel>=3||
       spent%plan.clone===plan.clone-1||p.civ===4&&fleet.length<3);
     const warp=(ranks.warp||0)<Math.min(5,Math.floor(p.growthLevel/4));
-    const priority=k=>(plan.weights[k]||1)/(1+(ranks[k]||0));
+    const priority=k=>Math.max(plan.weights[k]||1,planState.counter?.[k]||0)/(1+(ranks[k]||0));
     const key=Object.keys(GROWTH_BOOSTS).filter(k=>(ranks[k]||0)<GROWTH_RANKS)
       .sort((a,b)=>priority(b)-priority(a))[0];
     const choice=warp?'warp':(clone||!key?'clone':key);
     growthAction(p.id,{choice,ships:[anchor.id]});
   }
-  if(fleet.some(u=>u.fusion)||fleet.length<=Math.min(plan.keep,(game.config.growthFleet||Infinity)-1)) return;
+  const full=game.config.growthFleet&&fleet.length>=game.config.growthFleet,compact=planState.splash||planState.swarm||['fuse','boss','refuge'].includes(planState.goal);
+  const preserve=planState.fast||planState.goal==='rebuild'||planState.goal==='expand'&&p.growthLevel<10;
+  const keep=full?1:compact?2:plan.keep+(preserve?2:0);
+  if(fleet.some(u=>u.fusion)||fleet.length<=keep) return;
   for(const kind of GROWTH_CLASSES.slice(0,-1)) {
-    const pair=fleet.filter(u=>growthReady(u)&&u.kind===kind&&u.hp>=u.maxHp*.25).sort((a,b)=>b.hp-a.hp);
-    if(pair.length>=2) {
-      growthAction(p.id,{choice:'merge',ships:[pair[0].id,pair[1].id]});
-      break;
+    if(!full&&planState.fast&&kind==='tactical'&&!compact) continue;
+    const pair=fleet.filter(u=>growthReady(u)&&u.kind===kind&&u.hp>=u.maxHp*.35&&
+      (!env||growthSafe(u,env))&&!enemies.some(e=>dist(u,e)<combatRange(e)+240)&&
+      (!env?.boss||dist(u,env.boss)>850)).sort((a,b)=>b.hp-a.hp);
+    for(let i=0;i<pair.length-1;i++) {
+      const a=pair[i],b=growthNearest(a,pair.slice(i+1));
+      if(dist(a,b)>(compact||full?950:350)||!arenaClear(game.arena,a,b)) continue;
+      return growthAction(p.id,{choice:'merge',ships:[a.id,b.id]});
     }
   }
 }
@@ -1076,6 +1111,13 @@ function growthTravel(u,distance) {
   if(distance<=920||!autoWarpReady(u)||game.time<u.warpReady) return distance/normal;
   return warpPreparation(faction(u.owner).tech)+(distance-330)/warpSpeed(u)+330/normal;
 }
+function growthUtility(w,ctx) {
+  if(w.special==='golden') return growthCost(ctx.p.growthLevel);
+  if(w.special==='habitable') return (ctx.injury||0)*1800;
+  if(w.special==='exotic'&&!(ctx.p.exoticUntil>game.time+10)) return 650;
+  if(['volcanic','collapsed'].includes(w.special)&&ctx.enemies?.some(e=>dist(e,w)<w.r+300)) return 350;
+  return 0;
+}
 function growthYield(u,w,ctx) {
   const {env,reserved,enemies}=ctx;
   if(!growthSafe(w,env)) return 0;
@@ -1095,7 +1137,10 @@ function growthYield(u,w,ctx) {
   if(env.danger.some(f=>distanceToWall(u,w,f)<f.r)) risk*=.5;
   if(ctx.enemyGrid.candidates(w,800).some(e=>dist(e,w)<800)) risk*=.35;
   if(w.special==='golden') risk*=1.5;
-  const xp=growthWorldXP(w)*dps/(assigned+dps);
+  const utility=growthUtility(w,ctx);
+  const xp=((ctx.capped?0:growthWorldXP(w))+utility)*dps/(assigned+dps);
+  if(ctx.plan?.goal==='recover'&&w.special==='habitable') risk*=3;
+  if(ctx.plan?.goal==='expand'&&ctx.plan.region&&dist(w,ctx.plan.region)<1300) risk*=1.4;
   // XP arrives only on destruction. Discount long commitments, especially at low levels.
   const seconds=travel+duration;
   const horizon=(ctx.p.civ===4?18:30)+Math.min(90,ctx.p.growthLevel*2);
@@ -1160,15 +1205,31 @@ function growthFarm(u,ctx) {
     if(value>score) {score=value;best=w;}
   }
   if(!best) return growthScout(u,ctx);
+  if(ctx.plan?.goal==='expand'&&!ctx.plan.region) ctx.plan.region={x:best.x,y:best.y};
   ctx.reserved.set(best.id,(ctx.reserved.get(best.id)||0)+ctx.dps.get(u));
   growthRoute(u,best,ctx.env,'farm',{type:'bombard',planet:best.id,cycle:best.cycle||0});
+}
+function growthTacticalFactor(u,foe,ctx) {
+  let factor=1;
+  if(combatRange(u)>combatRange(foe)*1.1) factor*=1.15;
+  if(unitSpeed(u)>unitSpeed(foe)*1.1) factor*=1.1;
+  if(!insideGasZone(foe,ctx.env.gas)) factor*=1.1;
+  if(!arenaClear(game.arena,u,ctx.center)) factor*=.8;
+  if(u.boosts.regen) factor*=1+.01*u.boosts.regen;
+  if(growthTrait(faction(u.owner),3)) factor*=1.1;
+  if(civBonus(faction(u.owner),2)) factor*=1+(u.adapt?.[UNIT[foe.kind].damage]?.value||0)*.5;
+  return factor;
 }
 function growthEngage(u,foe,ctx) {
   const {env,ready,enemies,power,p,leader}=ctx;
   const allies=ready.filter(q=>dist(u,q)<850);
   const threats=enemies.filter(q=>dist(foe,q)<800);
   const strength=list=>list.reduce((n,q)=>n+power.get(q),0);
-  const ratio=strength(allies)/Math.max(1,strength(threats));
+  let ratio=strength(allies)/Math.max(1,strength(threats));
+  ratio*=growthTacticalFactor(u,foe,ctx)/growthTacticalFactor(foe,u,ctx);
+  if(allies.length*2<ready.length) ratio*=.75;
+  if(ready.some(a=>dist(a,u)>=850&&dist(a,u)<1300&&arenaClear(game.arena,a,u))) ratio*=1.15;
+  if(ctx.plan.goal==='rebuild') ratio*=.8;
   const decision=growthDecision(ratio*(p.civ===1?1.12:1));
   if(decision==='flee'||decision==='avoid') {
     delete u.rallySince;
@@ -1189,11 +1250,14 @@ function growthEngage(u,foe,ctx) {
 }
 function growthAI(p) {
   p.aiNext=game.time+1.1+p.id*.05;
-  growComputerFleet(p);
-  const fleet=growthFleet(p.id).filter(growthReady);
-  if(!fleet.length) return;
   const env=growthThreats(),{boss,crate}=env;
   const enemies=game.units.filter(u=>alive(u)&&hostile(p.id,u.owner)&&visibleEntity(p.id,u));
+  const active=growthFleet(p.id);
+  if(!active.length) return;
+  const plan=growthStrategy(p,active,enemies,env);
+  growComputerFleet(p,plan,enemies,env);
+  const fleet=growthFleet(p.id).filter(growthReady);
+  if(!fleet.length) return;
   const power=new Map([...fleet,...enemies].map(u=>[u,growthShipPower(u)]));
   const dps=new Map(fleet.map(u=>[u,growthDps(u)]));
   const center=env.gas?.refuge||arenaProject(game.arena,{x:game.size/2,y:game.size*(.5-.45*gasOffset())});
@@ -1212,20 +1276,24 @@ function growthAI(p) {
   const leader=ready[0];
   if(!leader) return;
   const capped=game.config.growthLimit&&p.growthLevel>=game.config.growthLimit;
-  const worlds=capped?[]:game.planets.filter(w=>w.integrity&&known(p.id,w)&&insideGasZone(w,env.gas));
+  const injury=Math.max(...fleet.map(u=>1-u.hp/u.maxHp));
+  const utility={p,injury,enemies};
+  const worlds=game.planets.filter(w=>w.integrity&&known(p.id,w)&&insideGasZone(w,env.gas)&&(!capped||growthUtility(w,utility)>0));
   const grid=new Sectors(1750);
   if(worlds.length>80) for(const w of worlds) grid.add(w);
   const enemyGrid=new Sectors(800);
   for(const enemy of enemies) enemyGrid.add(enemy);
-  const ctx={p,env,enemies,power,dps,ready,leader,worlds,grid,enemyGrid,center,reserved:new Map()};
+  const ctx={p,plan,capped,injury,env,enemies,power,dps,ready,leader,worlds,grid,enemyGrid,center,reserved:new Map()};
   const collector=crate&&growthSafe(crate,env)&&growthNearest(crate,ready.filter(u=>dist(u,crate)<1800));
   const squad=ready.filter(u=>u!==collector);
   const scout=squad.length>=(p.civ===4?2:4)&&game.config.visibility==='hidden'&&!p.tech.galactic_vision?squad.at(-1):null;
   const hunters=squad.length>=3?squad.slice(1,1+Math.floor(squad.length/3)):[];
   const bossGroup=boss?squad.filter(u=>dist(u,boss)<1250&&!enemies.some(e=>dist(u,e)<Math.max(760,visionRadius(u)))):[];
   const challenge=boss&&growthSafe(boss,env)&&growthCanFightBoss(boss,bossGroup,dps);
+  const focus=growthNearest(leader,enemies.filter(e=>plan.target==null||e.owner===plan.target));
   for(const u of ready) {
-    const foe=growthNearest(u,enemies);
+    const nearest=growthNearest(u,enemies);
+    const foe=focus&&(plan.focus||plan.goal==='hunt')&&dist(u,focus)<1100?focus:nearest;
     const distance=foe?dist(u,foe):Infinity;
     const hunt=hunters.includes(u)||capped||!worlds.length||p.civ===1;
     if(boss&&dist(u,boss)<900&&!challenge) {
@@ -1239,7 +1307,16 @@ function growthAI(p) {
     if(challenge&&bossGroup.includes(u)) {
       growthRoute(u,boss,env,'boss',{type:'attack',target:boss.id,intent:'boss'});continue;
     }
+    if(plan.goal==='refuge'&&dist(u,center)>Math.max(100,env.gas.side*.25)) {
+      growthRoute(u,center,env,'refuge');continue;
+    }
+    if(capped&&worlds.length&&u===leader) {growthFarm(u,ctx);continue;}
+    if(plan.goal==='boss'&&boss&&dist(u,boss)>1100&&growthSafe(boss,env)&&growthCanFightBoss(boss,ready,dps)) {
+      growthRoute(u,boss,env,'assemble');continue;
+    }
+    if(plan.goal==='hunt'&&focus&&growthSafe(focus,env)&&distance>1100) {growthRoute(u,focus,env,'intercept');continue;}
     if(u===scout) {growthScout(u,ctx);continue;}
+    if(plan.goal==='rebuild'&&worlds.length) {growthFarm(u,ctx);continue;}
     if(foe&&hunt&&(capped||!worlds.length||distance<(p.civ===1?2600:1800))) {
       const ratio=power.get(u)/Math.max(1,power.get(foe));
       if(ratio>=1.65) {growthEngage(u,foe,ctx);continue;}

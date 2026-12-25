@@ -2439,8 +2439,35 @@ function drawGas(ctx,x,y,size,line) {
   if(game.arena) {
     ctx.beginPath();ring(game.arena.outer);ring(game.arena.hole);ctx.clip('evenodd');
   }
+  if(zone.routed&&zone.refuge) {
+    const field=gasField(game.arena,zone.refuge),{n,step,depth}=field;
+    const limit=gasDepth(zone,field,game.arena);
+    if(zone.side>=step*4) {
+      if(field.limit!==limit) {
+        const area=new Path2D(),edge=new Path2D();
+        const safeCell=(i,j)=>i>=0&&j>=0&&i<n&&j<n&&depth[j*n+i]>=0&&depth[j*n+i]<=limit;
+        for(let j=0;j<n;j++) for(let i=0;i<n;i++) {
+          if(!safeCell(i,j)) continue;
+          area.rect(i,j,1,1);
+          for(const [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0]]) if(!safeCell(i+dx,j+dy)) {
+            const a=i+Math.max(dx,0),b=j+Math.max(dy,0);
+            edge.moveTo(a,b);edge.lineTo(a+Math.abs(dy),b+Math.abs(dx));
+          }
+        }
+        area.rect(0,0,n,n);
+        Object.assign(field,{area,edge,limit});
+      }
+      ctx.translate(x,y);ctx.scale(scale*step,scale*step);
+      ctx.fillStyle='rgba(170,220,58,.22)';ctx.fill(field.area,'evenodd');
+      ctx.lineWidth=line/(scale*step);ctx.strokeStyle='#c6f864';ctx.stroke(field.edge);
+      ctx.restore();return;
+    }
+  }
   function boundary() {
-    if(['round','maze','realms','rooms'].includes(zone.shape)) {
+    if(zone.routed) {
+      const cx=x+zone.refuge.x*scale,cy=y+zone.refuge.y*scale;
+      ctx.moveTo(cx+safe/2,cy);ctx.arc(cx,cy,safe/2,0,TAU);ctx.closePath();
+    } else if(['round','maze','realms','rooms'].includes(zone.shape)) {
       const cx=x+left+safe/2,cy=y+top+safe/2,r=gasRadius(zone,game.arena)*scale;
       ctx.moveTo(cx+r,cy);ctx.arc(cx,cy,r,0,TAU);ctx.closePath();
     } else if(zone.shape&&zone.shape!=='hollow') ring(gasOutline(zone,game.arena));

@@ -63,8 +63,11 @@ function destroyMeteor(meteor,attacker=null) {
     const xp=meteorXP(meteor);
     const key=meteor.boss?'bossKills':'meteorKills';
     p[key]=(p[key]||0)+1;
-    awardGrowth(p,xp);
-    notifyPlayer(p.id,(meteor.boss?bossProfile(meteor).name:METEORS[meteor.type].name)+' · +'+xp+' XP','survey',null);
+    if(meteor.boss) rewardBoss(meteor,p.id);
+    else {
+      awardGrowth(p,xp);
+      notifyPlayer(p.id,METEORS[meteor.type].name+' · +'+xp+' XP','survey',null);
+    }
   }
   meteor.hp=0;
   runtime.effects.push({type:'explosion',meteor:true,x:meteor.x,y:meteor.y,time:game.time,style:'#ffbb8d',size:meteor.r*.82});
@@ -74,6 +77,9 @@ function destroyMeteor(meteor,attacker=null) {
 }
 function hitMeteor(attacker,meteor,damage) {
   if(meteor.boss&&attacker&&damage>0) {
+    const shares=meteor.bossShares??={},id=attacker.owner;
+    const old=shares[id],prior=old&&game.time-old.time<30?old.damage:0;
+    shares[id]={id,time:game.time,damage:prior+Math.min(meteor.hp,damage)};
     bossContact(meteor,attacker);
     meteor.chaseId=attacker.id;
     meteor.chaseUntil=game.time+8;

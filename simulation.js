@@ -487,7 +487,7 @@ function restartRoster(match,owner,civ) {
 function createGame(config, slots, mission=null) {
   if(config.victory==='domination') config={...config,dominationRule:'survey'};
   const growth=config.victory==='growth';
-  if(growth) config={...DEFAULTS,...config,stage:1,maxStage:1,initial:0,maxResearch:false,cheats:false,
+  if(growth) config={...DEFAULTS,...config,growthGas:!!(config.growthGas||config.growthSudden),stage:1,maxStage:1,initial:0,maxResearch:false,cheats:false,
     instantProduction:false,locked:true,diplomacy:false,commerce:false,events:false,meteors:config.growthMeteors===true,stars:false,
     noHangars:true,pop:config.growthFleet||Number.MAX_SAFE_INTEGER,peace:config.growthPeace||0};
   const generated=generateGalaxy(config,slots);
@@ -3594,6 +3594,8 @@ function recover(entity,dt) {
   if(entity.boosts) {
     const idle=outOfCombat(entity),delay=15-(entity.boosts.regen||0);
     const owner=faction(entity.owner);
+    if(entity.gasHit===game.time) return;
+    if(owner.bossBuffs?.[1]>game.time&&idle<delay) entity.hp=Math.min(entity.maxHp,entity.hp+dt*.01*entity.maxHp);
     if(growthTrait(owner,2)){
       // Starting Borg ranks also repair in combat. Idle regen already counts both.
       const repair=owner.traitPoints?(idle<delay?.002*GROWTH_STARTS[2].regen:0):.005;
@@ -4082,7 +4084,7 @@ function tick(dt) {
     runtime.growthCheck=game.time+1;
     for(const w of game.planets) if(w.respawn<=game.time) {
       if(runtime.dynamicGrid.candidates(w,w.r+40).some(u=>alive(u)&&dist(w,u)<w.r+u.r+5)) continue;
-      resetGrowthWorld(w);
+      renewGrowthWorld(w);
       delete w.respawn;
       runtime.knowledgeVersion++;
     }
@@ -4100,6 +4102,12 @@ function tick(dt) {
   if(game.config.victory==='horde') scheduleHorde();
   else scheduleMeteor();
   for(const building of game.buildings) updateBuilding(building,dt);
+  if(!game.suddenStarted&&suddenTime()>=0) {
+    game.suddenStarted=true;
+    for(const p of game.players) p.tech.galactic_vision=true;
+    runtime.nextVision=0;
+    spaceNotice('Morte súbita · Frotas reveladas, replicação bloqueada. Vá para o refúgio!');
+  }
   const gas=gasZone(),gasLoss=gas?gasDamagePercent()*dt/100:0;
   if(game.config.victory==='growth'&&game.config.growthSpecial) advanceSpecialWorlds(dt);
   const flights=updateFlightFormations(dt);
@@ -4107,6 +4115,7 @@ function tick(dt) {
   for(const unit of game.units) {
     if(gasLoss&&alive(unit)&&!insideGasZone(unit,gas)) {
       unit.lastHit=game.time;
+      unit.gasHit=game.time;
       unit.hp-=unit.maxHp*gasLoss;
       if(unit.hp<=0) {destroy(unit);continue;}
     }

@@ -25,6 +25,12 @@ async function run(special) {
     await request('settings',host,{settings:{victory:'growth',growthRate}});
     assert.equal((await request('room',guest)).settings.growthRate,growthRate);
   }
+  for(const growthRenew of [2,3,4,5]) {
+    await request('settings',host,{settings:{victory:'growth',growthRenew,growthSudden:true}});
+    const {settings}=await request('room',guest);
+    assert.equal(settings.growthRenew,growthRenew);
+    assert.equal(settings.growthSudden,true);
+  }
   await request('settings',host,{settings:{reconnect:5,seed:'resume',...(special?{victory:'growth',growthGas:true,growthSpecial:true,growthLegendary:true,visibility:'full'}:{})}});
   await request('start',host);
   assert.deepEqual(await request('list'),[]);

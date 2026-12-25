@@ -51,10 +51,10 @@ function check(){
   assert.equal(game.meteors.length,6);
   const boss=game.meteors.find(m=>m.boss);
   hitMeteor(a,boss,1e6);
-  assert.equal(faction(0).totalXP,1200);
+  assert.equal(faction(0).totalXP,meteorXP(boss));
   const rock=game.meteors[0];
   hitMeteor(a,rock,1e6);
-  assert.equal(faction(0).totalXP,1200+meteorXP(rock));
+  assert.equal(faction(0).totalXP,meteorXP(boss)+meteorXP(rock));
   move(e,s.crate);advanceSpace(.05);assert.equal(faction(4).crates,1);
   faction(0).attributePoints=20;
   assert.ok(growthAction(0,{choice:'critical',bulk:true,ships:[a.id]}));
@@ -99,7 +99,7 @@ function check(){
     assert.equal(wing.hp,1000-[enemy.damage,0,enemy.damage*1.18][form]);
     assert.equal(enemy.hp>enemy.maxHp-100,form===1);
     hitMeteor(pilot,enemy,1e6);
-    total+=[1200,1600,2000][form];
+    total+=meteorXP(enemy);
     assert.equal(faction(0).totalXP,total);
   }
 }

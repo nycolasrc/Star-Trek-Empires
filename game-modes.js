@@ -629,7 +629,27 @@ const BOSS_FORMS=[
   {name:'Hélio',skill:'Pulso solar em área',hp:14000,speed:38,damage:72,xp:2000,color:'#ffae49'}
 ];
 const bossProfile=m=>BOSS_FORMS[m.form]||BOSS_FORMS[0];
-function meteorXP(m) {return (m.boss?bossProfile(m).xp:[15,35,75][m.type])*game.config.growthRate;}
+const BOSS_BONUS=['Cadência +15%','Reparo em combate +1%/s','Dano +20%'];
+function meteorXP(m) {
+  if(!m.boss) return [15,35,75][m.type]*game.config.growthRate;
+  const base=bossProfile(m);
+  return Math.round(base.xp*game.config.growthRate*Math.sqrt(Math.max(1,(m.maxHp||base.hp)/base.hp)));
+}
+function rewardBoss(m,killer) {
+  const entries=Object.values(m.bossShares||{}).filter(c=>game.time-c.time<30&&!faction(c.id).defeated);
+  if(!entries.length) return;
+  const total=entries.reduce((n,c)=>n+c.damage,0),pool=meteorXP(m);
+  const leader=entries.reduce((a,b)=>a.damage>=b.damage?a:b);
+  const winner=faction(leader.id);
+  (winner.bossBuffs??={})[m.form]=game.time+60;
+  for(const c of entries) {
+    const p=faction(c.id);
+    const xp=pool*(.85*c.damage/total+(leader===c ? .10 : 0)+(killer===c.id ? .05 : 0));
+    awardGrowth(p,xp);
+    notifyPlayer(p.id,bossProfile(m).name+' · +'+Number(xp.toFixed(2))+' XP'+
+      (leader===c?' · '+BOSS_BONUS[m.form]+' por 60 s':''),'survey',null);
+  }
+}
 
 function portalBlocked(m,q) {
   // Allow a portal already inside a growing hazard to move away from it.
@@ -899,6 +919,7 @@ function growthStrike(u,damage) {
   return damage;
 }
 function concealedFrom(owner,target) {
+  if(game.suddenStarted) return false;
   if(!game.space&&!game.config.growthTraits) return false;
   if(!target||target.structure||target.meteor||owner===target.owner||target.owner==null||ally(owner,target.owner)||faction(owner)?.defeated&&faction(owner).tech.galactic_vision) return false;
   const idle=target.boosts&&growthTrait(faction(target.owner),3)?outOfCombat(target):0;
@@ -940,6 +961,35 @@ const GROWTH_SPECIAL={
 };
 const growthWorldXP=w=>GROWTH_WORLDS[w.grade][2]*game.config.growthRate*(w.special==='crystal'?1.5:1);
 const worldShieldMax=w=>GROWTH_WORLDS[w.grade][1]*.25;
+function renewGrowthWorld(w) {
+  const mode=game.config.growthRenew;
+  const valid=(q,r)=>Math.min(q.x,q.y,game.size-q.x,game.size-q.y)>r+15&&arenaContains(game.arena,q,r+15)&&
+    !game.planets.some(v=>v!==w&&dist(v,q)<r+v.r+25)&&
+    !game.units.some(u=>alive(u)&&dist(u,q)<r+u.r+5)&&
+    !game.gasZones?.some(z=>z.refuge&&dist(z.refuge,q)<r+60);
+  if(mode===3) {
+    for(let i=0;i<80;i++) {
+      const q={x:randomState(game)*game.size,y:randomState(game)*game.size};
+      if(!valid(q,w.r)||!gasReachable(q)) continue;
+      Object.assign(w,q);
+      runtime.staticGrid=new Sectors();
+      for(const v of game.planets) runtime.staticGrid.add(v);
+      runtime.nextVision=0;
+      break;
+    }
+  } else if(mode===2||mode===4) {
+    const legendary=w.grade>=15;
+    const grade=clamp(w.grade+(mode===4||randomState(game)<.5?1:-1),legendary?15:0,legendary?19:14);
+    const r=30+10*grade;
+    if(r<=w.r||valid(w,r)) Object.assign(w,{grade,r,small:grade<2,giant:grade>=7});
+  } else if(mode===5&&game.config.growthSpecial&&w.grade<15&&w.startFor==null) {
+    const kinds=Object.keys(GROWTH_SPECIAL);
+    delete w.special;delete w.barrier;delete w.barrierHit;
+    if(randomState(game)<.15) w.special=kinds[Math.floor(randomState(game)*kinds.length)];
+    runtime.frozenWorlds=null;
+  }
+  resetGrowthWorld(w);
+}
 function resetGrowthWorld(w) {
   w.integrity=GROWTH_WORLDS[w.grade][1];
   if(w.special==='fortified') {
@@ -1048,8 +1098,11 @@ function growthStats(ship) {
   ship.shield=ship.shield/ship.maxShield*shield;
   Object.assign(ship,{maxHp:hp,maxShield:shield,r:base.r});
 }
+function growthBaseRate(ship) {
+  return (1+.1*(ship.boosts.rate||0))*(faction(ship.owner).bossBuffs?.[0]>game.time?1.15:1);
+}
 function growthFireRate(ship) {
-  const rate=1+.1*(ship.boosts.rate||0);
+  const rate=growthBaseRate(ship);
   if(!game.config.growthSpecial) return rate;
   const frozen=runtime.frozenWorlds??=game.planets.filter(w=>w.special==='frozen');
   return frozen.some(w=>w.integrity&&dist(ship,w)<=w.r+300)?rate*.75:rate;
@@ -1057,7 +1110,7 @@ function growthFireRate(ship) {
 function growthDamage(ship) {
   const fusion=GROWTH_FUSIONS[ship.kind],def=UNIT[ship.kind];
   const scale=fusion?fusion.dps*def.fire/def.attack:1;
-  return scale*(faction(ship.owner).exoticUntil>game.time?1.25:1)*(1+.025*(faction(ship.owner).growthLevel-1)+.20*(ship.boosts.power||0));
+  return scale*(faction(ship.owner).bossBuffs?.[2]>game.time?1.2:1)*(faction(ship.owner).exoticUntil>game.time?1.25:1)*(1+.025*(faction(ship.owner).growthLevel-1)+.20*(ship.boosts.power||0));
 }
 const growthCloneCost=n=>n<5?1:n<10?2:n<20?3:n<40?4:5;
 const growthReady=u=>alive(u)&&!u.fusion&&!(u.formUntil>game.time);
@@ -1098,6 +1151,7 @@ function advanceFusion(u,dt) {
   reindex();
 }
 function growthCanClone(owner) {
+  if(suddenTime()>=0) return false;
   const limit=game.config.growthFleet;
   return !limit||population(owner)<limit;
 }
@@ -1160,7 +1214,7 @@ function growthAction(owner,{choice,ships=[],bulk=false,priority}) {
   if(!Number.isSafeInteger(p.attributePoints)||p.attributePoints<=0) return false;
   let spend=bulk===true?p.attributePoints:1;
   if(choice==='clone') {
-    if(!valid(a)) return false;
+    if(!growthCanClone(owner)||!valid(a)) return false;
     const count=growthFleet(owner).length,limit=game.config.growthFleet||Infinity;
     const delay=growthCloneDelay(a);
     let made=0;
@@ -1311,7 +1365,12 @@ function growthFront(start,time=game.time) {
     progress:(wave-1+(moving?fraction:1))/GROWTH_WAVES};
 }
 const GAS_DAMAGE_PERCENT=[1,1.5,2,3,4,5,7,10];
+function suddenTime(time=game.time) {
+  return game.config.victory==='growth'&&game.config.growthSudden?
+    time-growthGasStart()-(2*GROWTH_WAVES-1)*GROWTH_STEP:-1;
+}
 function gasDamagePercent(time=game.time) {
+  if(suddenTime(time)>=0) return 10+Math.min(15,Math.floor(suddenTime(time)/8));
   const front=growthFront(growthGasStart(),time);
   return front.progress===1?GAS_DAMAGE_PERCENT.at(-1):front.wave?GAS_DAMAGE_PERCENT[front.wave-1]:0;
 }
@@ -1370,6 +1429,7 @@ function planGasZones() {
   const shape=game.arena?.shape;
   const shaped=shape&&shape!=='hollow'&&shape!=='square';
   const hub=['maze','realms','rooms'].includes(shape);
+  const routed=hub||shape==='hollow'||game.arena?.walls.length>0;
   const valid=q=>!shaped||gasAnchor(q,shape,size);
   // Reserve a navigable core first so no sequence can close over a void or a wall.
   let core;
@@ -1403,11 +1463,11 @@ function planGasZones() {
     const y=shaped?core.y*(1-side/size):origin(prev.y,core.y);
     let refuge={x:core.x,y:core.y};
     // Prefer a central rally point, retaining the guaranteed core as a fallback.
-    if(!hub&&step<GROWTH_WAVES) for(let i=0;i<16;i++) {
+    if(!routed&&step<GROWTH_WAVES) for(let i=0;i<16;i++) {
       const q={x:x+side*(.5+(random()-.5)*i/20),y:y+side*(.5+(random()-.5)*i/20)};
       if(insideGasZone(q,{x,y,side,shape})&&gasRefugeClear(q,70)&&gasReachable(q)) {refuge=q;break;}
     }
-    zones.push({x,y,side,refuge,shape});
+    zones.push({x,y,side,refuge,shape,...(routed?{routed:true}:{})});
   }
   return zones;
 }
@@ -1421,10 +1481,48 @@ function gasZone(time=game.time) {
   const index=progress*GROWTH_WAVES,i=Math.min(GROWTH_WAVES-1,Math.floor(index));
   const a=game.gasZones[i],b=game.gasZones[i+1],f=index-i;
   const next=time>=start-60&&progress<1?{x:b.x,y:b.y,side:b.side}:null;
-  return {shape:b.shape,x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,side,next,refuge:time>=start-60?b.refuge:null};
+  const end=clamp(suddenTime(time)/120,0,1),core=b.refuge;
+  const k=1-end*(1-Math.min(1,120/side));
+  return {shape:b.shape,routed:b.routed,x:core.x+(a.x+(b.x-a.x)*f-core.x)*k,
+    y:core.y+(a.y+(b.y-a.y)*f-core.y)*k,side:side*k,next,refuge:time>=start-60?core:null};
+}
+// Flood from the final refuge. Reversing this order closes dead ends before their exits.
+// Cache only terrain data locally, so saves and LAN frames carry just the refuge and width.
+const gasFields=new WeakMap();
+function gasField(arena,core) {
+  const cached=gasFields.get(arena);
+  if(cached&&cached.x===core.x&&cached.y===core.y) return cached;
+  const n=144,step=arena.size/n,depth=new Int32Array(n*n).fill(-1);
+  const cell=q=>clamp(Math.floor(q.x/step),0,n-1)+n*clamp(Math.floor(q.y/step),0,n-1);
+  const point=i=>({x:(i%n+.5)*step,y:(Math.floor(i/n)+.5)*step});
+  const queue=[cell(core)];
+  depth[queue[0]]=0;
+  for(let h=0;h<queue.length;h++) {
+    const i=queue[h],a=h?point(i):core;
+    for(const offset of [-1,1,-n,n,-n-1,-n+1,n-1,n+1]) {
+      const j=i+offset;
+      if(depth[j]!==-1||Math.abs(j%n-i%n)>1) continue;
+      const b=point(j);
+      if(!arenaContains(arena,b)||!arenaClear(arena,a,b)) continue;
+      depth[j]=depth[i]+1;queue.push(j);
+    }
+  }
+  const field={n,step,depth,cell,max:depth[queue.at(-1)],x:core.x,y:core.y};
+  gasFields.set(arena,field);
+  return field;
+}
+function gasDepth(zone,field,arena) {
+  const finish=field.n*.05;
+  return Math.ceil(zone.side<=arena.size*.1?zone.side/(2*field.step):
+    finish+(field.max-finish)*(zone.side/arena.size-.1)/.9);
 }
 function insideGasZone(q,zone,arena=game.arena) {
   if(zone?.shape&&arena&&zone.side>=arena.size) return true;
+  if(zone?.routed&&zone.refuge&&arena) {
+    const field=gasField(arena,zone.refuge),d=field.depth[field.cell(q)];
+    if(zone.side<field.step*4) return dist(q,zone.refuge)<=zone.side/2;
+    return d>=0&&d<=gasDepth(zone,field,arena);
+  }
   if(['round','maze','realms','rooms'].includes(zone?.shape)) {
     const r=gasRadius(zone,arena);
     return (q.x-zone.x-zone.side/2)**2+(q.y-zone.y-zone.side/2)**2<=r*r;

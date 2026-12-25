@@ -289,12 +289,14 @@ function applyLanFrame(connection,frame) {
   if(geo) connection.collections={};
   const collections=connection.collections;
   const oldPoses=!geo?new Map([...game.units,...game.guidedMissiles].map(unit=>[unit.id,renderShipPose(unit)])):new Map();
+  let movedWorld=false;
   for(const [key,changes] of Object.entries(frame.records)) {
     const entries=collections[key]??=new Map();
     for(const [id,value] of changes) {
       if(!value) entries.delete(id);
       else if(entries.has(id)) {
         const previous=entries.get(id);
+        if(key==='planets'&&(previous.x!==value.x||previous.y!==value.y||previous.special!==value.special||previous.r!==value.r)) movedWorld=true;
         if(key==='buildings') {
           if(previous.x!==value.x||previous.y!==value.y) {
             const {x,y}=renderShipPose(previous);
@@ -340,7 +342,7 @@ function applyLanFrame(connection,frame) {
     faction(id).explored=explored;
     runtime.fog.set(id,visible);
   }
-  if(!geo&&frame.records.planets.some(([id,value])=>!value||!runtime.planets.has(id))) {
+  if(!geo&&(movedWorld||frame.records.planets.some(([id,value])=>!value||!runtime.planets.has(id)))) {
     runtime.frozenWorlds=null;
     runtime.planets=new Map(game.planets.map(planet=>[planet.id,planet]));
     runtime.staticGrid=new Sectors();

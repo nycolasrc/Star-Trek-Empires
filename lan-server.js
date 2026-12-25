@@ -40,7 +40,7 @@ const settingOptions={
   size:Array.from({length:mapSizes},(_,index)=>index),density:[.72,1,1.3],deposits:[.6,1,1.65],initial:[.55,1,2.35,template.engine.unlimitedInitial],
   stage:[1,2,3,4],maxStage:[1,2,3,4],pop:[50,100,150,200,300,500,1000],speed:[.7,1,1.5,2],difficulty:[0,1,2,3],
   victory:['conquest','domination','economy','science',...extraModes.map(([id])=>id),'sandbox'],visibility:['hidden','explored','full'],peace:[0,3,8,15,30,60,-1],
-  growthRenew:[0,1],growthDelay:[1,3,5,10],growthLimit:[20,30,50,100,0],growthFleet:[10,25,50,100,0],
+  growthRenew:[0,1,2,3,4,5],growthDelay:[1,3,5,10],growthLimit:[20,30,50,100,0],growthFleet:[10,25,50,100,0],
   growthRate:[.5,1,2,3,4,5],growthPeace:[0,2,5,10]
 };
 function roomSettings(input) {
@@ -240,13 +240,13 @@ function publish(frame) {
   const {engine}=frame, game=engine.state(), runtime=engine.runtime();
   frame.version++;
   for(const [key,secret] of [['meteors','contacts'],['stars','pulseHits']]) {
-    publishRecords(frame,key,game[key].map(({[secret]:omitted,chaseId,...entity})=>entity));
+    publishRecords(frame,key,game[key].map(({[secret]:omitted,chaseId,bossShares,...entity})=>entity));
   }
   if(game.territory&&frame.paintVersion!==game.paintVersion) {
     publishRecords(frame,'territory',game.territory);
     frame.paintVersion=game.paintVersion;
   }
-  frame.summary={time:game.time,gasView:engine.gasZone(),space:game.space,sectorWave:engine.runtime().growthReveal?.wave??null,relations:{...game.relations},marketPrices:[...game.marketPrices],hazard:game.hazard,
+  frame.summary={time:game.time,suddenStarted:game.suddenStarted,gasView:engine.gasZone(),space:game.space,sectorWave:engine.runtime().growthReveal?.wave??null,relations:{...game.relations},marketPrices:[...game.marketPrices],hazard:game.hazard,
     hazardUntil:game.hazardUntil,hordeWave:game.hordeWave,hordeWaveSize:game.hordeWaveSize,nextHorde:game.nextHorde,lanWinners:game.lanWinners||null,dominationWinner:game.dominationWinner??null,layout:runtime.layoutVersion,
     zones:game.zones,
     effects:runtime.effects.slice(),
@@ -307,7 +307,7 @@ function planetForViewer(planet,level,owner,visible,visibleIds,previous) {
   const shownPulse=visible?pulse:undefined,shownInfluence=visible?influence:undefined;
   const shownImpact=visible?impactAt:undefined;
   const last=previous?.value;
-  if(previous?.level===level&&last.barrier===planet.barrier&&last.integrity===planet.integrity&&last.cycle===planet.cycle&&last.controller===controller&&last.pulse===shownPulse&&last.influence===shownInfluence&&
+  if(previous?.level===level&&last.x===x&&last.y===y&&last.grade===planet.grade&&last.special===planet.special&&last.barrier===planet.barrier&&last.integrity===planet.integrity&&last.cycle===planet.cycle&&last.controller===controller&&last.pulse===shownPulse&&last.influence===shownInfluence&&
     last.impactAt===shownImpact&&last.resourceHints===resourceHints&&sameList(last.assigned,assigned)&&sameList(last.orbiters,orbiters)&&
     (level<3||sameList(last.original,original)&&sameList(last.reserves,reserves))) return previous;
   const value={id,x,y,r,special:planet.special,barrier:planet.barrier,integrity:planet.integrity,grade:planet.grade,cycle:planet.cycle,type:level>=2?type:0,seed:level>=2?seed:0,rings:level>=2&&rings,
@@ -386,7 +386,7 @@ function publishMember(frame,member) {
   send('statistics',1000,{battle:viewer.battle,combatScore:viewer.combatScore,totalDelivered:viewer.totalDelivered});
   publishRecords(replica,'players',game.players.map(player=>{
     const {id,name,civ,color,team,human,defeated}=player;
-    if(id!==owner) return {id,name,civ,color,team,human,defeated,exoticUntil:player.exoticUntil,growthLevel:player.growthLevel,initialBase:player.initialBase,tech:{},knowledge:[]};
+    if(id!==owner) return {id,name,civ,color,team,human,defeated,bossBuffs:player.bossBuffs,exoticUntil:player.exoticUntil,growthLevel:player.growthLevel,initialBase:player.initialBase,tech:{},knowledge:[]};
     const {explored,deliveries,discoveries,aiGoals,rememberedBuildings,knowledge,bank,tech,battle,combatScore,totalDelivered,...own}=player;
     return own;
   }));

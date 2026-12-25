@@ -85,7 +85,7 @@ function fields(settings=lobby,prefix='opt-') {
     const hidden=['initial','deposits','stage','maxStage','pop','peace'];
     for(let i=options.length-1;i>=0;i--) if(hidden.includes(options[i][0])) options.splice(i,1);
     const limits=values=>values.map(v=>[v,v||'Ilimitado']);
-    options.push(['growthRenew','Planetas',[[0,'Finitos'],[1,'Renováveis']]]);
+    options.push(['growthRenew','Planetas',[[0,'Finitos'],[1,'Fixa · mesmo planeta'],[2,'Variável · nível ±1'],[3,'Aleatória · nova posição'],[4,'Evolutiva · nível +1'],[5,'Dinâmica · requer especiais']]]);
     if(settings.growthRenew) options.push(['growthDelay','Renascimento',[1,3,5,10].map(n=>[n,n+' min'])]);
     options.push(['growthLimit','Nível máximo',limits([20,30,50,100,0])],
       ['growthFleet','Limite de naves',limits([10,25,50,100,0])],
@@ -138,14 +138,15 @@ function lobbyRules(settings,prefix='opt-') {
     ['solarStorms','Tempestades solares','Desativam os escudos de naves na área por 18 s.'],
     ['meteorRain','Chuva de meteoros','Cinco meteoros por chuva, independente da regra de meteoros isolados.'],
     ['supernova','Supernova','Evacue o setor marcado em 25 s para evitar dano de 65% do casco máximo.'],
-    ['growthBoss','Chefes espaciais','Três chefes adaptativos se alternam. O minimapa sinaliza a chegada com 15 s de antecedência. Mudam de fase com 70% e 30% de vida. Ganhe de 1.200 a 2.000 XP na taxa normal.'],
+    ['growthBoss','Chefes espaciais','XP adaptativo · 85% pelo dano nos participantes ativos, 10% ao líder e 5% ao golpe final. Após 30 s sem acertar, a contribuição expira. O líder recebe um bônus por 60 s. O minimapa sinaliza a chegada com 15 s de antecedência. Mudam de fase com 70% e 30% de vida. Quanto maior o casco inicial do chefe, maior a recompensa.'],
     ['growthCrates','Caixas de suprimentos','Aproxime-se para obter XP, reparos ou um ponto de atributo.'],
     ['growthLegendary','Planetas lendários','Níveis 16 a 20. Cerca de um a cada 200 planetas, com pelo menos um por mapa. Não recebem propriedades especiais.'],
     ['growthSpecial','Planetas especiais','Cerca de 15% dos planetas recebem uma de nove propriedades. Os planetas iniciais ficam protegidos. Colapsados podem gerar buracos negros temporários.'],
     ['growthTraits','Bônus por civilização','Desligado, todos têm os mesmos atributos básicos. Ativado, concede 2 pontos já aplicados e vantagens raciais. Federação · escudo e visão. Klingons · dano, casco e cadência. Borg · regeneração, adaptação, apoio e menor impulso em naves pesadas. Romulanos · impulso, crítico, alcance, evasão e camuflagem. Ferengi · impulso, visão e XP planetário.'],
     ['growthMeteors','Meteoros','Meteoros passam perto das frotas e podem ser interceptados por naves armadas.'],
     ['growthEdges','Revelar pelas bordas','Após 1 min, a visão avança até o centro em 8 etapas de 60 s, com pausas de 60 s.'],
-    ['growthGas','Gás tóxico','Após 3 min e o fim da proteção, a zona segura acompanha o formato do mapa e encolhe em 8 etapas de 60 s, com pausas de 60 s. Fora da zona, o dano por segundo em cada etapa é de '+GAS_DAMAGE_PERCENT.map(n=>n.toLocaleString('pt-BR')+'%').join(' / ')+' do casco máximo. A taxa continua durante as pausas.'],
+    ['growthSudden','Morte súbita','Ativa o gás. Após a 8ª etapa, revela as frotas, bloqueia réplicas e reduz a zona por mais 2 min. O dano sobe até 25%/s.'],
+    ['growthGas','Gás tóxico','Após 3 min e o fim da proteção, a zona segura acompanha o formato do mapa e encolhe em 8 etapas de 60 s, com pausas de 60 s. Fora da zona, o dano por segundo em cada etapa é de '+GAS_DAMAGE_PERCENT.map(n=>n.toLocaleString('pt-BR')+'%').join(' / ')+' do casco máximo. A taxa continua durante as pausas. O gás suspende a regeneração de casco, inclusive Borg.'],
     ['growthSectors','Revelar setores aleatórios','A cada minuto, um setor aleatório se revela do centro aos cantos em 10 segundos, sem repetir.'],
     ['maxResearch','Pesquisas no máximo','Todos começam no estágio máximo configurado, com as pesquisas disponíveis já concluídas. Com o mapa oculto, a Visão Galáctica ainda precisa ser pesquisada.']].filter(([key])=>key!=='centerStarts'||!['hollow','maze','realms'].includes(settings.shape)).filter(([key])=>settings.victory==='growth'?['vision','nebulae','blackHoles','wormholes','solarStorms','meteorRain','supernova'].includes(key)||key.startsWith('growth'):!key.startsWith('growth'));
   const hacks=['instantProduction','noHangars','cheats','maxResearch'];
