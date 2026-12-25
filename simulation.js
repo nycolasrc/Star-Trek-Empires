@@ -241,6 +241,88 @@ function arenaRoute(from,to) {
   return path;
 }
 
+// Replay only validated map operations. Never accept entity records from the lobby.
+function editGalaxy(s,c,o) {
+  const {size,planets,starts,stars,zones=[],fields=[]}=s;
+  const {kind,index,x,y}=o||{},p={x,y};
+  const groups={base:starts,planet:planets,star:stars,zone:zones,field:fields,wall:s.arena?.walls||[]};
+  if(!Object.hasOwn(groups,kind)) return false;
+  const list=groups[kind],adding=index===-1;
+  if(!Number.isInteger(index)||(!adding&&!list[index])) return false;
+  const item=list[index];
+  if(o.remove) {
+    if(adding||kind==='base'||kind==='zone'&&zones.length<=1||kind==='planet'&&planets.length<=1) return false;
+    list.splice(index,1);
+    if(kind==='planet'||kind==='star'||kind==='zone') list.forEach((v,i)=>v.id=kind==='star'?-1-i:i);
+    if(kind==='wall') rebuildEditorWalls(s);
+    return true;
+  }
+  const valid=(q,r)=>Number.isFinite(q.x)&&Number.isFinite(q.y)&&Math.min(q.x,q.y,size-q.x,size-q.y)>=r&&arenaContains(s.arena,q,r);
+  const growth=c.victory==='growth';
+  const radius=v=>v.slot?145:v.r;
+  const bodies=[...starts,...planets,...stars,...zones,...fields];
+  if(kind==='wall') {
+    const q={x:o.endX,y:o.endY};
+    if(!adding||list.length>=256||!valid(p,30)||!valid(q,30)||dist(p,q)<70||
+       !arenaClear(s.arena,p,q)||bodies.some(v=>distanceToWall(p,q,v)<radius(v)+35)) return false;
+    if(!s.arena) s.arena={shape:'square',size,outer:[{x:0,y:0},{x:size,y:0},{x:size,y:size},{x:0,y:size}],hole:[],walls:[],nodes:[],edges:[]};
+    p.custom=true;
+    s.arena.walls.push([p,q]);
+    rebuildEditorWalls(s);
+    return true;
+  }
+  let added;
+  if(adding) {
+    const type=o.type;
+    if(kind==='planet') {
+      if(!Number.isInteger(type)||!PLANETS[type]||planets.length>=MAX_PLANETS||
+         ![40,68,110,190].includes(o.radius)||![.5,1,2,4].includes(o.rich)) return false;
+      const def=PLANETS[type],grade=o.grade;
+      if(growth&&(!Number.isInteger(grade)||grade<0||grade>=(c.growthLegendary?20:15)||
+        o.special&&(!c.growthSpecial||grade>=15||!Object.hasOwn(GROWTH_SPECIAL,o.special)))) return false;
+      const r=growth?30+grade*10:o.radius,id=planets.length;
+      const reserves=PLANET_DEPOSITS.map((n,i)=>Math.round(n*def.rich[i]*o.rich*c.deposits));
+      added={id,r,type,color:def.air,name:def.name+' '+(id+1),seed:hash(x+':'+y)>>>1,
+        reserves,original:[...reserves],rings:!!o.rings,small:r<=40,giant:r>=170,capacity:clamp(Math.round(r/20),3,12),
+        rate:def.rate,startFor:null,influence:null,controlled:[],orbiters:[],assigned:[],pulse:0,hazard:false,anomaly:type===8};
+      if(growth) {
+        Object.assign(added,{grade,small:grade<2,giant:grade>=7});
+        if(o.special) added.special=o.special;
+        resetGrowthWorld(added);
+      }
+      if(c.victory==='domination') added.controller=null;
+    } else if(kind==='star') {
+      if(!c.stars||growth||stars.length>=8||!Number.isInteger(type)||!STELLAR_PROFILES[type]) return false;
+      added={id:-1-stars.length,type,r:STELLAR_PROFILES[type].r,seed:hash(x+':'+y)>>>1,nextPulse:25,pulseAt:null,pulseHits:[]};
+    } else if(kind==='zone') {
+      if(!s.zones||zones.length>=MODE_SETTINGS.zoneCount.max) return false;
+      added={id:zones.length,r:clamp(size*.035,145,290),owner:null,claimant:null,progress:0,contested:false};
+    } else if(kind==='field') {
+      const limit={portal:2,hole:4,cloud:10};
+      if(!Object.hasOwn(limit,type)||fields.filter(f=>f.kind===type).length>=limit[type]) return false;
+      added={kind:type,r:type==='portal'?85:type==='hole'?310:390};
+    } else return false;
+  }
+  const r=radius(added||item);
+  if(!valid(p,r+35)||bodies.some(v=>v!==item&&dist(v,p)<radius(v)+r+45)) return false;
+  if(adding) list.push({...added,...p});
+  else Object.assign(item,p);
+  return true;
+}
+function rebuildEditorWalls(s) {
+  const a=s.arena;
+  a.originalNodes??=a.nodes.length;
+  a.nodes.length=a.originalNodes;
+  a.edges=a.walls.slice();
+  for(const ring of [a.outer,a.hole]) ring.forEach((p,i)=>a.edges.push([p,ring[(i+1)%ring.length]]));
+  for(const pair of a.walls) if(pair[0].custom) for(const p of pair) {
+    const other=pair[p===pair[0]?1:0];
+    const scale=24/dist(p,other);
+    const q={x:p.x+(p.x-other.x)*scale,y:p.y+(p.y-other.y)*scale};
+    if(arenaContains(a,q,5)) a.nodes.push(q);
+  }
+}
+
 function generateGalaxy(config, slots) {
   const seed=hash(config.seed) || 732;
   const random=seeded(seed);
@@ -347,8 +429,16 @@ function generateGalaxy(config, slots) {
     if(add(x,y,type,rich*(small?.45:1),null,[],false,small)&&small) smallCount++;
   }
   if(config.victory==='growth') growthWorlds(planets,config,seed);
-  const stars=config.stars===false?[]:generateStars(size,seed,starts,planets);
-  return {size,seed,mode,starts,planets,arena,stars:arena?stars.filter(s=>arenaContains(arena,s,(s.r||80)+35)):stars};
+  const stars=config.stars===false||config.victory==='growth'?[]:generateStars(size,seed,starts,planets);
+  const sample={size,seed,mode,starts,planets,arena,fields:[],stars:arena?stars.filter(s=>arenaContains(arena,s,s.r+35)):stars};
+  sample.stars.forEach((star,i)=>star.id=-1-i);
+  if(config.victory==='zones') sample.zones=generateCaptureZones({...config,zoneCount:config.design?.initialZones??config.zoneCount},sample);
+  sample.editKey=hash(JSON.stringify([seed,size,mode,arena?.shape,starts.map(p=>[p.slot.id,p.x,p.y]),
+    config.density,config.victory==='growth',config.growthLegendary,config.growthSpecial,config.victory==='zones',sample.zones,config.victory!=='growth'&&config.stars,stars.length]));
+  if(config.design?.key===sample.editKey) {
+    for(const op of config.design.ops) if(!editGalaxy(sample,config,op)) throw Error('Posição inválida no mapa.');
+  }
+  return sample;
 }
 
 function researchCatalog(civ,stage) {
@@ -397,6 +487,9 @@ function createGame(config, slots, mission=null) {
     instantProduction:false,locked:true,diplomacy:false,commerce:false,events:false,meteors:config.growthMeteors===true,stars:false,
     noHangars:true,pop:config.growthFleet||Number.MAX_SAFE_INTEGER,peace:config.growthPeace||0};
   const generated=generateGalaxy(config,slots);
+  if(generated.zones&&config.design?.key===generated.editKey) {
+    config={...config,zoneCount:generated.zones.length,design:{...config.design,initialZones:config.design.initialZones??config.zoneCount}};
+  }
   const fogCells=Math.ceil(generated.size/FOG_SIZE);
   const maxResearch=config.maxResearch===true;
   const stage=maxResearch?config.maxStage:config.stage;
@@ -451,10 +544,10 @@ function createGame(config, slots, mission=null) {
       if(config.victory==='domination') local[0].controller=p.id;
     }
   }
-  if(config.victory==='zones') game.zones=generateCaptureZones(config,generated);
+  if(config.victory==='zones') game.zones=generated.zones;
   countFleetUpkeep();
   rebuildSectors();
-  initSpace();
+  initSpace(generated.fields);
   if(growth&&config.growthGas) game.gasZones=planGasZones();
   updateVision();
   updateLogistics();

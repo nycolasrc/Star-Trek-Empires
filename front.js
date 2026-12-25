@@ -127,7 +127,7 @@ const VICTORY_HELP={
 };
 function lobbyRules(settings,prefix='opt-') {
   const rules=[['locked','Equipes bloqueadas'],['diplomacy','Diplomacia em partida'],['vision','Visão compartilhada'],
-    ['sharedWin','Vitória compartilhada'],['commerce','Comércio entre aliados'],['events','Eventos aleatórios'],['meteors','Meteoros'],['stars','Estrelas','Uma estrela por jogador ativo, incluindo a IA. Todas têm o mesmo tipo na partida.'],
+    ['sharedWin','Vitória compartilhada'],['commerce','Comércio entre aliados'],['events','Eventos aleatórios'],['meteors','Meteoros'],['stars','Estrelas','Uma estrela por jogador ativo na geração automática. Use o editor para personalizar as estrelas.'],
     ['centerStarts','Bases próximas do centro','Todas as Estações de Comando iniciais ficam na região central do mapa.'],
     ['instantProduction','Produção instantânea','Construções, naves e pesquisas são concluídas assim que a ordem é aceita. Os custos e requisitos continuam valendo.'],
     ['noHangars','População sem hangares','Todos começam com o teto populacional configurado, sem precisar construir hangares.'],
@@ -380,7 +380,7 @@ $('lobby').addEventListener('change',event=>{
   }
   if(key==='pop') $('popNote').hidden=lobby.pop<500;
   if(key==='difficulty') {for(const p of slots) if(p.id!==0) p.difficulty=lobby.difficulty;renderSlots();}
-  if(['map','shape','size','density','seed','deposits','startPlacement','stars','centerStarts','victory','zoneCount','zoneLayout'].includes(key)) drawPreviewMap();
+  if(['map','shape','size','density','seed','deposits','startPlacement','stars','growthLegendary','growthSpecial','centerStarts','victory','zoneCount','zoneLayout'].includes(key)) drawPreviewMap();
 });
 library.addEventListener('change',event=>{
   const field=event.target.dataset.pref;

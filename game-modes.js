@@ -483,15 +483,21 @@ function spaceNotice(message) {
 }
 // Simulated seconds keep saves, LAN and the map overlay in sync.
 const holeRadius=seconds=>310*(1+.5*Math.min(1,seconds/150));
-function initSpace() {
+function initSpace(custom=[]) {
+  for(const [kind,key] of [['portal','wormholes'],['cloud','nebulae'],['hole','blackHoles']])
+    if(custom.some(f=>f.kind===kind)) game.config[key]=true;
   const c=game.config,g=c.victory==='growth';
   if(!(c.nebulae||c.blackHoles||c.wormholes||c.solarStorms||c.meteorRain||c.supernova||
        g&&(c.growthBoss||c.growthCrates||c.growthSpecial))) return;
   const s=game.space={fields:[],nextStorm:150,nextRain:120,nextNova:240,nextBoss:300,nextCrate:75};
   const add=(kind,r)=>s.fields.push({...spaceSite(r,s.fields),kind,r});
-  if(c.wormholes) {add('portal',85);add('portal',85);}
-  if(c.blackHoles) for(let i=0;i<Math.min(4,1+c.size);i++) add('hole',holeRadius(0));
-  if(c.nebulae) for(let i=0;i<Math.min(10,3+c.size);i++) add('cloud',390);
+  for(const kind of ['portal','hole','cloud']) s.fields.push(...custom.filter(f=>f.kind===kind));
+  if(c.wormholes) for(let i=s.fields.filter(f=>f.kind==='portal').length;i<2;i++) {
+    const entry={...spaceSite(85,s.fields),kind:'portal',r:85};
+    s.fields.splice(i,0,entry);
+  }
+  if(c.blackHoles&&!custom.some(f=>f.kind==='hole')) for(let i=0;i<Math.min(4,1+c.size);i++) add('hole',holeRadius(0));
+  if(c.nebulae&&!custom.some(f=>f.kind==='cloud')) for(let i=0;i<Math.min(10,3+c.size);i++) add('cloud',390);
 }
 function spaceHit(u,amount) {
   const absorbed=Math.min(u.shield,amount);
@@ -1280,7 +1286,7 @@ function planGasZones() {
   const size=game.size,random=seeded(hash(game.seed+':gas-zones'));
   const shrink=size*.9/GROWTH_WAVES,half=size*.05;
   const shape=game.arena?.shape;
-  const shaped=shape&&shape!=='hollow';
+  const shaped=shape&&shape!=='hollow'&&shape!=='square';
   const hub=['maze','realms','rooms'].includes(shape);
   const valid=q=>!shaped||gasAnchor(q,shape,size);
   // Reserve a navigable core first so no sequence can close over a void or a wall.

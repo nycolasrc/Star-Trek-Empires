@@ -23,7 +23,7 @@ const REPLICA_HISTORY=240;
 const html=path.join(content,'meridiano-estelar.html');
 const core=new vm.Script(['data','simulation','stellar','meteors','walls','game-modes','ai','lan-actions']
   .map(name=>fs.readFileSync(path.join(content,name+'.js'),'utf8')).join('\n')+
-  '\nglobalThis.engine={restore:s=>{game=s;initRuntime();rebuildSectors();updateVision();updateLogistics();return game},flushWarpDiscovery,gasZone,createGame,restartRoster,generateGalaxy,generateCaptureZones,moveMapPreviewPoint,startPlacements:START_PLACEMENTS,zoneLayouts:ZONE_LAYOUTS,tick,applyLanAction,ally,visibleEntity,fogAt,known,fogCellSize:FOG_SIZE,activeScanner,scanProgress,planetAt,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,unlimitedInitial:UNLIMITED_INITIAL,shapes:MAP_SHAPES.map(([id])=>id),mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
+  '\nglobalThis.engine={restore:s=>{game=s;initRuntime();rebuildSectors();updateVision();updateLogistics();return game},flushWarpDiscovery,gasZone,editGalaxy,createGame,restartRoster,generateGalaxy,generateCaptureZones,moveMapPreviewPoint,startPlacements:START_PLACEMENTS,zoneLayouts:ZONE_LAYOUTS,tick,applyLanAction,ally,visibleEntity,fogAt,known,fogCellSize:FOG_SIZE,activeScanner,scanProgress,planetAt,dominationCounts,modeStandings,surrenderPlayer,normalizeHordeInterval,state:()=>game,runtime:()=>runtime,step:SIMULATION_STEP,defaults:DEFAULTS,colors:COLORS,civilizations:CIVS.length,teams:TEAMS.length,unlimitedInitial:UNLIMITED_INITIAL,shapes:MAP_SHAPES.map(([id])=>id),mapSizes:WORLD.length,modeSettings:MODE_SETTINGS,extraModes:EXTRA_MODES};');
 const template=vm.createContext();
 core.runInContext(template);
 const {defaults,colors,civilizations,teams,mapSizes,modeSettings,extraModes,startPlacements,zoneLayouts}=template.engine;
@@ -125,7 +125,7 @@ function roomPreviewWorld(room,now=Date.now()) {
   const config=roomMapConfig(room);
   const roster=lobbyRoster({...room,members:onlineRoomMembers(room,now)});
   const sample=template.engine.generateGalaxy(config,roster);
-  if(config.victory==='zones') sample.zones=template.engine.generateCaptureZones(config,sample);
+
   return {config,sample};
 }
 function roomPreview(room) {
@@ -133,9 +133,9 @@ function roomPreview(room) {
   if(room.preview?.key===key) return room.preview;
   const {config,sample}=roomPreviewWorld(room,now);
   const geometry={
-    arena:sample.arena,size:sample.size,planetCount:sample.planets.length,
+    editKey:sample.editKey,fields:sample.fields,arena:sample.arena,size:sample.size,planetCount:sample.planets.length,
     planets:sample.planets.map(({x,y,r,color,giant})=>({x,y,r,color,giant})),
-    stars:sample.stars.map(({x,y,type})=>({x,y,type})),
+    stars:sample.stars.map(({x,y,type,r})=>({x,y,type,r})),
     starts:sample.starts.map(({x,y,slot})=>({x,y,slot:{id:slot.id,colorId:slot.colorId}})),
     zones:sample.zones?.map(({id,x,y,r})=>({id,x,y,r}))
   };
@@ -536,11 +536,21 @@ function handleMessage(input) {
         room.ai=assignedAI({...room,ai});
       }
       if(input.op==='settings') {
-        const {customStarts,customZones}=room.settings;
-        room.settings={...roomSettings(input.settings),customStarts,customZones};
+        const {customStarts,customZones,design}=room.settings;
+        room.settings={...roomSettings(input.settings),customStarts,customZones,design};
       }
       room.revision++;
       return describeRoom(room,member);
+    case 'design': {
+      if(member.id!==0||room.match) fail('Somente o anfitrião pode editar o mapa.',403);
+      if(input.key!==roomPreviewKey(room)) fail('A sala mudou. Reabra o editor.',409);
+      if(!Array.isArray(input.ops)||input.ops.length>512||JSON.stringify(input.ops).length>100000) fail('Mapa inválido.');
+      const {sample,config}=roomPreviewWorld({...room,settings:{...room.settings,design:null}});
+      for(const op of input.ops) if(!template.engine.editGalaxy(sample,config,op)) fail('Edição de mapa inválida.');
+      room.settings.design=input.ops.length?{key:sample.editKey,ops:input.ops}:null;
+      room.revision++;
+      return describeRoom(room,member);
+    }
     case 'movePreview': {
       if(member.id!==0||room.match) fail('Somente o anfitrião pode editar o mapa.',403);
       const now=Date.now();

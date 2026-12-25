@@ -693,7 +693,7 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
   display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;
   gap:3px 8px;padding:8px 10px 4px;color:var(--console-dim)
 }
-.map-profile figcaption{position:relative;padding-inline-end:106px}
+.map-profile figcaption{position:relative;padding-inline-end:159px}
 .map-expand{position:absolute;top:5px;right:7px;min-height:30px;padding:0 7px;border-color:#4a6386;background:#1b2941;color:#cbe9ff;font:600 11px var(--sans)}
 .map-expand:hover:not(:disabled){background:#304667}
 #mapOverview{width:100%;height:100dvh;max-width:none;max-height:none;padding:0;margin:0;border:0;border-radius:0;background:#0d1525}
@@ -1929,3 +1929,13 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 #lanFound small{display:block;color:#afc6de;margin-top:4px;font-weight:400}
 #lanFound strong{background:#8deee7;color:#092332;border-radius:6px;padding:9px 14px;white-space:nowrap}
 @media(max-width:780px){#lan #lanEntry{grid-template-columns:1fr}#lanEntry section{padding:16px}.lan-radar{width:94px}}
+.map-pencil{position:absolute;top:5px;right:120px;display:grid;place-items:center;background:#182b43;color:#9cdfff;border:1px solid #4a6386;border-radius:5px;width:31px;height:30px;min-height:0;padding:0}
+.map-pencil:hover{background:#325471;color:white}
+#mapOverview[open]:has(#mapTools:not([hidden])){grid-template-rows:auto auto minmax(0,1fr) auto}
+#mapTools,#mapTools span{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#mapTools{background:#101c30;padding:9px 15px;border-bottom:1px solid #354c69;font-size:13px}
+#mapTools :is(button,select){width:auto;min-height:34px;padding:6px 10px;font-size:13px;border:1px solid #456384;border-radius:5px}
+#mapTools #mapTool{color:#94eaff;border-color:#56a8c4}
+#mapApply{margin-left:auto}
+#mapOverview:has(#mapTools:not([hidden])) #overviewCanvas{cursor:crosshair}
+#mapOverviewStatus{color:#ffd398}

@@ -1,1 +1,1 @@
-Mapas · Barreiras de meteoros substituem as linhas amarelas no Labirinto, em Reinos e nos Quadrantes.
+Editor de mapa · Use o lápis ao lado de Ampliar mapa para mover bases, criar planetas, desenhar barreiras e posicionar fenômenos.

@@ -287,6 +287,7 @@ function shipSprite(civ,kind,structure=false,fleetColor=null,compact=false) {
 const mapPreviews=new WeakMap();
 const mapPreviewProject=(width,height,x,y)=>[width*(.5+(x-y)*.46),height*(.5+(x+y-1)*.45)];
 function makePreviewEditor(config,move) {
+  if(config.design) return null;
   const bases=initialPlacement(config)==='custom'&&!['maze','realms'].includes(config.shape);
   const zones=config.victory==='zones'&&config.zoneLayout==='custom';
   return bases||zones?{bases,zones,move}:null;
@@ -294,7 +295,7 @@ function makePreviewEditor(config,move) {
 function drawPreviewMap() {
   const config={...lobby,seed:lobby.seed.trim()||lobbySeed};
   const sample=generateGalaxy(config,slots);
-  if(config.victory==='zones') sample.zones=generateCaptureZones(config,sample);
+
   const editor=makePreviewEditor(config,(target,id,position)=>{
     const updated=moveMapPreviewPoint(config,sample,target,id,position);
     if(!updated) {
@@ -325,6 +326,15 @@ function renderMapPreview(figure,map,sample,editor=null) {
     number(sample.planetCount??sample.planets.length)+' planetas · '+sample.stars.length+(sample.stars.length===1?' estrela':' estrelas')+
     (sample.zones?' · '+sample.zones.length+(sample.zones.length===1?' zona':' zonas'):'');
   figure.querySelector('.zone-key').hidden=!sample.zones;
+  const pencil=figure.querySelector('.map-pencil');
+  const design=figure.id==='lanMapProfile'?lan?.room.settings.design:lobby.design;
+  if(design) {
+    help.hidden=false;
+    help.textContent=design.key===sample.editKey?'Mapa personalizado · Use o lápis para editar.':
+      'Edições inativas. Volte à configuração e aos participantes originais para recuperá-las.';
+  }
+  pencil.disabled=false;
+  pencil.hidden=figure.id==='lanMapProfile'&&lan?.id!==0;
   figure.querySelector('[data-map-expand]').disabled=false;
   paintMapPreview(element,state);
   refreshMapOverview(figure);
@@ -524,6 +534,10 @@ function mapPreviewBackdrop(width,height,sample) {
     drawStellarMarker(ctx,x,y,6,STELLAR_PROFILES[star.type].color);
   }
   drawArena(ctx,sample.arena,project,Math.max(1,width/340));
+  for(const f of sample.fields||[]) {
+    ctx.fillStyle={cloud:'#be95ff',portal:'#60ffff',hole:'#ff9055'}[f.kind];
+    circle(ctx,...project(f.x/sample.size,f.y/sample.size),5);ctx.fill();
+  }
   return backdrop;
 }
 function paintMapPreview(element,state) {
