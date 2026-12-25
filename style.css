@@ -2000,3 +2000,15 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
   #fleetStats section div{min-height:21px}
   #fleetStats small{font-size:11px;line-height:1.2}
 }
+.growth-mode #mission{pointer-events:auto;max-width:min(100%,210px);padding:0}
+#growthSummary{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:10px;width:100%;text-align:left;padding:5px 8px;border:0}
+#growthSummary b{font:600 13px/1.1 var(--console-display);letter-spacing:.04em;text-transform:uppercase}
+#growthSummary svg{grid-area:1/2/3/3;width:18px;height:18px;fill:none;stroke:var(--console-blue);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.75}
+#growthSummary[aria-expanded=true] svg{transform:rotate(180deg)}
+#growthSummary:hover svg{opacity:1}
+#growthDetails{border-top:1px solid #443958;padding:6px 8px;max-height:40dvh;overflow:auto;scrollbar-width:thin;scrollbar-color:#786398 transparent;overscroll-behavior:contain}
+@media(prefers-reduced-motion:no-preference){
+  #growthSummary svg{transition:transform .16s}
+  #growthDetails{animation:showGrowthDetails .16s ease-out}
+  @keyframes showGrowthDetails{from{opacity:0;transform:translateY(-4px)}}
+}

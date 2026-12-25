@@ -367,6 +367,7 @@ function openOperation(restore) {
   $('operation').classList.toggle('growth-mode',growth);
   $('fleetStatsDock').hidden=!growth;
   toggleFleetStats(false);
+  ui.growthDetails=false;
   $('stock').setAttribute('aria-label',growth?'Progresso da frota':'Recursos e população');
   if(growth) {ui.miniPlanets=true;updateMapLayerButtons();}
   if(!restore) toast(growth?'Crescimento · Clique com o botão direito em um planeta para atacar.':'Estação de Comando operacional.');
@@ -1349,8 +1350,19 @@ function refreshHud(force=false) {
   const goal=game.mission?.goal||game.config.victory;
   if(goal==='growth') {
     const survivors=game.players.filter(player=>!player.defeated).length;
-    const status='<br><strong id="survivors">Sobreviventes '+survivors+'/'+game.players.length+'</strong><br>';
-    updateMarkup($('mission'),(p.defeated?'<b>Espectador</b> · ':'<b>Crescimento</b> · ')+count+(count===1?' rival':' rivais')+status+(treatyStatus||(p.tech.galactic_vision?'Frotas reveladas':game.config.growthRenew?'Planetas renováveis':'Planetas finitos'))+growthRuleStatus());
+    const created=updateMarkup($('mission'),
+      '<button id="growthSummary" type="button" aria-controls="growthDetails" aria-expanded="false">'+
+      '<b>Crescimento</b><strong id="survivors"></strong>'+
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 6 6 6-6M6 12l6 6 6-6"/></svg></button>'+
+      '<div id="growthDetails" hidden></div>');
+    const button=$('growthSummary'),details=$('growthDetails');
+    if(created) button.onclick=()=>{ui.growthDetails=!ui.growthDetails;refreshHud(true);};
+    updateMarkup($('survivors'),'Sobreviventes '+survivors+'/'+game.players.length);
+    button.setAttribute('aria-expanded',String(!!ui.growthDetails));
+    button.title=ui.growthDetails?'Recolher detalhes':'Ver detalhes da partida';
+    details.hidden=!ui.growthDetails;
+    if(ui.growthDetails) updateMarkup(details,(p.defeated?'Espectador · ':'')+count+(count===1?' rival':' rivais')+'<br>'+
+      (treatyStatus?treatyStatus+'<br>':'')+(p.tech.galactic_vision?'Frotas reveladas':game.config.growthRenew?'Planetas renováveis':'Planetas finitos')+growthRuleStatus());
     return;
   }
   if(goal==='domination') {
