@@ -1964,3 +1964,6 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 #mapOverviewStatus{color:#ffd398}
 @media(max-width:1000px){#mapTools,#mapTool{gap:6px}#mapTools button{min-width:34px;padding-inline:6px;height:34px}}
 @media(prefers-reduced-motion:reduce){#mapTools button,#mapTools button:enabled:is(:hover,:active){transition:none;transform:none}}
+#brushGap{display:flex;align-items:center;gap:5px;margin-right:8px}
+#brushGap:before{content:'Espaçamento';color:#abc9e5;font-size:12px;margin-right:3px}
+#mapTools #brushGap button{font-size:12px;height:32px;min-width:0;padding:0 8px}

@@ -263,8 +263,12 @@ function editGalaxy(s,c,o) {
   const bodies=[...starts,...planets,...stars,...zones,...fields];
   if(kind==='wall') {
     const q={x:o.endX,y:o.endY};
-    if(!adding||list.length>=256||!valid(p,30)||!valid(q,30)||dist(p,q)<70||
-       !arenaClear(s.arena,p,q)||bodies.some(v=>distanceToWall(p,q,v)<radius(v)+35)) return false;
+    // A brush stroke may continue from the previous custom segment's endpoint.
+    const prev=list.at(-1);
+    const joined=prev?.[0].custom&&prev[1].x===x&&prev[1].y===y;
+    const boundary=joined?{...s.arena,edges:s.arena.edges.filter(edge=>edge!==prev)}:s.arena;
+    if(!adding||list.length>=256||!(joined?arenaContains(boundary,p,30):valid(p,30))||!valid(q,30)||dist(p,q)<70||
+       !arenaClear(boundary,p,q)||bodies.some(v=>distanceToWall(p,q,v)<radius(v)+35)) return false;
     if(!s.arena) s.arena={shape:'square',size,outer:[{x:0,y:0},{x:size,y:0},{x:size,y:size},{x:0,y:size}],hole:[],walls:[],nodes:[],edges:[]};
     p.custom=true;
     s.arena.walls.push([p,q]);

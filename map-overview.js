@@ -162,7 +162,7 @@ overviewCanvas.addEventListener('pointerdown',event=>{
   const {sample,editor}=mapOverview.preview;
   if(mapOverview.design&&mapTool.dataset.value!=='pan') {
     const q=designPoint(event),hit=designHit(q,mapTool.dataset.value==='erase');
-    if(mapTool.dataset.value!=='move') {designAction(q,hit);return;}
+    if(mapTool.dataset.value!=='move') {beginBrush(event,point,q);return;}
     if(hit) {
       mapOverview.gesture={pointer:event.pointerId,point,hit};
       overviewCanvas.setPointerCapture(event.pointerId);
@@ -193,6 +193,7 @@ overviewCanvas.addEventListener('pointermove',event=>{
   }
   if(gesture?.pointer!==event.pointerId) return;
   const point=overviewPoint(event),{side,left,top}=overviewMetrics();
+  if(gesture.brush) return traceBrush(gesture,event);
   if(gesture.hit) {
     paintMapOverview();
     overviewCtx.strokeStyle='#8ef';circle(overviewCtx,point.x,point.y,10);overviewCtx.stroke();
@@ -213,6 +214,7 @@ function endMapOverviewGesture(event) {
   if(gesture?.pointer!==event.pointerId) return;
   mapOverview.gesture=null;
   overviewCanvas.classList.remove('overview-dragging');
+  if(gesture.brush) return endBrush(gesture,event);
   paintMapOverview();
   if(event.type==='pointerup'&&gesture.hit) {
     if(dist(gesture.point,overviewPoint(event))>3) designAction(designPoint(event),gesture.hit);
@@ -239,11 +241,11 @@ const mapTool=$('mapTool');
 const toolHelp={
   move:'Arraste bases, planetas, estrelas, fenômenos ou zonas. Arraste o fundo para navegar.',
   pan:'Arraste o mapa para navegar. Use a roda do mouse para ampliar.',
-  planet:'Clique em um espaço livre para adicionar um planeta.',
+  planet:'Clique para colocar, segure para criar um grupo ou arraste para pintar.',
   star:'Clique no mapa para colocar uma estrela. Máximo de oito.',
-  wall:'Clique no início e depois no fim da barreira. Deixe passagens entre os segmentos.',
+  wall:'Arraste para desenhar ou clique em dois pontos para criar uma reta.',
   zone:'Clique em uma área livre para adicionar uma zona de captura. Máximo de 12.',
-  erase:'Clique para apagar. Preserve as bases, pelo menos um planeta e a última zona.',
+  erase:'Clique ou arraste para apagar. Preserve as bases, pelo menos um planeta e a última zona.',
   cloud:'Clique para posicionar nebulosas. Elas substituem as nebulosas aleatórias.',
   hole:'Clique para posicionar buracos negros. Eles substituem os aleatórios.',
   portal:'Coloque dois portais. Se colocar apenas um, o outro será sorteado.'
@@ -337,13 +339,21 @@ function closeMapPalette() {
 }
 $('mapReady').onclick=()=>{closeMapPalette();overviewCanvas.focus();};
 overviewDialog.addEventListener('cancel',e=>{
+  const g=mapOverview?.gesture;
+  if(g?.brush) {
+    e.preventDefault();mapOverview.gesture=null;endBrush(g,e);
+    if(overviewCanvas.hasPointerCapture(g.pointer)) overviewCanvas.releasePointerCapture(g.pointer);
+    return;
+  }
+  if(mapOverview?.design?.anchor) {e.preventDefault();changeMapTool();return;}
   if(!mapPalette.hidden) {e.preventDefault();closeMapPalette();mapTool.querySelector('[aria-pressed=true]').focus();}
 });
 function changeMapTool() {
   const d=mapOverview.design,t=mapTool.dataset.value;
   closeMapPalette();
   d.anchor=null;
-  $('mapOverviewHelp').textContent=mapTool.querySelector('[aria-pressed=true]').title+' · '+toolHelp[t];
+  $('brushGap').hidden=['move','pan','wall','erase'].includes(t);
+  $('mapOverviewHelp').textContent=mapTool.querySelector('[aria-pressed=true]').title+' · '+toolHelp[t]+(['star','hole','cloud','zone','portal'].includes(t)?' Arraste para repetir.':'');
   for(const el of mapTools.querySelectorAll('[data-for]')) el.hidden=el.dataset.for!==t;
   mapOverviewStatus(d.config.design&&d.config.design.key!==d.source.editKey?'As edições anteriores estão inativas. Aplicar substituirá o mapa anterior.':'');
   paintMapOverview();
@@ -355,9 +365,10 @@ function beginDesign(figure) {
   const source=mapPreviews.get(figure.querySelector('canvas'))?.sample;
   if(!source||remote&&(lan.id!==0||lan.previewKey!==lan.room.previewKey)) return;
   const growth=config.victory==='growth';
-  const d={remote,config,source,key:remote?lan.previewKey:null,ops:[],redo:[],anchor:null,
+  const d={remote,config,source,key:remote?lan.previewKey:null,ops:[],groups:[],redo:[],anchor:null,
     prior:config.design?.key===source.editKey?config.design.ops:[]};
   mapOverview={figure,zoom:1,x:.5,y:.5,gesture:null,frame:0,design:d,preview:{sample:structuredClone(source)}};
+  editorOptions($('brushGap'),[[1,'Junto'],[1.5,'Médio'],[2.25,'Amplo']]);
   editorOptions(mapTool,[['move','Mover'],['pan','Navegar'],['planet','Planeta'],['wall','Barreira de meteoros'],
     ...(config.victory==='zones'?[['zone','Zona de captura']]:[]),...(!growth&&config.stars?[['star','Estrela']]:[]),['cloud','Nebulosa'],['hole','Buraco negro'],['portal','Portal'],['erase','Apagar']]);
   editorOptions($('mapPlanet'),PLANETS.map((p,i)=>[i,p.name]));
@@ -388,11 +399,11 @@ function replayDesign() {
 $('mapUndo').onclick=()=>{
   const d=mapOverview.design;
   if(d.anchor) return changeMapTool();
-  if(d.ops.length) {d.redo.push(d.ops.pop());replayDesign();}
+  if(d.ops.length) {d.redo.push(d.ops.splice(-d.groups.pop()));replayDesign();}
 };
 $('mapRedo').onclick=()=>{
   const d=mapOverview.design;
-  if(d.redo.length) {d.ops.push(d.redo.pop());replayDesign();}
+  if(d.redo.length) {const batch=d.redo.pop();d.groups.push(batch.length);d.ops.push(...batch);replayDesign();}
 };
 async function commitDesign(reset) {
   const d=mapOverview.design;
@@ -434,7 +445,92 @@ function designHit(q,erase) {
   });
   return best;
 }
-function designAction(q,hit) {
+// Space samples by distance rather than pointer event frequency.
+function beginBrush(event,point,q) {
+  const d=mapOverview.design,tool=mapTool.dataset.value;
+  const scale=mapOverview.preview.sample.size/overviewMetrics().side;
+  const r=d.config.victory==='growth'?30+10*Number($('mapSize').dataset.value):Number($('mapSize').dataset.value);
+  const gap={planet:2*r+55,cloud:835,hole:675,portal:225,star:2*STELLAR_PROFILES[$('mapStar').dataset.value].r+55,
+    zone:2*clamp(mapOverview.preview.sample.size*.035,145,290)+55};
+  const step=tool==='wall'?Math.max(90,scale*16):tool==='erase'?Math.max(2,scale*6):
+    Math.max(scale*12,gap[tool])*Number($('brushGap').dataset.value);
+  const g=mapOverview.gesture={pointer:event.pointerId,point,brush:true,tool,start:d.ops.length,
+    last:q,step,redo:d.redo,anchor:d.anchor,drag:false};
+  overviewCanvas.setPointerCapture(event.pointerId);
+  if(tool==='wall') return;
+  designAction(q,tool==='erase'?designHit(q,true):null,g);
+  paintMapOverview();
+  if(tool==='planet'&&d.ops.length>g.start) {
+    let i=0;
+    function scatter() {
+      if(mapOverview?.gesture!==g||g.drag||i>=12||d.prior.length+d.ops.length>=512) return;
+      const angle=i*Math.PI/3,rad=step*(1+Math.floor(i/6));
+      const target={x:Math.round(q.x+rad*Math.cos(angle)),y:Math.round(q.y+rad*Math.sin(angle))};
+      designAction(target,null,g);
+      i++;
+      showStroke(g);
+      g.timer=setTimeout(scatter,135);
+    }
+    g.timer=setTimeout(scatter,500);
+  }
+}
+function showStroke(g) {
+  const d=mapOverview.design,count=d.ops.length-g.start;
+  paintMapOverview();
+  if(count) mapOverviewStatus('Traço · '+count+
+    ' · '+(512-d.prior.length-d.ops.length)+' edições livres · Esc cancela');
+}
+function traceBrush(g,event,finish=false) {
+  if(!g.drag&&dist(g.point,overviewPoint(event))<4) return;
+  g.drag=true;
+  clearTimeout(g.timer);
+  const q=designPoint(event),d=mapOverview.design;
+  if(g.anchor) return;
+  let length=dist(g.last,q);
+  while(length>=g.step&&d.prior.length+d.ops.length<512) {
+    const t=g.step/length;
+    const p={x:Math.round(g.last.x+(q.x-g.last.x)*t),y:Math.round(g.last.y+(q.y-g.last.y)*t)};
+    if(g.tool==='wall') d.anchor=g.last;
+    designAction(p,g.tool==='erase'?designHit(p,true):null,g);
+    g.last=p;
+    length=dist(g.last,q);
+  }
+  if(finish&&g.tool==='wall'&&length>=70) {
+    d.anchor=g.last;
+    designAction(q,null,g);
+  }
+  showStroke(g);
+  if(!finish&&g.tool==='wall') {
+    const {left,top,side}=overviewMetrics(),k=side/mapOverview.preview.sample.size;
+    overviewCtx.beginPath();overviewCtx.moveTo(left+g.last.x*k,top+g.last.y*k);
+    overviewCtx.lineTo(left+q.x*k,top+q.y*k);overviewCtx.strokeStyle='#ffcf86';overviewCtx.lineWidth=2;overviewCtx.stroke();
+  }
+}
+function endBrush(g,event) {
+  clearTimeout(g.timer);
+  const d=mapOverview.design;
+  if(event.type!=='pointerup') {
+    d.ops.length=g.start;d.redo=g.redo;
+    replayDesign();
+    mapOverviewStatus('Traço cancelado.');
+    return;
+  }
+  traceBrush(g,event,true);
+  if(g.tool==='wall'&&(!g.drag||g.anchor)) {
+    designAction(designPoint(event),null);
+    return;
+  }
+  const count=d.ops.length-g.start;
+  if(count) d.groups.push(count);
+  if(g.tool==='wall'&&mapOverview.preview.sample.arena?.walls.length>=256) {
+    paintMapOverview();mapOverviewStatus('Limite de 256 segmentos atingido.');return;
+  }
+  mapOverviewStatus(d.prior.length+d.ops.length>=512?'Limite de 512 edições atingido.':
+    count?'Alterações no traço: '+count+' · Desfazer remove o traço inteiro.':'Sem alterações. Confira o espaço livre e os limites da ferramenta.');
+  paintMapOverview();
+}
+
+function designAction(q,hit,brush=null) {
   const {design:d,preview:{sample}}=mapOverview,t=mapTool.dataset.value;
   if(t==='wall'&&!d.anchor) {d.anchor=q;mapOverviewStatus('Escolha o ponto final.');paintMapOverview();return;}
   let op={kind:t,index:-1,...q};
@@ -450,8 +546,11 @@ function designAction(q,hit) {
   if(d.prior.length+d.ops.length>=512) return mapOverviewStatus('Limite de 512 edições atingido.');
   if(editGalaxy(sample,d.config,op)) {
     d.ops.push(op);d.redo=[];
+    if(brush) return;
+    d.groups.push(1);
     mapOverviewStatus('Alteração registrada. Clique em Aplicar para salvar na partida.');
-  } else mapOverviewStatus('Edição inválida. Confira o espaço livre, os limites e as regras do modo.');
+  } else if(brush) return;
+  else mapOverviewStatus('Edição inválida. Confira o espaço livre, os limites e as regras do modo.');
   paintMapOverview();
 }
 
@@ -480,3 +579,10 @@ $('mapRecall').onclick=()=>{
     renderLobby();
   } catch {mapOverviewStatus('O mapa guardado é incompatível com esta versão.');}
 };
+
+overviewDialog.addEventListener('keydown',e=>{
+  if(!mapOverview?.design||mapOverview.gesture||!(e.ctrlKey||e.metaKey)) return;
+  if(e.code!=='KeyZ'&&e.code!=='KeyY') return;
+  e.preventDefault();e.stopPropagation();
+  $(e.shiftKey||e.code==='KeyY'?'mapRedo':'mapUndo').click();
+});
