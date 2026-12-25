@@ -90,7 +90,11 @@ function paintMapOverview() {
     ctx.moveTo(left,top+delta);ctx.lineTo(left+side,top+delta);
   }
   ctx.stroke();
-  ctx.strokeStyle='#7792b4';ctx.strokeRect(left+1,top+1,side-2,side-2);
+  if(sample.arena) {
+    drawArena(ctx,sample.arena,(x,y)=>[left+x*side,top+y*side],2);
+  } else {
+    ctx.strokeStyle='#7792b4';ctx.strokeRect(left+1,top+1,side-2,side-2);
+  }
   const coordinates=(point,type,id)=>{
     if(gesture?.target?.type===type&&gesture.target.id===id) return gesture.marker;
     return {x:left+point.x/sample.size*side,y:top+point.y/sample.size*side};
