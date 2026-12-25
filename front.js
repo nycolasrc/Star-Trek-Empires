@@ -112,7 +112,7 @@ function fields(settings=lobby,prefix='opt-') {
     safe(settings.seed)+'" placeholder="Automática"></div>';
 }
 const VICTORY_HELP={
-  growth:'Comece com uma escolta. Ganhe XP destruindo planetas e abatendo naves inimigas. Cada nível dá 1 ponto para melhorar a frota ou replicar. Funda duas naves iguais para subir de classe. Elimine as frotas adversárias.',
+  growth:'Comece com uma escolta. Ganhe XP destruindo planetas e abatendo naves inimigas. Cada nível dá 1 ponto. Replicar custa de 1 a 5 pontos conforme o tamanho da frota. Duas naves iguais se encontram e se fundem em 2 s. Elimine as frotas adversárias.',
   conquest:'Elimine a capacidade de combate dos seus rivais para conquistar a galáxia.',
   domination:'Escaneie planetas e controle a porcentagem definida na meta. Os rivais podem retomar planetas.',
   economy:'Entregue recursos até alcançar a meta econômica da galáxia.',
@@ -142,7 +142,7 @@ function lobbyRules(settings,prefix='opt-') {
     ['growthCrates','Caixas de suprimentos','Aproxime-se para obter XP, reparos ou um ponto de atributo.'],
     ['growthLegendary','Planetas lendários','Níveis 16 a 20. Cerca de um a cada 200 planetas, com pelo menos um por mapa. Não recebem propriedades especiais.'],
     ['growthSpecial','Planetas especiais','Cerca de 15% dos planetas recebem uma de nove propriedades. Os planetas iniciais ficam protegidos. Colapsados podem gerar buracos negros temporários.'],
-    ['growthTraits','Bônus por civilização','2 pontos iniciais por frota. Federação · escudo e visão. Klingons · dano e cadência. Borg · regeneração dupla. Romulanos · impulso e crítico. Ferengi · impulso e visão.'],
+    ['growthTraits','Bônus por civilização','Desligado, todos têm os mesmos atributos básicos. Ativado, concede 2 pontos já aplicados e vantagens raciais. Federação · escudo e visão. Klingons · dano, casco e cadência. Borg · regeneração, adaptação, apoio e menor impulso em naves pesadas. Romulanos · impulso, crítico, alcance, evasão e camuflagem. Ferengi · impulso, visão e XP planetário.'],
     ['growthMeteors','Meteoros','Meteoros passam perto das frotas e podem ser interceptados por naves armadas.'],
     ['growthEdges','Revelar pelas bordas','Após 1 min, a visão avança até o centro em 8 etapas de 60 s, com pausas de 60 s.'],
     ['growthGas','Gás tóxico','Após 3 min e o fim da proteção, a zona segura acompanha o formato do mapa e encolhe em 8 etapas de 60 s, com pausas de 60 s. Fora da zona, o dano por segundo em cada etapa é de '+GAS_DAMAGE_PERCENT.map(n=>n.toLocaleString('pt-BR')+'%').join(' / ')+' do casco máximo. A taxa continua durante as pausas.'],

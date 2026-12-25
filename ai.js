@@ -976,22 +976,23 @@ const GROWTH_PLANS=[
 ];
 function growComputerFleet(p) {
   const fleet=growthFleet(p.id),plan=GROWTH_PLANS[p.civ];
-  if(!fleet.length) return;
+  const anchor=fleet.find(growthReady);
+  if(!anchor) return;
   const ranks=p.attributes;
   if(p.attributePoints>0) {
     const spent=sum(Object.values(ranks))+(p.battle.shipsBuilt||0);
-    const clone=growthCanClone(p.id)&&(fleet.length===1&&p.growthLevel>=3||
+    const clone=growthCanClone(p.id)&&p.attributePoints>=growthCloneCost(fleet.length)&&(fleet.length===1&&p.growthLevel>=3||
       spent%plan.clone===plan.clone-1||p.civ===4&&fleet.length<3);
     const warp=(ranks.warp||0)<Math.min(5,Math.floor(p.growthLevel/4));
     const priority=k=>(plan.weights[k]||1)/(1+(ranks[k]||0));
     const key=Object.keys(GROWTH_BOOSTS).filter(k=>(ranks[k]||0)<GROWTH_RANKS)
       .sort((a,b)=>priority(b)-priority(a))[0];
     const choice=warp?'warp':(clone||!key?'clone':key);
-    growthAction(p.id,{choice,ships:[fleet[0].id]});
+    growthAction(p.id,{choice,ships:[anchor.id]});
   }
-  if(fleet.length<=Math.min(plan.keep,(game.config.growthFleet||Infinity)-1)) return;
+  if(fleet.some(u=>u.fusion)||fleet.length<=Math.min(plan.keep,(game.config.growthFleet||Infinity)-1)) return;
   for(const kind of GROWTH_CLASSES.slice(0,-1)) {
-    const pair=fleet.filter(u=>u.kind===kind&&u.hp>=u.maxHp*.25).sort((a,b)=>b.hp-a.hp);
+    const pair=fleet.filter(u=>growthReady(u)&&u.kind===kind&&u.hp>=u.maxHp*.25).sort((a,b)=>b.hp-a.hp);
     if(pair.length>=2) {
       growthAction(p.id,{choice:'merge',ships:[pair[0].id,pair[1].id]});
       break;
@@ -1067,8 +1068,8 @@ function growthEscape(u,from,env,reason,length) {
 }
 function growthDps(u) {
   const d=UNIT[u.kind];
-  return d.attack*growthDamage(u)*growthFireRate(u)*(faction(u.owner).civ===1?1.1:1)*
-    (1+.02*(u.boosts.critical||0))/d.fire;
+  return d.attack*growthDamage(u)*growthFireRate(u)*(civBonus(faction(u.owner),1)?1.1:1)*
+    (1+.04*(u.boosts.critical||0))/d.fire;
 }
 function growthTravel(u,distance) {
   const normal=unitSpeed(u);
@@ -1189,7 +1190,7 @@ function growthEngage(u,foe,ctx) {
 function growthAI(p) {
   p.aiNext=game.time+1.1+p.id*.05;
   growComputerFleet(p);
-  const fleet=growthFleet(p.id);
+  const fleet=growthFleet(p.id).filter(growthReady);
   if(!fleet.length) return;
   const env=growthThreats(),{boss,crate}=env;
   const enemies=game.units.filter(u=>alive(u)&&hostile(p.id,u.owner)&&visibleEntity(p.id,u));

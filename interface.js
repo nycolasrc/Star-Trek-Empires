@@ -569,7 +569,7 @@ function entitiesPanel(entities) {
   const maintenance=upkeep||selectionMetric('cargo',1,'Manutenção','0/min');
   return {
     shell:'<div class="ship-selection" data-kind="'+safe(e.kind)+'" data-civ="'+p.civ+'" data-color="'+safe(p.color)+'"><div class="ship-heading"><img class="ship-portrait" width="64" height="64" draggable="false" alt="">'+
-      '<div><h3>'+safe(name)+'</h3><span>'+safe(def.role)+'</span></div><strong></strong></div><div class="ship-readings"></div></div>',
+      '<div><h3>'+safe(name)+'</h3><span title="'+safe(e.boosts?GROWTH_ROLES[e.kind]:def.role)+'">'+safe(e.boosts?GROWTH_ROLES[e.kind]:def.role)+'</span></div><strong></strong></div><div class="ship-readings"></div></div>',
     mode,ship:e,player:p,
     readings:'<div class="ship-health">'+health+'</div>'+(e.boosts?growthReadings(e):'<div class="ship-values">'+damage+warp+crystals+maintenance+'</div>')+
       (e.kind==='worker'?workerCargoPanel(e):collected)+queue+(def.collector?satelliteSummary(e,p):'')+details+survey
@@ -819,17 +819,17 @@ function commandContext(planet,entities,meteor,contact) {
     const def=defFor(contact);
     const enemy=opposed(human().id,contact.owner);
     if(contact.structure) return ['CONSTRUÇÃO VISÍVEL',def.name,enemy?'Selecione naves armadas para atacar a construção.':def.description];
-    return ['NAVE VISÍVEL',def.role,def.description+' '+shipStatsDescription(def)];
+    return ['NAVE VISÍVEL',def.role,contact.boosts?GROWTH_ROLES[contact.kind]:def.description+' '+shipStatsDescription(def)];
   }
   if(ui.mode?.catalog) return ['CONSTRUÇÃO',ui.mode.catalog==='military'?'Construções militares':'Construções','Escolha uma instalação e depois indique onde construí-la no mapa.'];
   if(entities.length===1) {
     const entity=entities[0],def=defFor(entity);
-    if(entity.boosts&&game.config.victory==='growth') return ['CRESCIMENTO',def.role,'Clique com o botão direito em um planeta para atacá-lo. Cada nível concede uma melhoria.'];
+    if(entity.boosts&&game.config.victory==='growth') return ['CRESCIMENTO',def.role,GROWTH_ROLES[entity.kind]];
     const description=def.tug?
       (entity.current?.type==='tow'?'Clique com o botão direito no destino ou em um Porto Espacial próprio.':'Clique numa construção para rebocar ou num planeta para orbitar. Alcance do raio trator de '+tractorRange(entity)+' u a partir da borda da construção.'):
       def.description;
     return ['COMANDOS',entity.structure?def.name:def.role,
-      entity.structure?description:description+' '+shipStatsDescription(def)];
+      entity.boosts?GROWTH_ROLES[entity.kind]:entity.structure?description:description+' '+shipStatsDescription(def)];
   }
   if(entities.length>1&&entities.every(entity=>entity.structure)) return ['COMANDOS',entities.length+' instalações selecionadas',''];
   if(entities.length>1) return ['COMANDOS','Ordens da frota','Os comandos disponíveis dependem das naves selecionadas.'];
@@ -1675,7 +1675,7 @@ function orderBombard(ships,w,append) {
   return true;
 }
 function growthReadings(s) {
-  return '<div class="growth-line"><span>Dano '+number(UNIT[s.kind].attack*growthDamage(s)*(faction(s.owner).civ===1?1.1:1))+
+  return '<div class="growth-line" title="'+safe(GROWTH_ROLES[s.kind])+'"><span>Dano '+number(UNIT[s.kind].attack*growthDamage(s)*(civBonus(faction(s.owner),1)?1.1:1))+
     '</span><span>Alcance '+number(combatRange(s))+'</span><span>Visão '+number(visionRadius(s))+'</span><span>Dobra '+formatWarpFactor(warpCapacity(s))+'</span></div>';
 }
 const growthSymbols={
@@ -1704,7 +1704,7 @@ function growthStock(p) {
   growthPanel(p,fleet);
   const level=p.growthLevel,cap=level===game.config.growthLimit,max=growthCost(level);
   const xp=cap?'Máximo':Number(p.growthXP.toFixed(1))+' / '+max+' XP';
-  return '<div class="xpBand" title="1 ponto e 10% de reparo por nível, até 30% por evento de XP. Metade durante os 5 s após combate entre frotas."><div>Nível '+level+'<b>'+xp+'</b></div>'+
+  return '<div class="xpBand" title="+3% casco, +2,5% escudo e dano, +0,5% impulso, 1 ponto e 10% de reparo por nível, até 30% por evento de XP. Metade durante os 5 s após combate entre frotas."><div>Nível '+level+'<b>'+xp+'</b></div>'+
     '<progress aria-label="Experiência do jogador" max="'+max+'" value="'+(cap?max:p.growthXP)+'"></progress></div>'+
     '<span>'+growthIcon('fleet')+'<b>'+fleet.length+'/'+(game.config.growthFleet||'∞')+'</b><small>Naves</small></span>'+
     '<span class="growth-points" title="Pontos disponíveis para melhorias e replicação">'+growthIcon('points')+
@@ -1717,7 +1717,7 @@ function growthPanel(p,fleet) {
     return;
   }
   const selected=fleet.filter(u=>ui.selected.has(u.id));
-  const ordered=selected.concat(fleet.filter(u=>!ui.selected.has(u.id)));
+  const ordered=selected.concat(fleet.filter(u=>!ui.selected.has(u.id))).filter(growthReady);
   const action=(key,label,enabled,ids=[],hint='')=>
     '<button data-growth="'+key+'" data-ids="'+ids.join(',')+'" title="'+safe(hint)+' · Shift + clique para '+(key==='merge'?'fundir todos os pares desta classe':key==='clone'?'replicar até o limite':'aplicar o máximo de pontos')+'"'+(enabled?'':' disabled')+'>'+growthIcon(key==='merge'?'evolve':key)+label+'</button>';
   const order=['hull','shield','regen','power','critical','rate','range','sight','drive','warp'];
@@ -1725,8 +1725,8 @@ function growthPanel(p,fleet) {
     const label=GROWTH_BOOSTS[key];
     const rank=p.attributes?.[key]||0;
     const [name,bonus]=label.split(' +');
-    const hint=key==='warp'?'Velocidade de dobra +1 por nível · Ativação automática em trajetos longos quando supera o impulso':key==='critical'?'Acerto crítico · +2% de chance de dano dobrado por nível':key==='sight'?'Campo de visão +10% por nível · Revela uma área maior sem alterar o alcance das armas':key==='regen'?'Regeneração de HP após 15 s sem disparar nem receber dano · '+((5+rank)/5).toLocaleString('pt-BR')+'% do casco máximo por segundo':
-      key==='rate'?'Velocidade de ataque +10%':label;
+    const hint=key==='warp'?'Velocidade de dobra +1 por nível · Ativação automática em trajetos longos quando supera o impulso':key==='critical'?'Acerto crítico · +4% de chance de dano dobrado por nível':key==='sight'?'Campo de visão +10% por nível · Revela uma área maior sem alterar o alcance das armas':key==='regen'?'Regeneração de HP após '+(15-rank)+' s sem disparar nem receber dano · '+((5+rank)/5).toLocaleString('pt-BR')+'% do casco máximo por segundo':
+      key==='rate'?'Velocidade de ataque +10%':key==='drive'?'Impulso +15% · −10% por 1 s após cada disparo':key==='shield'?'Escudo +25% · Recupera 5 + 1,5% do máximo por segundo após 5 s sem combate':label;
     return action(key,'<span>'+name+'</span><b>'+rank+'/'+GROWTH_RANKS+'</b><small>+'+bonus+'</small>',points&&rank<GROWTH_RANKS,[],hint+' · 1 ponto para toda a frota');
   }).join('');
   const pairs=GROWTH_CLASSES.slice(0,-1).map((kind,i)=>{
@@ -1734,13 +1734,22 @@ function growthPanel(p,fleet) {
     if(!list.length) return '';
     const from=safe(unitName(p.civ,kind)),to=safe(unitName(p.civ,GROWTH_CLASSES[i+1]));
     return action('merge','<span>2 '+from+' → '+to+'</span>',list.length>=2,list.slice(0,2).map(u=>u.id),
-      'Fusão gratuita · Prioriza as selecionadas. Disponíveis: '+list.length);
+      GROWTH_ROLES[kind]+' → '+GROWTH_ROLES[GROWTH_CLASSES[i+1]]+' · Encontro automático até 350 u e fusão em 2 s. Mova para cancelar. Disponíveis: '+list.length);
   }).join('');
-  const canClone=ordered.length&&growthCanClone(p.id);
-  updateMarkup(panel,'<section>'+rows+'</section><div><strong>'+points+(points===1?' ponto':' pontos')+'</strong>'+
-    action('clone',canClone?'Replicar · '+safe(unitName(p.civ,'frigate')):'Frota cheia',canClone&&points,ordered.length?[ordered[0].id]:[],'1 ponto · Cria uma nave básica junto à selecionada')+
+  const cost=growthCloneCost(fleet.length),room=growthCanClone(p.id);
+  const delay=ordered.length?growthCloneDelay(ordered[0]):0;
+  const priorities=Object.entries(GROWTH_TARGETS).map(([key,label])=>
+    '<option value="'+key+'"'+(key===p.growthTarget?' selected':'')+'>'+label+'</option>').join('');
+  updateMarkup(panel,'<section>'+rows+'</section><div><select aria-label="Prioridade de alvos" title="Alvo automático da frota · Ordens manuais têm prioridade">'+priorities+'</select>'+
+    action('clone',room?'Replicar · '+cost+' pt'+(delay?' · '+delay+'s':''):'Frota cheia',room&&ordered.length&&points>=cost,ordered.length?[ordered[0].id]:[],
+      'Cria uma escolta · 1/2/3/4/5 pontos com 1/5/10/20/40 naves. Imediata fora de combate, 5 s em combate, 7 s no gás. '+GROWTH_ROLES.frigate)+
     pairs+'</div>');
 }
+$('growthPanel').addEventListener('change',event=>{
+  if(event.target.tagName!=='SELECT') return;
+  const action={choice:'priority',priority:event.target.value};
+  gameAction('growth',action,()=>growthAction(human().id,action));
+});
 $('growthPanel').addEventListener('click',event=>{
   const button=event.target.closest('button'),panel=$('growthPanel');
   if(!button||button.disabled||game.config.victory!=='growth') return;
@@ -1760,7 +1769,7 @@ function growthRuleStatus() {
   if(human().traitPoints){
     const civ=human().civ;
     lines.push('Início · '+growthStartLabel(civ));
-    const passive=['','','Reparo em combate · Abate +5%','Evasão 10% · Camuflagem','XP planetário +15%'][civ];
+    const passive=['Escudo +10% · Visão +15%','Casco +11% · Dano +10%','Adaptação · Apoio · Pesadas −14% impulso · Reparo em combate · Abate +5%','Alcance +13% · Evasão 10% · Camuflagem','XP planetário +15%'][civ];
     if(passive) lines.push(passive);
   }else if(game.config.growthTraits) lines.push(['Escudo +15% · Visão +10%','Dano naval +15%','Reparo +0,5%/s · Abate +5%','Evasão 10% · Camuflagem','XP planetário +15%'][human().civ]);
   function phase(label,start) {

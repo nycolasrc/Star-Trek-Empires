@@ -3,6 +3,7 @@ const canSetScoutMode = (unit,value) => Boolean(UNIT[unit.kind].scan&&
 
 function configureFleetShip(unit,mode,value,append=false) {
   if(mode==='stop'||mode==='releaseTow') {
+    if(unit.fusion) cancelFusion(unit);
     unit.queue=[];unit.autoScout=false;unit.autoRepair=false;finish(unit);
   } else if(mode==='warp'&&canWarp(unit)) unit.autoWarp=Boolean(value);
   else if(mode==='cloak') turnCloak(unit,Boolean(value));

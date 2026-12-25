@@ -6,10 +6,14 @@ new Function('assert',source+'\n('+check.toString()+')();')(assert);
 function check(){
   const start=(growthRenew=0)=>createGame({...DEFAULTS,victory:'growth',size:1,visibility:'full',seed:'Crescimento',growthRenew,growthDelay:1,growthPeace:0},
     [0,1].map(id=>({id,team:id+1,civ:id,name:'C'+id,colorId:id+1,difficulty:1,control:id?'ai':'human'})));
+  const resolve=()=>{
+    game.time+=2;
+    for(const u of growthFleet(0)) if(alive(u)&&u.fusion) advanceFusion(u,.05);
+  };
   start();
   const playerBase=faction(0);
   playerBase.civ=3;
-  playerBase.attributePoints=15;
+  playerBase.attributePoints=32;
   const lead=game.units[0];
   growthStats(lead);
   assert.ok(growthAction(0,{choice:'clone',ships:[lead.id],bulk:true}));
@@ -19,11 +23,14 @@ function check(){
     assert.equal(lead.maxHp+lead.maxShield,total);
     assert.ok(Math.abs(def.attack*growthDamage(lead)/def.fire-dps)<1e-8);
     const fleet=growthFleet(0);
-    if(fleet.length>1) assert.ok(growthAction(0,{choice:'merge',ships:[lead.id,fleet[1].id],bulk:true}));
+    if(fleet.length>1) {
+      assert.ok(growthAction(0,{choice:'merge',ships:[lead.id,fleet[1].id],bulk:true}));
+      resolve();
+    }
   }
   playerBase.civ=0;
   growthStats(lead);
-  assert.equal(lead.maxShield,Math.round(814*1.1));
+  assert.equal(lead.maxShield,814);
   assert.equal(UNIT.flagship.hp,845);
   start();
   const pilot=game.units[0],owner0=faction(0);
@@ -84,18 +91,20 @@ function check(){
   assert.equal(use('merge',[s.id,s.id]),false);
   assert.equal(use('merge',[s.id,game.units[1].id]),false);
   assert.ok(use('merge',[s.id,child.id]));
+  resolve();
   assert.equal(s.kind,'tactical');
   assert.equal(player.growthLevel,4);
   assert.equal(alive(child),false);
   assert.equal(use('merge',[s.id,child.id]),false);
   assert.equal(player.attributePoints,0);
   game.config.growthFleet=25;
-  player.attributePoints=14;
+  player.attributePoints=29;
   for(let i=0;i<14;i++) assert.ok(use('clone'));
   assert.equal(use('merge',[s.id,game.units.at(-1).id]),false);
   for(const kind of GROWTH_CLASSES.slice(0,-1)){
     const group=growthFleet(0).filter(u=>u.kind===kind);
     while(group.length>=2) assert.ok(use('merge',[group.pop().id,group.pop().id]));
+    resolve();
   }
   assert.deepEqual(growthFleet(0).map(u=>u.kind),['flagship']);
   assert.equal(player.attributePoints,0);
@@ -106,10 +115,10 @@ function check(){
   start();
   const leader=game.units[0],owner=faction(0);
   const batch=(choice,ships=[leader.id])=>applyLanAction(0,{type:'growth',choice,ships,bulk:true});
-  owner.attributePoints=20;
+  owner.attributePoints=22;
   assert.ok(batch('hull'));
   assert.equal(owner.attributes.hull,10);
-  assert.equal(owner.attributePoints,10);
+  assert.equal(owner.attributePoints,12);
   assert.equal(batch('hull'),false);
   game.config.growthFleet=7;
   assert.ok(batch('clone'));
@@ -120,17 +129,19 @@ function check(){
   assert.ok(originals.every(u=>u.boosts.hull===10));
   assert.equal(batch('merge',[leader.id,game.units[1].id]),false);
   assert.ok(batch('merge',[leader.id,originals[1].id]));
+  resolve();
   assert.deepEqual(growthFleet(0).map(u=>u.kind),['tactical','tactical','tactical','frigate']);
   assert.equal(owner.attributePoints,4);
   assert.ok(batch('power'));
   assert.equal(owner.attributes.power,4);
   assert.equal(owner.attributePoints,0);
   assert.ok(batch('merge',[leader.id,originals[2].id]));
+  resolve();
   assert.equal(leader.kind,'cruiser');
   game.config.growthFleet=0;
   owner.attributePoints=8;
   assert.ok(batch('clone'));
-  assert.equal(growthFleet(0).length,11);
+  assert.equal(growthFleet(0).length,8);
   owner.attributePoints=5;
   assert.ok(batch('rate'));
   assert.ok(growthFleet(0).every(u=>growthFireRate(u)===1.5));
@@ -150,7 +161,7 @@ function check(){
   assert.ok(batch('regen',[]));
   assert.equal(faction(0).attributePoints,1);
   assert.equal(heal(),30);
-  damaged.lastHit=game.time-14;
+  damaged.lastHit=game.time-4;
   assert.equal(heal(),0);
   damaged.lastHit=game.time-15;
   damaged.lastFire=game.time-1;

@@ -660,8 +660,8 @@ const bossPhase=m=>Math.max(m.phase||1,m.hp<=m.maxHp*.30?3:m.hp<=m.maxHp*.70?2:1
 const bossSkill=m=>BOSS_SKILLS[m.form||0][bossPhase(m)-1];
 function growthShipPower(u) {
   const d=UNIT[u.kind],p=faction(u.owner);
-  const dps=d.attack*growthDamage(u)*growthFireRate(u)*(p.civ===1?1.1:1)*
-    (legacyGrowthTrait(p,1)?1.15:1)*(1+.02*(u.boosts.critical||0))/d.fire;
+  const dps=d.attack*growthDamage(u)*growthFireRate(u)*(civBonus(p,1)?1.1:1)*
+    (legacyGrowthTrait(p,1)?1.15:1)*(1+.04*(u.boosts.critical||0))/d.fire;
   return Math.sqrt((u.hp+u.shield)*dps);
 }
 function bossStats(profile) {
@@ -891,7 +891,7 @@ function growthHitNumber(target,amount,critical=false) {
   runtime.effects.push(fx);
 }
 function growthStrike(u,damage) {
-  if(u?.boosts?.critical&&randomState(game)<.02*u.boosts.critical) {
+  if(u?.boosts?.critical&&randomState(game)<.04*u.boosts.critical) {
     const p=faction(u.owner);
     p.criticals=(p.criticals||0)+1;
     return damage*2;
@@ -918,7 +918,7 @@ const GROWTH_WORLDS=[
   ['Coração galáctico',400000,75000]
 ];
 const GROWTH_CLASSES=['frigate','tactical','cruiser','heavy','flagship'];
-const GROWTH_BOOSTS={critical:'Crítico +2%',hull:'Casco +25%',regen:'Regen. HP +0,2%/s',shield:'Escudo +25%',power:'Dano +20%',drive:'Impulso +15%',warp:'Dobra +1',range:'Alcance +10%',rate:'Cadência +10%',sight:'Visão +10%'};
+const GROWTH_BOOSTS={critical:'Crítico +4%',hull:'Casco +25%',regen:'Regen. HP +0,2%/s',shield:'Escudo +25%',power:'Dano +20%',drive:'Impulso +15%',warp:'Dobra +1',range:'Alcance +10%',rate:'Cadência +10%',sight:'Visão +10%'};
 const GROWTH_RANKS=10;
 const GROWTH_STARTS=[
   {shield:1,sight:1}, {power:1,rate:1}, {regen:2}, {drive:1,critical:1}, {drive:1,sight:1}
@@ -1027,6 +1027,13 @@ function growthShip(owner,x,y) {
   return ship;
 }
 // Base stats before civilization, level and fleet bonuses. Frigates keep their original stats.
+const GROWTH_ROLES={
+  frigate:'Exploração · +15% de visão',
+  tactical:'Perseguição · +15% de dano contra escoltas',
+  cruiser:'Defesa · +25% de regeneração de escudo',
+  heavy:'Artilharia · 25% do dano em área (raio 100) contra outras naves inimigas',
+  flagship:'Comando · outras naves aliadas a até 400 recebem 10% menos dano de armas. Não acumula.'
+};
 const GROWTH_FUSIONS={
   tactical:{hp:298,shield:122,dps:30},
   cruiser:{hp:571,shield:229,dps:55},
@@ -1035,8 +1042,8 @@ const GROWTH_FUSIONS={
 };
 function growthStats(ship) {
   const base=unitState(ship.owner,ship.kind,ship.x,ship.y,ship.id,{...UNIT[ship.kind],...GROWTH_FUSIONS[ship.kind]}),n=faction(ship.owner).growthLevel-1,b=ship.boosts;
-  const hp=Math.round(base.maxHp*(1+.05*n+.25*(b.hull||0)));
-  const shield=Math.round(base.maxShield*(legacyGrowthTrait(faction(ship.owner),0)?1.15:1)*(1+.04*n+.25*(b.shield||0)));
+  const hp=Math.round(base.maxHp*(1+.03*n+.25*(b.hull||0)));
+  const shield=Math.round(base.maxShield*(legacyGrowthTrait(faction(ship.owner),0)?1.15:1)*(1+.025*n+.25*(b.shield||0)));
   ship.hp=ship.hp/ship.maxHp*hp;
   ship.shield=ship.shield/ship.maxShield*shield;
   Object.assign(ship,{maxHp:hp,maxShield:shield,r:base.r});
@@ -1050,7 +1057,45 @@ function growthFireRate(ship) {
 function growthDamage(ship) {
   const fusion=GROWTH_FUSIONS[ship.kind],def=UNIT[ship.kind];
   const scale=fusion?fusion.dps*def.fire/def.attack:1;
-  return scale*(faction(ship.owner).exoticUntil>game.time?1.25:1)*(1+.04*(faction(ship.owner).growthLevel-1)+.20*(ship.boosts.power||0));
+  return scale*(faction(ship.owner).exoticUntil>game.time?1.25:1)*(1+.025*(faction(ship.owner).growthLevel-1)+.20*(ship.boosts.power||0));
+}
+const growthCloneCost=n=>n<5?1:n<10?2:n<20?3:n<40?4:5;
+const growthReady=u=>alive(u)&&!u.fusion&&!(u.formUntil>game.time);
+function growthCloneDelay(u) {
+  if(!insideGasZone(u,gasZone())) return 7;
+  const p=faction(u.owner);
+  return p.fleetCombatUntil>game.time||p.bossCombatUntil>game.time?5:0;
+}
+function cancelFusion(u) {
+  const v=at(u.fusion);
+  if(v?.fusion===u.id) {
+    delete v.fusionLead;delete v.fusion;delete v.fuseEnd;v.nav=null;cancelWarp(v);
+  }
+  delete u.fusionLead;delete u.fusion;delete u.fuseEnd;u.nav=null;cancelWarp(u);
+}
+function advanceFusion(u,dt) {
+  const v=at(u.fusion);
+  if(!alive(v)||v.fusion!==u.id||u.kind!==v.kind) return cancelFusion(u);
+  if(dist(u,v)>350||!arenaClear(game.arena,u,v)) {
+    delete u.fuseEnd;delete v.fuseEnd;
+    navigate(u,v,dt,35);
+    return;
+  }
+  cancelWarp(u);u.travelSpeed=0;
+  if(!u.fuseEnd) u.fuseEnd=v.fuseEnd=game.time+2;
+  if(game.time<u.fuseEnd) return;
+  const first=u.fusionLead?u:v,second=first===u?v:u;
+  first.hp=first.maxHp*(u.hp+v.hp)/(u.maxHp+v.maxHp);
+  first.shield=first.maxShield*(u.shield+v.shield)/(u.maxShield+v.maxShield);
+  first.lastHit=Math.max(u.lastHit,v.lastHit);
+  first.lastFire=Math.max(u.lastFire??-100,v.lastFire??-100);
+  first.attackAt=Math.max(u.attackAt,v.attackAt);
+  cancelFusion(first);
+  first.kind=GROWTH_CLASSES[GROWTH_CLASSES.indexOf(first.kind)+1];
+  growthStats(first);
+  second.hp=0;
+  runtime.nextVision=0;
+  reindex();
 }
 function growthCanClone(owner) {
   const limit=game.config.growthFleet;
@@ -1059,11 +1104,38 @@ function growthCanClone(owner) {
 function growthFleet(owner) {
   return (runtime.nextIndex>0?unitsOf(owner):game.units).filter(u=>u.owner===owner&&u.boosts&&alive(u));
 }
-function growthAction(owner,{choice,ships=[],bulk=false}) {
+const GROWTH_TARGETS={nearest:'Mais próximo',weak:'Mais fraco',strong:'Mais forte',dps:'Maior DPS',
+  flagship:'Capitânias',defend:'Defesa',focus:'Concentrar fogo'};
+function growthTarget(ship,range,targets,excluded) {
+  const p=faction(ship.owner),mode=p.growthTarget;
+  let best=null,score=-Infinity,distance=Infinity;
+  for(const u of targets) {
+    if(!u.boosts||u===excluded||u.warp==='cruise'||!attackable(ship,u)) continue;
+    const d=dist(ship,u)-u.r;
+    if(d>range) continue;
+    let value=0;
+    switch(mode) {
+      case 'weak':value=-u.hp-u.shield;break;
+      case 'strong':value=growthShipPower(u);break;
+      case 'dps':value=growthDps(u);break;
+      case 'flagship':value=Number(u.kind==='flagship');break;
+      case 'defend':value=u.lastVictim===p.id&&game.time-u.lastDamageTime<5?1:0;break;
+      case 'focus':value=Number(p.focusId===u.id);break;
+    }
+    if(value>score||value===score&&d<distance) {best=u;score=value;distance=d;}
+  }
+  if(mode==='focus'&&best&&(!alive(at(p.focusId))||!attackable(ship,at(p.focusId)))) p.focusId=best.id;
+  return best;
+}
+function growthAction(owner,{choice,ships=[],bulk=false,priority}) {
   if(game.config.victory!=='growth'||typeof choice!=='string'||!Array.isArray(ships)) return false;
   const p=faction(owner),a=at(ships[0]),b=at(ships[1]);
-  if(p?.defeated) return false;
-  const valid=u=>alive(u)&&u.owner===owner&&u.boosts;
+  if(!p||p.defeated) return false;
+  if(choice==='priority') {
+    if(typeof priority!=='string'||!Object.hasOwn(GROWTH_TARGETS,priority)) return false;
+    p.growthTarget=priority;delete p.focusId;return true;
+  }
+  const valid=u=>growthReady(u)&&u.owner===owner&&u.boosts;
   if(choice==='merge') {
     if(!valid(a)||!valid(b)||a===b||a.kind!==b.kind) return false;
     const index=GROWTH_CLASSES.indexOf(a.kind);
@@ -1071,30 +1143,40 @@ function growthAction(owner,{choice,ships=[],bulk=false}) {
     // Snapshot one class to avoid cascading into the next tier.
     const pairs=[a,b];
     if(bulk===true) for(const u of growthFleet(owner)) {
-      if(u.kind===a.kind&&u!==a&&u!==b) pairs.push(u);
+      if(valid(u)&&u.kind===a.kind&&u!==a&&u!==b) pairs.push(u);
     }
     for(let i=0;i+1<pairs.length;i+=2) {
       const first=pairs[i],second=pairs[i+1];
-      first.kind=GROWTH_CLASSES[index+1];
-      first.nav=null;
-      growthStats(first);
-      second.hp=0;
+      for(const u of [first,second]) {
+        u.queue=[];finish(u);
+        u.fusion=u===first?second.id:first.id;
+        u.fusionLead=u===first;
+      }
+      if(dist(first,second)<=350&&arenaClear(game.arena,first,second))
+        first.fuseEnd=second.fuseEnd=game.time+2;
     }
-    reindex();
     return true;
   }
   if(!Number.isSafeInteger(p.attributePoints)||p.attributePoints<=0) return false;
   let spend=bulk===true?p.attributePoints:1;
   if(choice==='clone') {
     if(!valid(a)) return false;
-    if(game.config.growthFleet) spend=Math.min(spend,game.config.growthFleet-growthFleet(owner).length);
-    if(spend<=0) return false;
-    for(let i=0;i<spend;i++) {
-      const angle=game.nextId*2.4,radius=55*Math.sqrt(1+i/4);
+    const count=growthFleet(owner).length,limit=game.config.growthFleet||Infinity;
+    const delay=growthCloneDelay(a);
+    let made=0;
+    spend=0;
+    while(count+made<limit) {
+      const cost=growthCloneCost(count+made);
+      if(spend+cost>p.attributePoints) break;
+      const angle=game.nextId*2.4,radius=55*Math.sqrt(1+made/4);
       const pos=navigablePoint(a.x+radius*Math.cos(angle),a.y+radius*Math.sin(angle));
-      growthShip(owner,pos.x,pos.y);
+      const ship=growthShip(owner,pos.x,pos.y);
+      if(delay) ship.formUntil=game.time+delay;
+      made++;spend+=cost;
+      if(bulk!==true) break;
     }
-    p.battle.shipsBuilt+=spend;
+    if(!made) return false;
+    p.battle.shipsBuilt+=made;
   } else if(Object.hasOwn(GROWTH_BOOSTS,choice)) {
     const rank=p.attributes[choice]||0;
     if(rank>=GROWTH_RANKS) return false;
@@ -1159,7 +1241,7 @@ function bombard(ship,order,dt) {
   const def=UNIT[ship.kind],p=faction(ship.owner);
   ship.attackAt=game.time+def.fire/growthFireRate(ship);
   ship.lastFire=game.time;
-  const baseDamage=def.attack*growthDamage(ship)*(p.civ===1?1.1:1);
+  const baseDamage=def.attack*growthDamage(ship)*(civBonus(p,1)?1.1:1);
   const strike=growthStrike(ship,baseDamage);
   const damage=Math.min(w.integrity+(w.barrier||0),strike);
   growthHitNumber(w,damage,strike>baseDamage);

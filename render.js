@@ -1613,7 +1613,27 @@ function drawEntities(ctx,entities,thin,t,attackTargets) {
     const target=attackTargets.get(e.id);
     const displayRadius=e.kind==='base'&&!thin?structureSpriteSize(e)*.47:e.r;
     const operating=e.structure||shipOperational(e);
-    const visibility=e.cloak?.35:operating?1:.5;
+    const forming=e.formUntil>game.time;
+    const visibility=forming?.45:e.cloak?.35:operating?1:.5;
+    if(forming||e.fuseEnd||e.fusion) {
+      ctx.save();
+      ctx.strokeStyle=forming?'#79efff':'#ffd58a';
+      ctx.lineWidth=2/view.zoom;
+      const partner=e.fusionLead&&at(e.fusion);
+      if(partner&&e.owner===human().id) {
+        ctx.setLineDash([6/view.zoom,5/view.zoom]);
+        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(partner.x,partner.y);ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      const left=(forming?e.formUntil:e.fuseEnd)-game.time;
+      if(left>0) {
+        ctx.beginPath();ctx.arc(x,y,e.r+6/view.zoom,t*4,t*4+5);ctx.stroke();
+        ctx.font='bold '+12/view.zoom+'px sans-serif';
+        ctx.textAlign='center';ctx.fillStyle=ctx.strokeStyle;
+        ctx.fillText(Math.ceil(left)+'s',x,y-e.r-9/view.zoom);
+      }
+      ctx.restore();
+    }
     const watch=e.kind==='watch'&&e.build>=1;
     if(watch&&selected&&e.owner===human().id) {
       ctx.save();

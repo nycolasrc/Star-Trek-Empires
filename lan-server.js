@@ -281,7 +281,7 @@ function replicaEntity(entity,owner,visibleIds,engine) {
       cargoType=entity.cargoType;
     }
   }
-  return {id,owner:entity.owner,kind,x,y,r,angle,snaredUntil:entity.snaredUntil,snaredBy:entity.snaredBy,lastHit:entity.lastHit,lastFire:entity.lastFire,boosts:entity.boosts,structure,build,hp,maxHp,shield,maxShield,warp,travelSpeed,cloak,mode,openUntil,
+  return {id,owner:entity.owner,kind,x,y,r,angle,formUntil:entity.formUntil,fuseEnd:entity.fuseEnd,snaredUntil:entity.snaredUntil,snaredBy:entity.snaredBy,lastHit:entity.lastHit,lastFire:entity.lastFire,boosts:entity.boosts,structure,build,hp,maxHp,shield,maxShield,warp,travelSpeed,cloak,mode,openUntil,
     secondBeamTarget:visibleIds.has(entity.secondBeamTarget)?entity.secondBeamTarget:undefined,
     beamTarget:visibleIds.has(entity.beamTarget)?entity.beamTarget:undefined,
     bioStation:visibleIds.has(bioStation)?bioStation:undefined,wallLinks,wallGates,conversion,survey,current,drop,cargoType,

@@ -33,10 +33,10 @@ function check(){
     assert.deepEqual(faction(ship.owner).attributes,ship.boosts);
     assert.equal(faction(ship.owner).attributePoints,0);
   }
-  assert.equal(a.maxShield,Math.round(shield*1.25));
+  assert.equal(a.maxShield,Math.round(Math.round(shield*1.1)*1.25));
   assert.equal(growthDamage(b),1.2);
   assert.equal(growthFireRate(b),1.1);
-  assert.ok(Math.abs(visionRadius(a)-sight*1.1)<.001);
+  assert.ok(Math.abs(visionRadius(a)-sight*1.15*1.1)<.001);
   const move=(u,q)=>{u.x=q.x;u.y=q.y;};
   move(a,s.fields[0]);advanceSpace(.05);assert.equal(dist(a,s.fields[1]),0);
   const landing={x:a.x,y:a.y};

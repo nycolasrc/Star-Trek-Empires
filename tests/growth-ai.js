@@ -109,6 +109,8 @@ function check(){
     const {p,u}=start(2);
     for(let i=0;i<3;i++) growthShip(1,u.x+i,u.y);
     reindex();growComputerFleet(p);
+    assert.equal(growthFleet(1).filter(q=>q.fusion).length,2);
+    game.time+=2;advanceFusion(u,.05);
     assert.equal(growthFleet(1).length,3);
     assert.ok(growthFleet(1).some(q=>q.kind==='tactical'));
   }
