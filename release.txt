@@ -1,1 +1,1 @@
-Crescimento · Os pontos disponíveis também aparecem à direita do título Atributos da frota.
+Crescimento · Abra as setas na borda esquerda para consultar dano por segundo, críticos, regeneração e outros atributos da frota.

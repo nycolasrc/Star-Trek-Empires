@@ -206,6 +206,12 @@
   <div id="viewport">
     <output id="performancePanel" hidden></output>
     <canvas id="world" aria-label="Mapa estelar interativo" tabindex="0"></canvas>
+    <div id="fleetStatsDock" hidden>
+      <button id="fleetStatsToggle" type="button" aria-controls="fleetStats" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 5 7 7-7 7m9-14 7 7-7 7"/></svg>
+      </button>
+      <aside id="fleetStats" aria-label="Atributos acumulados da frota" tabindex="0" hidden></aside>
+    </div>
     <aside id="bossHud" hidden aria-label="Chefe espacial">
       <strong id="bossTitle"></strong>
       <div><progress id="bossLife" max="100" aria-label="Vida do chefe"></progress><b id="bossPercent"></b></div>

@@ -168,6 +168,7 @@ function runShortcut(event) {
     case 'cancel':
       if(ui.quick) closeQuick();
       else if(ui.mode||ui.touchSelect) {ui.touchSelect=false;setMode(null);refreshHud(true);}
+      else if(!$('fleetStats').hidden) toggleFleetStats(false);
       else if(ui.drawer) hideDrawer();
       else gameMenu();
       break;

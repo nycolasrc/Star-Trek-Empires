@@ -365,6 +365,8 @@ function openOperation(restore) {
   $('operation').classList.toggle('domination-mode',game.config.victory==='domination');
   const growth=game.config.victory==='growth';
   $('operation').classList.toggle('growth-mode',growth);
+  $('fleetStatsDock').hidden=!growth;
+  toggleFleetStats(false);
   $('stock').setAttribute('aria-label',growth?'Progresso da frota':'Recursos e população');
   if(growth) {ui.miniPlanets=true;updateMapLayerButtons();}
   if(!restore) toast(growth?'Crescimento · Clique com o botão direito em um planeta para atacar.':'Estação de Comando operacional.');
@@ -1717,9 +1719,57 @@ const growthSymbols={
 function growthIcon(key) {
   return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="'+growthSymbols[key]+'"/></svg>';
 }
+function toggleFleetStats(open) {
+  const button=$('fleetStatsToggle');
+  button.setAttribute('aria-expanded',String(open));
+  button.title=(open?'Fechar':'Abrir')+' atributos acumulados da frota';
+  button.setAttribute('aria-label',button.title);
+  $('fleetStats').hidden=!open;
+  if(open) renderFleetStats(human(),growthFleet(human().id));
+}
+$('fleetStatsToggle').onclick=()=>toggleFleetStats($('fleetStats').hidden);
+
+const fleetDecimal=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1});
+function renderFleetStats(p,fleet) {
+  if(!fleet.length) return;
+  const fmt=n=>fleetDecimal.format(n);
+  const total=read=>fleet.reduce((n,u)=>n+read(u),0);
+  const span=read=>{
+    let min=Infinity,max=-Infinity;
+    for(const u of fleet) {const n=read(u);min=Math.min(min,n);max=Math.max(max,n);}
+    return fmt(min)===fmt(max)?fmt(min):fmt(min)+'–'+fmt(max);
+  };
+  const row=(key,label,value)=>'<div>'+growthIcon(key)+label+'<b>'+value+'</b></div>';
+  const meter=(key,label)=>{
+    const cap=total(u=>key==='hp'?u.maxHp:u.maxShield),current=total(u=>u[key]);
+    return row(key==='hp'?'hull':'shield',label,number(current)+' / '+number(cap))+
+      '<i style="--fill:'+100*current/cap+'%"></i>';
+  };
+  const dps=total(u=>growthReady(u)?growthDps(u)*(1+borgSupportBonus(u)):0);
+  const shots=total(u=>growthReady(u)?growthFireRate(u)/UNIT[u.kind].fire:0);
+  const regen=p.attributes.regen||0;
+  updateMarkup($('fleetStats'),
+    '<header>Atributos da frota <b>Nv. '+p.growthLevel+'</b></header>'+
+    '<small>'+fleet.length+(fleet.length===1?' nave':' naves')+' · Frota inteira</small>'+
+    '<section>'+row('power','Dano por segundo',fmt(dps))+
+    row('critical','Acerto crítico',4*(p.attributes.critical||0)+'% ×2')+
+    row('rate','Disparos por segundo',fmt(shots))+
+    row('range','Alcance',span(combatRange))+
+    '<small>DPS estimado com críticos, antes da defesa do alvo e sem dano em área.</small></section>'+
+    '<section>'+meter('hp','Casco')+meter('shield','Escudo')+
+    row('regen','Regen. de casco',fmt(1+.2*regen)+'%/s')+
+    row('shield','Regen. de escudo',fmt(total(u=>(5+.015*u.maxShield)*(u.kind==='cruiser'?1.25:1)))+'/s')+
+    '<small>Fora de combate · Casco após '+(15-regen)+' s e escudo após 5 s. O gás bloqueia o reparo.</small></section>'+
+    '<section>'+row('sight','Visão',span(visionRadius))+
+    row('drive','Impulso',span(unitSpeed)+' u/s')+
+    row('warp','Dobra',p.attributes.warp?'Fator '+p.attributes.warp:'Inativa')+
+    '<small>Intervalos indicam o menor e o maior valor entre as naves.</small></section>');
+}
 function growthStock(p) {
   const fleet=growthFleet(p.id);
   growthPanel(p,fleet);
+  $('fleetStatsDock').hidden=!!p.defeated;
+  if(!$('fleetStats').hidden) renderFleetStats(p,fleet);
   const level=p.growthLevel,cap=level===game.config.growthLimit,max=growthCost(level);
   const xp=cap?'Máximo':Number(p.growthXP.toFixed(1))+' / '+max+' XP';
   return '<div class="xpBand" title="+3% casco, +2,5% escudo e dano, +0,5% impulso, 1 ponto e 10% de reparo por nível, até 30% por evento de XP. Metade durante os 5 s após combate entre frotas."><div>Nível '+level+'<b>'+xp+'</b></div>'+
