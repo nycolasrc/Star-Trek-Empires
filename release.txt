@@ -1,1 +1,1 @@
-Editor de mapas · Arraste para pintar objetos, desenhar barreiras ou apagar. Segure para criar grupos de planetas. Desfaça um traço inteiro com Ctrl+Z.
+Editor de mapas · Segure o botão do meio e arraste para mover a visão sem trocar de ferramenta.

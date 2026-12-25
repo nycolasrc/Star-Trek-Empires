@@ -1960,7 +1960,7 @@ select,input:not([type=checkbox]):not([type=color]):not([type=file]){
 #mapPalette i{width:15px;height:15px;background:radial-gradient(circle at 30% 25%,white,var(--orb) 32%,#030818 95%);border-radius:50%;box-shadow:0 0 5px var(--orb)}
 #mapPalette label{display:flex;align-items:center;gap:6px}
 #mapPalette #mapReady{width:100%;margin:12px 0 5px}
-#mapOverview:has(#mapTools:not([hidden])) #overviewCanvas{cursor:crosshair}
+#mapOverview:has(#mapTools:not([hidden])) #overviewCanvas:not(.overview-dragging){cursor:crosshair}
 #mapOverviewStatus{color:#ffd398}
 @media(max-width:1000px){#mapTools,#mapTool{gap:6px}#mapTools button{min-width:34px;padding-inline:6px;height:34px}}
 @media(prefers-reduced-motion:reduce){#mapTools button,#mapTools button:enabled:is(:hover,:active){transition:none;transform:none}}

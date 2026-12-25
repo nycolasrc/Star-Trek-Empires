@@ -155,12 +155,17 @@ function overviewShortcut(id) {
   } else if(id==='fit') fitMapOverview();
   else zoomMapOverview(id==='zoomOut'?1/1.35:1.35);
 }
+overviewCanvas.addEventListener('mousedown',event=>{
+  if(event.button===1) event.preventDefault();
+});
 overviewCanvas.addEventListener('pointerdown',event=>{
-  if(event.button!==0||mapOverview.gesture) return;
+  const middle=event.button===1;
+  if((!middle&&event.button!==0)||mapOverview.gesture) return;
+  if(middle) event.preventDefault();
   closeMapPalette();
   const point=overviewPoint(event),{side,left,top}=overviewMetrics();
   const {sample,editor}=mapOverview.preview;
-  if(mapOverview.design&&mapTool.dataset.value!=='pan') {
+  if(!middle&&mapOverview.design&&mapTool.dataset.value!=='pan') {
     const q=designPoint(event),hit=designHit(q,mapTool.dataset.value==='erase');
     if(mapTool.dataset.value!=='move') {beginBrush(event,point,q);return;}
     if(hit) {
@@ -170,7 +175,7 @@ overviewCanvas.addEventListener('pointerdown',event=>{
     }
   }
   let target=null,marker=null,nearest=18;
-  for(const item of mapPreviewTargets(sample,editor)) {
+  for(const item of middle?[]:mapPreviewTargets(sample,editor)) {
     const x=left+item.point.x/sample.size*side,y=top+item.point.y/sample.size*side;
     const distance=Math.hypot(x-point.x,y-point.y);
     if(distance>=nearest) continue;
@@ -240,7 +245,7 @@ const mapTools=$('mapTools');
 const mapTool=$('mapTool');
 const toolHelp={
   move:'Arraste bases, planetas, estrelas, fenômenos ou zonas. Arraste o fundo para navegar.',
-  pan:'Arraste o mapa para navegar. Use a roda do mouse para ampliar.',
+  pan:'Use a roda para ampliar. Segure o botão do meio e arraste com qualquer ferramenta.',
   planet:'Clique para colocar, segure para criar um grupo ou arraste para pintar.',
   star:'Clique no mapa para colocar uma estrela. Máximo de oito.',
   wall:'Arraste para desenhar ou clique em dois pontos para criar uma reta.',
