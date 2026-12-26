@@ -1751,31 +1751,28 @@ function renderFleetStats(p,fleet) {
     for(const u of fleet) {const n=read(u);min=Math.min(min,n);max=Math.max(max,n);}
     return fmt(min)===fmt(max)?fmt(min):fmt(min)+'–'+fmt(max);
   };
-  const row=(key,label,value)=>'<div>'+growthIcon(key)+label+'<b>'+value+'</b></div>';
+  const row=(key,label,value,hint='')=>'<div'+(hint?' title="'+safe(hint)+'"':'')+'>'+growthIcon(key)+label+'<b>'+value+'</b></div>';
   const meter=(key,label)=>{
     const cap=total(u=>key==='hp'?u.maxHp:u.maxShield),current=total(u=>u[key]);
-    return row(key==='hp'?'hull':'shield',label,number(current)+' / '+number(cap))+
+    const exact=number(current)+' / '+number(cap);
+    const compact=n=>n.toLocaleString('pt-BR',{notation:'compact',maximumFractionDigits:1});
+    return row(key==='hp'?'hull':'shield',label,cap>=100000?compact(current)+' / '+compact(cap):exact,exact)+
       '<i style="--fill:'+100*current/cap+'%"></i>';
   };
   const dps=total(u=>growthReady(u)?growthDps(u)*(1+borgSupportBonus(u)):0);
   const shots=total(u=>growthReady(u)?growthFireRate(u)/UNIT[u.kind].fire:0);
   const regen=p.attributes.regen||0;
   updateMarkup($('fleetStats'),
-    '<header>Atributos da frota <b>Nv. '+p.growthLevel+'</b></header>'+
-    '<small>'+fleet.length+(fleet.length===1?' nave':' naves')+' · Frota inteira</small>'+
-    '<section>'+row('power','Dano por segundo',fmt(dps))+
-    row('critical','Acerto crítico',4*(p.attributes.critical||0)+'% ×2')+
-    row('rate','Disparos por segundo',fmt(shots))+
-    row('range','Alcance',span(combatRange))+
-    '<small>DPS estimado com críticos, antes da defesa do alvo e sem dano em área.</small></section>'+
+    '<section>'+row('power','DPS',fmt(dps),'Dano por segundo da frota com críticos, antes da defesa e sem dano em área')+
+    row('critical','Crítico',4*(p.attributes.critical||0)+'% ×2')+
+    row('rate','Disparos/s',fmt(shots))+
+    row('range','Alcance',span(combatRange))+'</section>'+
     '<section>'+meter('hp','Casco')+meter('shield','Escudo')+
-    row('regen','Regen. de casco',fmt(1+.2*regen)+'%/s')+
-    row('shield','Regen. de escudo',fmt(total(u=>(5+.015*u.maxShield)*(u.kind==='cruiser'?1.25:1)))+'/s')+
-    '<small>Fora de combate · Casco após '+(15-regen)+' s e escudo após 5 s. O gás bloqueia o reparo.</small></section>'+
+    row('regen','Regen. casco',fmt(1+.2*regen)+'%/s','Após '+(15-regen)+' s fora de combate e fora do gás')+
+    row('shield','Regen. escudo',fmt(total(u=>(5+.015*u.maxShield)*(u.kind==='cruiser'?1.25:1)))+'/s','Após 5 s fora de combate')+'</section>'+
     '<section>'+row('sight','Visão',span(visionRadius))+
     row('drive','Impulso',span(unitSpeed)+' u/s')+
-    row('warp','Dobra',p.attributes.warp?'Fator '+p.attributes.warp:'Inativa')+
-    '<small>Intervalos indicam o menor e o maior valor entre as naves.</small></section>');
+    row('warp','Dobra',p.attributes.warp?'Fator '+p.attributes.warp:'Inativa')+'</section>');
 }
 function growthStock(p) {
   const fleet=growthFleet(p.id);

@@ -1,1 +1,1 @@
-Crescimento · O painel começa recolhido com o nome do modo e os sobreviventes. Clique nas setas para consultar os detalhes da partida.
+Crescimento · A aba lateral da frota ficou mais compacta e exibe apenas os atributos.
